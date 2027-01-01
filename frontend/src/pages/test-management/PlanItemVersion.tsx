@@ -49,7 +49,7 @@ export function PlanItemVersionCell({ item, open, onToggle }: { item: TestPlanIt
     <span className="text-xs whitespace-nowrap" data-plan-item-version={String(ran)}>
       <button
         type="button"
-        className="font-mono text-[var(--color-accent)] hover:underline"
+        className="font-mono text-[var(--color-accent-ink)] hover:underline"
         aria-expanded={open}
         title={open ? `Hide the steps of v${ran}` : `Show the steps of v${ran}`}
         onClick={onToggle}
@@ -83,7 +83,7 @@ interface PlanItemPinCellProps {
 export function PlanItemPinCell({ item, open, onToggle, canWrite, busy, onUpdate }: PlanItemPinCellProps) {
   const pinned = pinnedVersion(item)
   const now = typeof item.case_version === 'number' ? item.case_version : null
-  const action = 'ml-2 text-[var(--color-accent)] hover:underline disabled:opacity-50 disabled:no-underline'
+  const action = 'ml-2 text-[var(--color-accent-ink)] hover:underline disabled:opacity-50 disabled:no-underline'
   if (pinned === null) {
     return (
       <span className="text-xs whitespace-nowrap" data-plan-item-pin="live">
@@ -101,7 +101,7 @@ export function PlanItemPinCell({ item, open, onToggle, canWrite, busy, onUpdate
     <span className="text-xs whitespace-nowrap" data-plan-item-pin={String(pinned)}>
       <button
         type="button"
-        className="font-mono text-[var(--color-accent)] hover:underline"
+        className="font-mono text-[var(--color-accent-ink)] hover:underline"
         aria-expanded={open}
         aria-label={`Pinned to v${pinned}`}
         title={open ? `Hide the steps of v${pinned}` : `Show the steps of v${pinned}`}

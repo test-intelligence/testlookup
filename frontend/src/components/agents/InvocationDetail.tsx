@@ -73,7 +73,7 @@ export default function InvocationDetail({ invocationId, anchor }: InvocationDet
         <dd className="m-0 min-w-0 truncate font-mono text-[var(--color-text)]" title={inv.agent_id}>{inv.agent_id}</dd>
         <dt className={TERM}>Run</dt>
         <dd className="m-0 min-w-0 truncate">
-          <Link to={`/runs/${encodeURIComponent(inv.test_run_id)}`} title={run} className="text-[var(--color-accent)] hover:underline">
+          <Link to={`/runs/${encodeURIComponent(inv.test_run_id)}`} title={run} className="text-[var(--color-accent-ink)] hover:underline">
             {run}
           </Link>
         </dd>
@@ -94,7 +94,7 @@ export default function InvocationDetail({ invocationId, anchor }: InvocationDet
               {awaiting && (
                 <>
                   {' '}
-                  <Link to={REPORTS_QUEUE_HREF} className="whitespace-nowrap text-[var(--color-accent)] hover:underline">{QUEUE_LINK}</Link>
+                  <Link to={REPORTS_QUEUE_HREF} className="whitespace-nowrap text-[var(--color-accent-ink)] hover:underline">{QUEUE_LINK}</Link>
                 </>
               )}
             </p>

@@ -412,7 +412,7 @@ function FlagRow({
           type="button"
           onClick={() => onHistory(flag)}
           aria-label={`History of ${flag.key}`}
-          className="text-left text-[var(--color-accent)] hover:underline"
+          className="text-left text-[var(--color-accent-ink)] hover:underline"
         >
           {changedWhen(flag.updated_at)}
         </button>
@@ -423,7 +423,7 @@ function FlagRow({
         <button
           type="button"
           onClick={() => onEdit(flag)}
-          className="text-xs text-[var(--color-accent)] hover:underline mr-2"
+          className="text-xs text-[var(--color-accent-ink)] hover:underline mr-2"
         >
           Edit
         </button>
@@ -583,7 +583,7 @@ function FlagHistory({ flagKey, changedAt, onClose }: { flagKey: string; changed
       ) : error ? (
         <p role="alert" className="text-[var(--ui-danger-ink)]">
           Could not load the history.{' '}
-          <button type="button" onClick={() => void mutate()} className="text-[var(--color-accent)] hover:underline">Retry</button>
+          <button type="button" onClick={() => void mutate()} className="text-[var(--color-accent-ink)] hover:underline">Retry</button>
         </p>
       ) : rows.length === 0 ? (
         <p className="text-[var(--color-text-muted)]">No recorded changes.</p>

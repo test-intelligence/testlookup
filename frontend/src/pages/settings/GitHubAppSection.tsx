@@ -148,7 +148,7 @@ export function GitHubAppAdminCard() {
           </span>
         )}
       </div>
-      {loadError && <p className="text-xs text-[var(--ui-danger)]">Could not load the GitHub App settings.</p>}
+      {loadError && <p className="text-xs text-[var(--ui-danger-ink)]">Could not load the GitHub App settings.</p>}
       <p className="text-xs text-[var(--color-text-muted)]">
         Register a GitHub App (Checks: read and write, Contents and Pull requests: read), set its Setup URL to this
         page, and paste its id, slug and private key. Projects then choose GitHub App on this page. Only the token

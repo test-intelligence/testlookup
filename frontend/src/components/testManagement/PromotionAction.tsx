@@ -81,7 +81,7 @@ export default function PromotionAction({
               ? 'This automation test is already linked to a managed case.'
               : 'Promote to a managed draft'
         }
-        className={compact ? 'inline-flex items-center gap-1 text-xs text-[var(--color-accent)] disabled:text-[var(--color-text-faint)]' : 'btn-secondary inline-flex items-center gap-2 text-sm'}
+        className={compact ? 'inline-flex items-center gap-1 text-xs text-[var(--color-accent-ink)] disabled:text-[var(--color-text-faint)]' : 'btn-secondary inline-flex items-center gap-2 text-sm'}
         aria-label={alreadyLinked ? 'Already promoted' : 'Promote to managed case'}
       >
         {saving ? <LoadingSpinner size="sm" /> : <GitMerge className="h-3.5 w-3.5" />}

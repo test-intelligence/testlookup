@@ -14,7 +14,7 @@ const SOURCE_ICONS: Record<string, typeof Database> = {
 const SYNC_COLORS: Record<string, string> = {
   synced: 'text-[var(--status-passed-ink)]',
   pending: 'text-[var(--status-broken-ink)]',
-  syncing: 'text-[var(--color-accent)]',
+  syncing: 'text-[var(--color-accent-ink)]',
   failed: 'text-[var(--status-failed-ink)]',
 }
 

@@ -1100,7 +1100,7 @@ function DefectRowEl({
             aria-label={`Open ${row.jiraKey ?? row.keyLabel} in Jira`}
             title={`Open ${row.jiraKey ?? row.keyLabel} in Jira`}
             className="inline-flex items-center gap-1 whitespace-nowrap text-2xs font-mono px-1.5 py-0.5 rounded-md"
-            style={{ background: 'color-mix(in srgb, var(--color-accent) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--color-accent) 25%, transparent)', color: 'var(--color-accent)' }}
+            style={{ background: 'color-mix(in srgb, var(--color-accent) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--color-accent) 25%, transparent)', color: 'var(--color-accent-ink)' }}
           >
             {row.jiraKey ?? row.jira_ticket_id}
             <ExternalLink className="h-2.5 w-2.5" />
@@ -1108,7 +1108,7 @@ function DefectRowEl({
         ) : (
           <span
             className="inline-flex items-center px-1.5 py-0.5 rounded-md text-2xs font-mono"
-            style={{ background: 'color-mix(in srgb, var(--color-accent) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--color-accent) 25%, transparent)', color: 'var(--color-accent)' }}
+            style={{ background: 'color-mix(in srgb, var(--color-accent) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--color-accent) 25%, transparent)', color: 'var(--color-accent-ink)' }}
           >
             {row.jiraKey ?? row.jira_ticket_id}
           </span>
@@ -1197,7 +1197,7 @@ function JiraBridgeCard({ model }: { model: QueueModel }) {
       title={
         <span className="inline-flex items-center gap-2 text-[var(--color-text)]">
           <ShieldCheck className="h-3.5 w-3.5" style={{ color: 'var(--color-accent)' }} />
-          Jira bridge · <code className="font-mono text-xs" style={{ color: 'var(--color-accent)' }}>{host}</code>
+          Jira bridge · <code className="font-mono text-xs" style={{ color: 'var(--color-accent-ink)' }}>{host}</code>
         </span>
       }
       actions={
@@ -1214,7 +1214,7 @@ function JiraBridgeCard({ model }: { model: QueueModel }) {
       {state !== 'connected' && (
         <p className="px-4 pt-3 pb-0 m-0 text-xs text-[var(--color-text-secondary)]">
           {state === 'not_configured'
-            ? <>No Jira workspace is configured, so nothing here is syncing. The link columns below reflect ticket ids already stored on these defects. <Link to="/settings/integrations" style={{ color: 'var(--color-accent)' }}>Configure Jira →</Link></>
+            ? <>No Jira workspace is configured, so nothing here is syncing. The link columns below reflect ticket ids already stored on these defects. <Link to="/settings/integrations" style={{ color: 'var(--color-accent-ink)' }}>Configure Jira →</Link></>
             : canAccessManagement
               ? <>Could not read the integration settings, so this view cannot confirm whether Jira is connected.</>
               : <>Only QA leads and admins can see whether Jira is connected. Ask a QA lead if you need to know.</>}
@@ -1233,7 +1233,7 @@ function JiraBridgeCard({ model }: { model: QueueModel }) {
         <Link
           to="/settings/integrations"
           className="font-medium hover:underline"
-          style={{ color: 'var(--color-accent)' }}
+          style={{ color: 'var(--color-accent-ink)' }}
         >
           Bridge settings →
         </Link>
@@ -1563,7 +1563,7 @@ export default function DefectsPage() {
                 style={{
                   background: scopeOn ? 'color-mix(in srgb, var(--color-accent) 14%, transparent)' : 'transparent',
                   borderColor: scopeOn ? 'color-mix(in srgb, var(--color-accent) 30%, transparent)' : 'var(--color-border)',
-                  color: scopeOn ? 'var(--color-accent)' : 'var(--color-text-muted)',
+                  color: scopeOn ? 'var(--color-accent-ink)' : 'var(--color-text-muted)',
                 }}
               >
                 Only this release
@@ -1618,7 +1618,7 @@ export default function DefectsPage() {
                   style={{
                     background: 'color-mix(in srgb, var(--color-accent) 12%, transparent)',
                     borderColor: 'color-mix(in srgb, var(--color-accent) 30%, transparent)',
-                    color: 'var(--color-accent)',
+                    color: 'var(--color-accent-ink)',
                   }}
                 >
                   Affecting {releaseName ?? 'the selected release'}
@@ -1665,9 +1665,9 @@ export default function DefectsPage() {
             // off to deep AI investigation, or create a defect manually.
             <>
               No defects in this project yet. To populate the queue:{' '}
-              <Link to="/my-failures" className="text-[var(--color-accent)] hover:underline">review your assigned failures</Link>
+              <Link to="/my-failures" className="text-[var(--color-accent-ink)] hover:underline">review your assigned failures</Link>
               {', '}
-              <Link to="/deep-investigate" className="text-[var(--color-accent)] hover:underline">run a deep investigation</Link>
+              <Link to="/deep-investigate" className="text-[var(--color-accent-ink)] hover:underline">run a deep investigation</Link>
               {', or use '}<strong>New defect</strong>{' above to create one manually.'}
             </>
           ) : undefined}

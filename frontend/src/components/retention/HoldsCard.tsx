@@ -240,7 +240,7 @@ function HoldRow({ projectId, hold, releasing, onRelease, onCloseRelease, onChan
               {entityTypeLabel(hold.entity_type)}
             </span>
             {href ? (
-              <Link to={href} className="max-w-[40%] shrink-0 truncate text-[var(--color-accent)] hover:underline" title={label}>
+              <Link to={href} className="max-w-[40%] shrink-0 truncate text-[var(--color-accent-ink)] hover:underline" title={label}>
                 {label}
               </Link>
             ) : (

@@ -77,7 +77,7 @@ export default function ReviewBanner({
         <ScopedLink
           to="/my-failures?tab=approvals"
           containerClassName="ml-auto shrink-0"
-          className="text-xs font-medium text-[var(--color-accent)] hover:underline"
+          className="text-xs font-medium text-[var(--color-accent-ink)] hover:underline"
         >
           Open review queue
         </ScopedLink>

@@ -59,7 +59,7 @@ import {
   type Question,
 } from './agentActionModel'
 
-const LINK = 'text-[var(--color-accent)] hover:underline'
+const LINK = 'text-[var(--color-accent-ink)] hover:underline'
 
 /** The status chip (Inbox and the Decision panel read the same tone table). */
 export function ActionStatusChip({ action, title, className = '' }: { action: AgentActionLike; title?: string; className?: string }) {

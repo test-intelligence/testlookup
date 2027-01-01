@@ -153,7 +153,7 @@ export default function CreateClusterEpicForm({
         ) : isLoading ? (
           <p className="m-0 text-[var(--color-text-muted)]">Preparing the epic…</p>
         ) : previewError || !preview ? (
-          <p role="alert" data-cluster-epic-error="preview" className="m-0" style={{ color: 'var(--ui-danger)' }}>
+          <p role="alert" data-cluster-epic-error="preview" className="m-0" style={{ color: 'var(--ui-danger-ink)' }}>
             {errorText(previewError, 'The epic could not be prepared.')}
           </p>
         ) : (
@@ -213,7 +213,7 @@ export default function CreateClusterEpicForm({
         )}
 
         {submitError && (
-          <p role="alert" data-cluster-epic-error="create" className="mb-0 mt-3" style={{ color: 'var(--ui-danger)' }}>
+          <p role="alert" data-cluster-epic-error="create" className="mb-0 mt-3" style={{ color: 'var(--ui-danger-ink)' }}>
             {submitError}
           </p>
         )}

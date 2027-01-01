@@ -532,7 +532,7 @@ function SharedChannelsCard() {
         </div>
         <Link
           to="/settings/integrations"
-          className="shrink-0 inline-flex items-center gap-1 text-xs font-medium text-[var(--color-accent)] hover:underline"
+          className="shrink-0 inline-flex items-center gap-1 text-xs font-medium text-[var(--color-accent-ink)] hover:underline"
         >
           Edit in Integrations
           <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -562,7 +562,7 @@ function SharedChannelsCard() {
           <ScopedLink
             to="/settings/team-channels"
             containerClassName="shrink-0"
-            className="inline-flex items-center gap-1 text-xs font-medium text-[var(--color-accent)] hover:underline"
+            className="inline-flex items-center gap-1 text-xs font-medium text-[var(--color-accent-ink)] hover:underline"
           >
             Team channels
             <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -594,7 +594,7 @@ export default function NotificationsPage() {
 
       <p className="text-xs text-[var(--color-text-muted)]">
         Your own channels and events are on{' '}
-        <Link to="/settings/my-notifications" className="text-[var(--color-accent)] hover:underline">My notifications</Link>.
+        <Link to="/settings/my-notifications" className="text-[var(--color-accent-ink)] hover:underline">My notifications</Link>.
       </p>
     </div>
   )

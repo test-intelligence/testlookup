@@ -163,7 +163,7 @@ type Verdict = 'HEALTHY' | 'AT_RISK' | 'BLOCKED' | 'PENDING'
 
 /** The verdict's words and hues (the score's pill and number; the verdict line in the score disclosure). */
 const VERDICT_THEME: Record<Verdict, {
-  gate: string
+  gateText: string
   pillBg: string
   pillBd: string
   pillFg: string
@@ -171,31 +171,31 @@ const VERDICT_THEME: Record<Verdict, {
   label: string
 }> = {
   HEALTHY: {
-    gate:   'var(--status-passed)',
+    gateText: 'var(--status-passed-ink)',
     pillBg: 'color-mix(in srgb, var(--status-passed) 12%, transparent)',
     pillBd: 'color-mix(in srgb, var(--status-passed) 25%, transparent)',
-    pillFg: 'var(--status-passed)',
+    pillFg: 'var(--status-passed-ink)',
     meter:  'var(--status-passed)',
     label:  'Healthy',
   },
   AT_RISK: {
-    gate:   'var(--status-broken)',
+    gateText: 'var(--status-broken-ink)',
     pillBg: 'color-mix(in srgb, var(--status-broken) 12%, transparent)',
     pillBd: 'color-mix(in srgb, var(--status-broken) 25%, transparent)',
-    pillFg: 'var(--status-broken)',
+    pillFg: 'var(--status-broken-ink)',
     meter:  'var(--status-broken)',
     label:  'At risk',
   },
   BLOCKED: {
-    gate:   'var(--status-failed)',
+    gateText: 'var(--status-failed-ink)',
     pillBg: 'color-mix(in srgb, var(--status-failed) 12%, transparent)',
     pillBd: 'var(--alert-border-soft)',
-    pillFg: 'var(--status-failed)',
+    pillFg: 'var(--status-failed-ink)',
     meter:  'var(--status-failed)',
     label:  'Blocked',
   },
   PENDING: {
-    gate:   'var(--color-text-secondary)',
+    gateText: 'var(--color-text-secondary)',
     pillBg: 'var(--color-bg-secondary)',
     pillBd: 'var(--color-border)',
     pillFg: 'var(--color-text-muted)',
@@ -486,7 +486,7 @@ function ScoreDetails({
       <div className="flex flex-col gap-3.5 min-w-0">
         <div>
           <h2 className="text-md font-semibold m-0 mb-1.5 text-[var(--color-text)]">
-            <span style={{ color: t.gate }}>{t.label}</span>
+            <span style={{ color: t.gateText }}>{t.label}</span>
             <span className="text-[var(--color-text-muted)] mx-2">·</span>
             <span>{verdictAction(verdict, model)}</span>
           </h2>
@@ -778,7 +778,7 @@ function SuiteBreakdown({
         </span>
         {/* /coverage/suite needs a suite `name` (without one it is an empty
             page): the list of every suite is /suites. */}
-        <Link to="/suites" className="hover:underline" style={{ color: 'var(--color-accent)' }}>
+        <Link to="/suites" className="hover:underline" style={{ color: 'var(--color-accent-ink)' }}>
           Browse suites →
         </Link>
       </div>
@@ -829,9 +829,9 @@ function SuiteRow({
   const passRateTone: 'good' | 'warn' | 'bad' | 'dim' =
     untagged || passRate === null ? 'dim' : passRate >= 90 ? 'good' : passRate >= 70 ? 'warn' : 'bad'
   const passRateColor =
-    passRateTone === 'good' ? 'var(--status-passed)' :
-    passRateTone === 'warn' ? 'var(--status-broken)' :
-    passRateTone === 'bad'  ? 'var(--status-failed)' :
+    passRateTone === 'good' ? 'var(--status-passed-ink)' :
+    passRateTone === 'warn' ? 'var(--status-broken-ink)' :
+    passRateTone === 'bad'  ? 'var(--status-failed-ink)' :
     'var(--color-text-muted)'
 
   return (
@@ -851,7 +851,7 @@ function SuiteRow({
       {/* Suite name + count (stacked: a line of its own, over the bar and the pass rate) */}
       <div role="cell" className="flex items-center gap-1.5 min-w-0 text-sm" style={{
         ...(stacked ? { gridColumn: '1 / -1', minWidth: 0 } : { minWidth: SUITE_NAME_MIN_WIDTH }),
-        color: untagged ? 'var(--color-text-muted)' : (suite.failed > 0 && !untagged ? 'var(--status-failed)' : 'var(--color-text)'),
+        color: untagged ? 'var(--color-text-muted)' : (suite.failed > 0 && !untagged ? 'var(--status-failed-ink)' : 'var(--color-text)'),
         fontFamily: untagged ? 'var(--font-sans)' : 'var(--font-mono)',
         fontStyle: untagged ? 'italic' : 'normal',
       }}>
@@ -1128,7 +1128,7 @@ interface GapRow {
 function cadenceLineBody(line: CadenceLine): React.ReactNode {
   if (line.kind === 'text') return line.text
   // Settings › Expected runs is single-project (config/routeScope.ts): the scoped link.
-  return <>{line.text}<ScopedLink to={line.to} className="text-[var(--color-accent)] hover:underline" hintInTitleOnly>{line.linkLabel}</ScopedLink></>
+  return <>{line.text}<ScopedLink to={line.to} className="text-[var(--color-accent-ink)] hover:underline" hintInTitleOnly>{line.linkLabel}</ScopedLink></>
 }
 
 function buildGaps(
@@ -1618,7 +1618,7 @@ export default function CoveragePage() {
                       ? (
                         <span role="alert">
                           {describeLoadError(compareError).message}{' '}
-                          <button type="button" onClick={() => void retryCompare()} className="text-[var(--color-accent)] hover:underline">Retry</button>
+                          <button type="button" onClick={() => void retryCompare()} className="text-[var(--color-accent-ink)] hover:underline">Retry</button>
                         </span>
                       )
                       : 'Not enough trend data to compare against the prior window yet.'}

@@ -249,7 +249,7 @@ function AttributionRulesForProject({ projectId }: { projectId: string }) {
                           <Td className="whitespace-nowrap text-right">
                             <button
                               type="button"
-                              className="text-xs font-medium text-[var(--color-accent)] hover:underline"
+                              className="text-xs font-medium text-[var(--color-accent-ink)] hover:underline"
                               aria-label={`Edit rule ${rule.name}`}
                               onClick={() => {
                                 setConfirmingDelete(null)
@@ -305,7 +305,7 @@ function AttributionRulesForProject({ projectId }: { projectId: string }) {
                 {' '}
                 <Link
                   to={`/runs?${RELEASE_PARAM}=${UNATTRIBUTED_RELEASE}`}
-                  className="text-[var(--color-accent)] hover:underline"
+                  className="text-[var(--color-accent-ink)] hover:underline"
                 >
                   Show them in Runs
                 </Link>

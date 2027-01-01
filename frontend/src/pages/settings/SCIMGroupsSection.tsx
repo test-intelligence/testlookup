@@ -65,20 +65,20 @@ function GroupCard({ group, projects, roles, onSaved }: {
             {roles.map((role) => <option key={role} value={role}>{roleOptionLabel(role)}</option>)}
           </select>
           <button type="button" aria-label={`Remove grant ${i + 1}`} onClick={() => setRows((rs) => rs.filter((_, k) => k !== i))}
-            className="p-1 text-[var(--color-text-muted)] hover:text-[var(--ui-danger)]">
+            className="p-1 text-[var(--color-text-muted)] hover:text-[var(--ui-danger-ink)]">
             <Trash2 className="h-3.5 w-3.5" />
           </button>
         </div>
       ))}
       <div className="flex items-center gap-3">
         <button type="button" onClick={() => setRows((rs) => [...rs, { project_id: '', role: roles.includes('QA_ENGINEER') ? 'QA_ENGINEER' : roles[0] }])}
-          className="flex items-center gap-1 text-xs text-[var(--color-accent)] hover:underline">
+          className="flex items-center gap-1 text-xs text-[var(--color-accent-ink)] hover:underline">
           <Plus className="h-3.5 w-3.5" /> Grant a project
         </button>
         <button type="button" onClick={save} disabled={busy} className="btn-primary btn-sm disabled:opacity-50">
           {busy ? 'Saving…' : 'Save grants'}
         </button>
-        {message && <span role={message.ok ? 'status' : 'alert'} className={`text-xs ${message.ok ? 'text-[var(--status-passed-ink)]' : 'text-[var(--ui-danger)]'}`}>{message.text}</span>}
+        {message && <span role={message.ok ? 'status' : 'alert'} className={`text-xs ${message.ok ? 'text-[var(--status-passed-ink)]' : 'text-[var(--ui-danger-ink)]'}`}>{message.text}</span>}
       </div>
     </div>
   )
@@ -112,7 +112,7 @@ export default function SCIMGroupsSection() {
           the group. Access a person granted is never changed.
         </p>
       </div>
-      {error && <p role="alert" className="text-xs text-[var(--ui-danger)]">{error}</p>}
+      {error && <p role="alert" className="text-xs text-[var(--ui-danger-ink)]">{error}</p>}
       {groups && groups.length === 0 && <p className="text-sm text-[var(--color-text-muted)]">No groups pushed yet.</p>}
       {groups?.map((g) => (
         <GroupCard key={g.id} group={g} projects={projects} roles={roles}

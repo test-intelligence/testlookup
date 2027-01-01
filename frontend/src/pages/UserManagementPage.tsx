@@ -548,7 +548,7 @@ function refusalMessage(err: unknown, fallback: string): string {
 function FormError({ message }: { message: string | null }) {
   if (!message) return null
   return (
-    <p role="alert" data-user-form-error="" className="text-sm text-[var(--ui-danger)] break-words">
+    <p role="alert" data-user-form-error="" className="text-sm text-[var(--ui-danger-ink)] break-words">
       {message}
     </p>
   )
@@ -573,7 +573,7 @@ function ReadFailed({ what, error, onRetry }: { what: string; error: unknown; on
   return (
     <p role="alert" className="text-xs text-[var(--color-text-muted)] mb-3">
       {what} could not be read. {describeLoadError(error).message}{' '}
-      <button type="button" onClick={onRetry} className="text-[var(--color-accent)] hover:underline">Retry</button>
+      <button type="button" onClick={onRetry} className="text-[var(--color-accent-ink)] hover:underline">Retry</button>
     </p>
   )
 }

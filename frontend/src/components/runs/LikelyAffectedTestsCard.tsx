@@ -198,7 +198,7 @@ export default function LikelyAffectedTestsCard({ runId }: { runId: string }) {
         </div>
       )}
       {!isLoading && isError && (
-        <p data-likely-state="error" className="mt-3 text-sm text-[var(--ui-danger)]">
+        <p data-likely-state="error" className="mt-3 text-sm text-[var(--ui-danger-ink)]">
           Could not load the likely affected tests for this run.
         </p>
       )}

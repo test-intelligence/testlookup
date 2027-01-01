@@ -88,7 +88,7 @@ export default function CreateCaseForm({
       <div className="space-y-4">
         {templates?.items.length === 0 && isQaEngineer && (
           <p className="text-xs text-[var(--color-text-muted)]">
-            <ScopedLink to="/settings/test-case-fields" className="text-[var(--color-accent)] hover:underline">Add templates and your own fields</ScopedLink>
+            <ScopedLink to="/settings/test-case-fields" className="text-[var(--color-accent-ink)] hover:underline">Add templates and your own fields</ScopedLink>
             {' '}to this form.
           </p>
         )}

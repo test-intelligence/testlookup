@@ -152,7 +152,7 @@ function EventCheckboxes({
                   {policyContext.canChange && (
                     <>
                       {' · '}
-                      <Link to={POLICY_LINK_PATH} className="text-[var(--color-accent)] hover:underline">
+                      <Link to={POLICY_LINK_PATH} className="text-[var(--color-accent-ink)] hover:underline">
                         {POLICY_LINK_TEXT}
                       </Link>
                     </>
@@ -512,7 +512,7 @@ function HistoryPanel() {
       {!logs && error ? (
         <p role="alert" className="text-xs text-[var(--color-text-muted)]">
           {describeLoadError(error).message}{' '}
-          <button type="button" onClick={() => void refreshLogs()} className="text-[var(--color-accent)] hover:underline">Retry</button>
+          <button type="button" onClick={() => void refreshLogs()} className="text-[var(--color-accent-ink)] hover:underline">Retry</button>
         </p>
       ) : !logs ? (
         <LoadingSpinner size="sm" />

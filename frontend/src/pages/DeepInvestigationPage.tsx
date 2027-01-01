@@ -122,11 +122,11 @@ const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
     border: 'color-mix(in srgb, var(--color-accent) 40%, transparent)',
     glow:   'radial-gradient(120% 100% at 0% 0%, color-mix(in srgb, var(--color-accent) 10%, transparent), transparent 55%)',
     bar:    'var(--color-accent)',
-    eyebrowText: 'var(--color-accent)',
-    gateText:    'var(--color-accent)',
+    eyebrowText: 'var(--ui-info-ink)',
+    gateText:    'var(--ui-info-ink)',
     pillBg: 'color-mix(in srgb, var(--color-accent) 12%, transparent)',
     pillBd: 'color-mix(in srgb, var(--color-accent) 30%, transparent)',
-    pillFg: 'var(--color-accent)',
+    pillFg: 'var(--ui-info-ink)',
     label:  'Ready to investigate',
     pulse:  true,
   },
@@ -134,11 +134,11 @@ const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
     border: 'color-mix(in srgb, var(--status-passed) 40%, transparent)',
     glow:   'radial-gradient(120% 100% at 0% 0%, color-mix(in srgb, var(--status-passed) 10%, transparent), transparent 55%)',
     bar:    'var(--gate-go)',
-    eyebrowText: 'var(--status-passed)',
-    gateText:    'var(--status-passed)',
+    eyebrowText: 'var(--status-passed-ink)',
+    gateText:    'var(--status-passed-ink)',
     pillBg: 'color-mix(in srgb, var(--status-passed) 12%, transparent)',
     pillBd: 'color-mix(in srgb, var(--status-passed) 30%, transparent)',
-    pillFg: 'var(--status-passed)',
+    pillFg: 'var(--status-passed-ink)',
     label:  'Nothing to investigate',
     pulse:  false,
   },
@@ -146,11 +146,11 @@ const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
     border: 'color-mix(in srgb, var(--status-failed) 40%, transparent)',
     glow:   'radial-gradient(120% 100% at 0% 0%, color-mix(in srgb, var(--status-failed) 10%, transparent), transparent 55%)',
     bar:    'var(--gate-no-go)',
-    eyebrowText: 'var(--status-failed)',
-    gateText:    'var(--status-failed)',
+    eyebrowText: 'var(--status-failed-ink)',
+    gateText:    'var(--status-failed-ink)',
     pillBg: 'color-mix(in srgb, var(--status-failed) 16%, transparent)',
     pillBd: 'color-mix(in srgb, var(--status-failed) 30%, transparent)',
-    pillFg: 'var(--status-failed)',
+    pillFg: 'var(--status-failed-ink)',
     label:  'No evidence sources',
     pulse:  true,
   },
@@ -158,11 +158,11 @@ const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
     border: 'color-mix(in srgb, var(--color-accent) 40%, transparent)',
     glow:   'radial-gradient(120% 100% at 0% 0%, color-mix(in srgb, var(--color-accent) 12%, transparent), transparent 55%)',
     bar:    'var(--color-accent)',
-    eyebrowText: 'var(--color-accent)',
-    gateText:    'var(--color-accent)',
+    eyebrowText: 'var(--ui-info-ink)',
+    gateText:    'var(--ui-info-ink)',
     pillBg: 'color-mix(in srgb, var(--color-accent) 16%, transparent)',
     pillBd: 'color-mix(in srgb, var(--color-accent) 30%, transparent)',
-    pillFg: 'var(--color-accent)',
+    pillFg: 'var(--ui-info-ink)',
     label:  'Investigation running',
     pulse:  true,
   },
@@ -170,11 +170,11 @@ const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
     border: 'color-mix(in srgb, var(--status-broken) 40%, transparent)',
     glow:   'radial-gradient(120% 100% at 0% 0%, var(--gate-conditional-bg-soft), transparent 55%)',
     bar:    'var(--gate-conditional)',
-    eyebrowText: 'var(--status-broken)',
-    gateText:    'var(--status-broken)',
+    eyebrowText: 'var(--status-broken-ink)',
+    gateText:    'var(--status-broken-ink)',
     pillBg: 'var(--gate-conditional-bg)',
     pillBd: 'var(--gate-conditional-border)',
-    pillFg: 'var(--status-broken)',
+    pillFg: 'var(--status-broken-ink)',
     label:  'Last run failed',
     pulse:  true,
   },
@@ -462,7 +462,7 @@ function DeepRetryOutcome({ retry, isQaEngineer }: { retry: DeepRetry; isQaEngin
           data-tone={retry.note.tone}
           role="status"
           className="text-xs"
-          style={{ color: retry.note.tone === 'error' ? 'var(--ui-danger)' : 'var(--color-text-secondary)' }}
+          style={{ color: retry.note.tone === 'error' ? 'var(--ui-danger-ink)' : 'var(--color-text-secondary)' }}
         >
           {retry.note.text}
         </span>
@@ -1112,7 +1112,7 @@ function ProposedClustersCard({
           Proposed clusters
           <span
             className="eyebrow uppercase inline-flex items-center px-1.5 py-0.5 rounded-full"
-            style={{ background: 'color-mix(in srgb, var(--color-accent) 16%, transparent)', color: 'var(--color-accent)' }}
+            style={{ background: 'color-mix(in srgb, var(--color-accent) 16%, transparent)', color: 'var(--color-accent-ink)' }}
           >
             pre-scan
           </span>
@@ -1136,7 +1136,7 @@ function ProposedClustersCard({
           <Link
             to={`/runs/${focusedRunId}`}
             className="font-medium hover:underline whitespace-nowrap"
-            style={{ color: 'var(--color-accent)' }}
+            style={{ color: 'var(--color-accent-ink)' }}
           >
             View all {model.eligibleFailures} failures →
           </Link>
@@ -1204,7 +1204,7 @@ function ClusterRow({ cluster }: { cluster: ProposedCluster }) {
             {cluster.confidence != null ? (
               <>
                 {' '}Cluster cohesion{' '}
-                <strong className="font-semibold" style={{ color: cluster.confidence >= 0.85 ? 'var(--status-passed)' : cluster.confidence >= 0.65 ? 'var(--status-broken)' : 'var(--status-failed)' }}>
+                <strong className="font-semibold" style={{ color: cluster.confidence >= 0.85 ? 'var(--status-passed-ink)' : cluster.confidence >= 0.65 ? 'var(--status-broken-ink)' : 'var(--status-failed-ink)' }}>
                   {cluster.confidence.toFixed(2)}
                 </strong>.
               </>
@@ -1250,9 +1250,9 @@ function EvidenceSourcesCard({
         {sources.map(src => {
           const Icon = src.icon
           const statusPalette = src.status === 'live'
-            ? { bg: 'color-mix(in srgb, var(--status-passed) 10%, transparent)', bd: 'color-mix(in srgb, var(--status-passed) 25%, transparent)', fg: 'var(--status-passed)' }
+            ? { bg: 'color-mix(in srgb, var(--status-passed) 10%, transparent)', bd: 'color-mix(in srgb, var(--status-passed) 25%, transparent)', fg: 'var(--status-passed-ink)' }
             : src.status === 'lagging'
-              ? { bg: 'color-mix(in srgb, var(--status-broken) 10%, transparent)', bd: 'color-mix(in srgb, var(--status-broken) 25%, transparent)', fg: 'var(--status-broken)' }
+              ? { bg: 'color-mix(in srgb, var(--status-broken) 10%, transparent)', bd: 'color-mix(in srgb, var(--status-broken) 25%, transparent)', fg: 'var(--status-broken-ink)' }
               : { bg: 'var(--color-bg-secondary)', bd: 'var(--color-border)', fg: 'var(--color-text-muted)' }
           return (
             <div
@@ -1435,7 +1435,7 @@ export function RunDeepClusters({ runId, run }: { runId: string; run: TestRun | 
         focusedRunId={null}
         action={
           <>
-            {running && <span className="text-[var(--color-accent)]">investigation running</span>}
+            {running && <span className="text-[var(--color-accent-ink)]">investigation running</span>}
             {failed && <span className="text-[var(--status-broken-ink)]">last investigation failed</span>}
             {failed && pipelineStatus?.pipeline_run_id && (
               <DeepRetryButton retry={retry} isQaEngineer={isQaEngineer} secondary />

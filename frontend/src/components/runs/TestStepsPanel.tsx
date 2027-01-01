@@ -45,7 +45,7 @@ function LinkList({ links }: { links?: TestCaseLink[] | null }) {
             href={link.url}
             target="_blank"
             rel="noreferrer"
-            className="text-[var(--color-accent)] underline-offset-2 hover:underline"
+            className="text-[var(--color-accent-ink)] underline-offset-2 hover:underline"
           >
             {link.name || link.url}
           </a>
@@ -125,7 +125,7 @@ function StepNode({ step, depth }: { step: TestCaseDetailStep; depth: number }) 
           {open && hasDetail && (
             <div className="mt-1.5 space-y-1.5">
               {(step.assertion_message || step.error_message) && (
-                <p className="text-xs text-[var(--ui-danger)]">{step.assertion_message || step.error_message}</p>
+                <p className="text-xs text-[var(--ui-danger-ink)]">{step.assertion_message || step.error_message}</p>
               )}
               {(step.action || step.expected != null || step.actual != null) && (
                 <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">

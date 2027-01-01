@@ -76,7 +76,7 @@ function KeyHint() {
   return (
     <p className="mt-1.5 text-2xs text-[var(--color-text-faint)]">
       {isAdmin ? 'Generate a project key under' : 'Generate a key of your own under'}{' '}
-      <ScopedLink to={to} hintInTitleOnly className="text-[var(--color-accent)] hover:underline">
+      <ScopedLink to={to} hintInTitleOnly className="text-[var(--color-accent-ink)] hover:underline">
         {label}
       </ScopedLink>{' '}
       and pass it as the <code className="font-mono">X-API-Key</code> above.
@@ -95,7 +95,7 @@ function UploadLink() {
   return (
     <p className="mt-1.5 text-sm text-[var(--color-text-muted)]" data-testid="first-run-upload">
       Have a report file?{' '}
-      <ScopedLink to="/runs?upload=1" hintInTitleOnly className="text-[var(--color-accent)] hover:underline">
+      <ScopedLink to="/runs?upload=1" hintInTitleOnly className="text-[var(--color-accent-ink)] hover:underline">
         Upload a report
       </ScopedLink>{' '}
       on the Runs page.
@@ -112,7 +112,7 @@ function CliPanelLink() {
   return (
     <p className="mt-2 text-sm text-[var(--color-text-muted)]" data-testid="first-run-cli-panel">
       First time with the CLI?{' '}
-      <Link to={`/getting-started#${CLI_UPLOAD_PANEL_ID}`} className="text-[var(--color-accent)] hover:underline">
+      <Link to={`/getting-started#${CLI_UPLOAD_PANEL_ID}`} className="text-[var(--color-accent-ink)] hover:underline">
         Upload from the CLI
       </Link>{' '}
       has the commands for this server, from install to a first run.
@@ -154,7 +154,7 @@ export default function FirstRunGuide({
       )}
 
       <div className="flex items-center gap-3">
-        <div className="p-2 rounded-xl bg-[var(--color-accent-muted)] text-[var(--color-accent)]">
+        <div className="p-2 rounded-xl bg-[var(--color-accent-muted)] text-[var(--color-accent-ink)]">
           <Rocket className="h-5 w-5" />
         </div>
         <div>

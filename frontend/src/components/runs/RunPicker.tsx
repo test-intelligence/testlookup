@@ -211,7 +211,7 @@ function RunPickerPanel({
             type="button"
             onClick={() => setPages((p) => p + 1)}
             disabled={pages > 1 && !last.data}
-            className="text-[var(--color-accent)] hover:underline disabled:opacity-50"
+            className="text-[var(--color-accent-ink)] hover:underline disabled:opacity-50"
           >
             Load older
           </button>
@@ -267,7 +267,7 @@ function RunSearchPage({
     return (
       <p role="alert" className="m-0 px-2 py-2 text-xs text-[var(--color-text-muted)]">
         The runs could not be read.{' '}
-        <button type="button" onClick={() => void mutate()} className="text-[var(--color-accent)] hover:underline">Retry</button>
+        <button type="button" onClick={() => void mutate()} className="text-[var(--color-accent-ink)] hover:underline">Retry</button>
       </p>
     )
   }

@@ -987,7 +987,7 @@ export default function LiveExecutionPage() {
                             stale
                               ? 'bg-[var(--status-broken-bg)] text-[var(--status-broken-ink)] border-[var(--status-broken-bd)]'
                               : s.status === 'running'
-                                ? 'bg-[color-mix(in srgb, var(--color-accent) 10%, transparent)] text-[var(--color-accent)] border-[color-mix(in srgb, var(--color-accent) 30%, transparent)]'
+                                ? 'bg-[color-mix(in srgb, var(--color-accent) 10%, transparent)] text-[var(--color-accent-ink)] border-[color-mix(in srgb, var(--color-accent) 30%, transparent)]'
                                 : 'bg-[color-mix(in srgb, var(--status-passed) 10%, transparent)] text-[var(--status-passed-ink)] border-[color-mix(in srgb, var(--status-passed) 30%, transparent)]',
                           )}
                           title={stale ? 'No telemetry for over a minute — pending reaper cleanup' : undefined}

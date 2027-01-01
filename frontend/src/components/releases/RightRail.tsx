@@ -77,7 +77,7 @@ function PanelShell({
             <button
               type="button"
               onClick={action.onClick}
-              className="text-xs text-[var(--color-accent)] hover:underline"
+              className="text-xs text-[var(--color-accent-ink)] hover:underline"
             >
               {action.label}
             </button>
@@ -212,7 +212,7 @@ export function AgingSignals({ releases, onOpen }: { releases: DerivedRelease[];
                 // W29a UIX-07: an aging release is a UI warning / danger, not a test result;
                 // the amber chip's tint and border are the warning hue (were skipped-gold).
                 style={{
-                  color: severity === 'red' ? 'var(--ui-danger)' : 'var(--ui-warning)',
+                  color: severity === 'red' ? 'var(--ui-danger-ink)' : 'var(--ui-warning-ink)',
                   background: severity === 'red' ? 'color-mix(in srgb, var(--ui-danger) 10%, transparent)' : 'color-mix(in srgb, var(--ui-warning) 10%, transparent)',
                   borderColor: severity === 'red' ? 'color-mix(in srgb, var(--ui-danger) 40%, transparent)' : 'color-mix(in srgb, var(--ui-warning) 40%, transparent)',
                 }}
@@ -335,7 +335,7 @@ export function CompliancePacks({
               <button
                 type="button"
                 onClick={() => void downloadPack(pack)}
-                className="shrink-0 inline-flex items-center gap-1 text-xs text-[var(--color-accent)] hover:underline"
+                className="shrink-0 inline-flex items-center gap-1 text-xs text-[var(--color-accent-ink)] hover:underline"
               >
                 <Download className="h-3 w-3" />
                 Download
@@ -375,7 +375,7 @@ export function CompliancePacks({
                   <button
                     type="button"
                     onClick={() => onOpen(r.id)}
-                    className="shrink-0 inline-flex items-center gap-1 text-xs text-[var(--color-accent)] hover:underline"
+                    className="shrink-0 inline-flex items-center gap-1 text-xs text-[var(--color-accent-ink)] hover:underline"
                   >
                     <FileText className="h-3 w-3" />
                     View packs
@@ -471,7 +471,7 @@ export function RecentActivity({
             on its Release category; an in-app link keeps the SPA session. */}
         <Link
           to={RELEASE_ACTIVITY_HREF}
-          className="text-[var(--color-accent)] hover:underline inline-flex items-center gap-1"
+          className="text-[var(--color-accent-ink)] hover:underline inline-flex items-center gap-1"
         >
           View full audit log <ArrowRight className="h-3 w-3" />
         </Link>

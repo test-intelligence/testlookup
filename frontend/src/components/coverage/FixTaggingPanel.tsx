@@ -226,7 +226,7 @@ export default function FixTaggingPanel({ projectId, days, onClose }: FixTagging
       <div className="flex flex-col gap-3">
         <p data-fix-tagging-copy="" className="m-0 text-xs text-[var(--color-text-secondary)]" style={{ lineHeight: 1.5 }}>
           {FIX_TAGGING_COPY}{' '}
-          <Link to={REPORTER_DOCS_HREF} className="hover:underline" style={{ color: 'var(--color-accent)' }}>
+          <Link to={REPORTER_DOCS_HREF} className="hover:underline" style={{ color: 'var(--color-accent-ink)' }}>
             How the reporter labels a run
           </Link>
         </p>

@@ -36,7 +36,7 @@ export default function CaseVersionCompare({ versions, options }: CaseVersionCom
 
   if (!open) {
     return (
-      <button type="button" className="text-xs text-[var(--color-accent)] hover:underline" aria-expanded={false} onClick={() => setOpen(true)}>
+      <button type="button" className="text-xs text-[var(--color-accent-ink)] hover:underline" aria-expanded={false} onClick={() => setOpen(true)}>
         Compare two versions
       </button>
     )
@@ -64,7 +64,7 @@ export default function CaseVersionCompare({ versions, options }: CaseVersionCom
         <button type="button" className="btn-secondary px-3 py-1 text-xs" onClick={() => { setFrom(after.version); setTo(before.version) }}>
           Swap
         </button>
-        <button type="button" className="ml-auto text-xs text-[var(--color-accent)] hover:underline" onClick={() => setOpen(false)}>
+        <button type="button" className="ml-auto text-xs text-[var(--color-accent-ink)] hover:underline" onClick={() => setOpen(false)}>
           Close
         </button>
       </div>

@@ -288,7 +288,7 @@ function VerdictDetails({
         {verdict !== 'PENDING' && policy !== undefined && (
           <p data-verdict-policy="" className="m-0 max-w-[72ch] text-sm text-[var(--color-text-secondary)]">
             <span>{decidedBy(readinessBands(policy))}</span>{' '}
-            <Link to={policy ? `/policies/${policy.id}` : '/policies'} className="font-medium text-[var(--color-accent)] hover:underline">
+            <Link to={policy ? `/policies/${policy.id}` : '/policies'} className="font-medium text-[var(--color-accent-ink)] hover:underline">
               Open policies
             </Link>
           </p>
@@ -733,13 +733,13 @@ export default function OverviewPage() {
         >
           <Clock className="h-4 w-4 flex-shrink-0" style={{ color: 'var(--gate-conditional)' }} />
           {emptyWindow.kind === 'no-runs-at-all' ? (
-            <p className="text-sm m-0" style={{ color: 'var(--gate-conditional)' }}>
+            <p className="text-sm m-0" style={{ color: 'var(--ui-warning-ink)' }}>
               <strong>No test runs yet</strong> for {scopeLabel}. Ingest a run and the
               dashboard fills in — widening the time window will not help.
             </p>
           ) : (
             <>
-              <p className="text-sm m-0" style={{ color: 'var(--gate-conditional)' }}>
+              <p className="text-sm m-0" style={{ color: 'var(--ui-warning-ink)' }}>
                 <strong>No runs in the last {days === 1 ? '24 hours' : `${days} days`}</strong> for{' '}
                 {scopeLabel}. The most recent run was received{' '}
                 <strong>{formatAgeDays(emptyWindow.ageDays)}</strong>
@@ -752,7 +752,7 @@ export default function OverviewPage() {
                   type="button"
                   onClick={() => setDays(emptyWindow.suggestedDays as number)}
                   className="px-2.5 py-1 text-sm font-medium rounded-md border transition-colors"
-                  style={{ borderColor: 'var(--gate-conditional-border)', color: 'var(--gate-conditional)' }}
+                  style={{ borderColor: 'var(--gate-conditional-border)', color: 'var(--ui-warning-ink)' }}
                 >
                   Show last {emptyWindow.suggestedDays} days
                 </button>
