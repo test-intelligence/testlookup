@@ -295,13 +295,24 @@ The deployment ran a build 63 commits behind `main`, so it holds none of the cha
 | Story | Observed | Still open |
 |---|---|---|
 | OBS-E03-S05 | Prometheus selected all 10 application targets (2 API, 8 worker) and reported each healthy. It loaded 10 TestLookup rule groups holding 69 rules, every one evaluating without error. | Loss and recovery of a role was not exercised. |
-| OBS-E03-S05, OBS-E02-S02 | **Defect found.** `TestLookupRequiredTelemetryMissing` (signal `metric_registry`) was firing for three healthy workers: both `worker-critical` replicas and `worker-children`. Each had run no task in the 12 hours since it started, its metric directory was empty and its metrics port answered with zero bytes. The metric module was imported only by the first task's outcome hook. Fixed in this pass: every task child now imports it when it starts. | Confirm on the homelab after the next rollout that the three targets expose the series and the alert resolves. |
+| OBS-E03-S05, OBS-E02-S02 | **Defect found.** `TestLookupRequiredTelemetryMissing` (signal `metric_registry`) was firing for three healthy workers: both `worker-critical` replicas and `worker-children`. Each had run no task in the 12 hours since it started, its metric directory was empty and its metrics port answered with zero bytes. The metric module was imported only by the first task's outcome hook. Fixed in this pass: every task child now imports it when it starts. | Confirmed after the rollout below. |
 | OBS-E02-S06 | `TestLookupDownstreamOutboxFailed` was firing for two operations. The outbox table holds 5 failed rows (2 `agent_pipeline` from September, 3 `ai_summary_notifications` from November) beside 1,131 completed ones, while every worker target was healthy. The alert therefore reports durable failure independently of Celery, on real data. | The rows are old residue. Replaying or closing them writes to the database and is the owner's decision. Collection cost was not measured. |
 | OBS-E02-S03 | Pool series (`sqlalchemy_pool_checked_out`, `_capacity`, `_acquiring`, acquisition outcomes) are scraped from API and worker targets. | Exact fleet counts under pressure were not exercised. |
 | OBS-E03-S04 | The nightly job series (`testlookup_nightly_job_enabled`, last attempt, last success) are present. No missed-schedule alert was firing. | A missed dispatch and its recovery were not exercised. |
 | OBS-E03-S03, OBS-E03-S06 | Alertmanager held all 10 firing TestLookup alerts, including the Watchdog. Its only receiver is `null`, so none of them reached a person or an external heartbeat service. | A receiver and an external heartbeat service must be chosen by the owner before delivery can be accepted. |
 
 Two other alerts were firing on demonstration data and are working as written: a dead-letter store that is not empty, and an AI report awaiting review for about seven days.
+
+### Homelab rollout of the worker fix, build `f5437aba0`
+
+The owner approved one rollout of the fix commit, built from a clean worktree with the cluster deploy script. The script exited 0, ran migration `0321 -> 0322`, and the version endpoint then reported revision `f5437aba0`. All 15 deployments reached their replica counts and no pod was outside `Running`.
+
+| Story | Observed | Still open |
+|---|---|---|
+| OBS-E03-S05, OBS-E02-S02 | About four minutes after the pods started, and before the idle workers had run a task, Prometheus held `testlookup_finalize_step_failures_total{step="suite_sync"}` for all 9 scraped application pods (2 API, 7 worker), including both `worker-critical` replicas and `worker-children`. `TestLookupRequiredTelemetryMissing` had no pending or firing instance. | The commit is not yet on `main`. Loss and recovery of a role was not exercised. |
+| OBS-E07-S06 | A forward rollout completed with the served revision proven from the version endpoint. | Rollback and restore were not exercised. |
+
+The rollout applies the application only. The cluster's TestLookup rules stayed at 10 groups and 69 rules, all healthy, while `main` carries 11 groups and 70 rules, so the monitoring rules on the cluster are one group behind. The outbox, dead-letter and Watchdog alerts kept firing as before. The stale-review alert was not firing at this check, which followed a restart and does not show that it resolved.
 
 ### Not reachable in this pass
 
