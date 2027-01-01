@@ -109,7 +109,7 @@ async def _ingest(names: list[str]) -> SimpleNamespace:
     empty.scalar_one_or_none.return_value = None
     db = SimpleNamespace(
         add=MagicMock(), flush=AsyncMock(), execute=AsyncMock(return_value=empty),
-        begin_nested=lambda: _Savepoint(),
+        begin_nested=_Savepoint,
     )
     run = SimpleNamespace(id=uuid.uuid4(), project_id=uuid.uuid4(), status=None)
     cases = [{"test_name": name, "class_name": "N", "suite_name": "names", "status": "passed"} for name in names]

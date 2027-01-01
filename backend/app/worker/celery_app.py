@@ -1104,7 +1104,7 @@ def _start_metrics_server(**_kwargs: object) -> None:
         # Creates the zero-valued series that the telemetry contract calls
         # present. Tasks import this too, but a worker without work has run
         # none, and the missing series read as lost telemetry (issue 1026).
-        import app.core.metrics  # noqa: F401
+        from app.core import metrics as _metrics  # noqa: F401
         from app.worker.metric_files import WorkerCollector
 
         registry = CollectorRegistry()
