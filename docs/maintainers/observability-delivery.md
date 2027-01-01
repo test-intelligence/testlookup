@@ -275,3 +275,37 @@ The verified native Linux node exporter exposed filesystem and OOM signals and r
 The pinned Alertmanager sent `endsAt` with a zero value on firing webhooks and delivered four copies of the last heartbeat after Prometheus stopped. Freshness-based detection fired after 2.500 seconds in the shortened fixture. Arrival-only detection took 4.094 seconds. Stopping Alertmanager while Prometheus stayed ready triggered the receiver in 2.516 seconds. Both restarts produced fresh source timestamps. These intervals are fixture measurements. The site's receiver, alert delivery and detection window still require acceptance.
 
 The regression sweep reproduced an early Celery signal freezing the metric label inventory before the application task modules loaded. Six monitored task counters lost their names. The worker now loads its configured task modules before freezing the existing capped registry. Fresh-process and import-order tests cover the correction.
+
+## Acceptance evidence, 1 January 2027
+
+This is the first acceptance pass outside fixtures. It reads hosted checks on `main` and a running three-node K3s homelab deployment. Every homelab step was read-only: Prometheus and Alertmanager queries, pod listings and `SELECT` statements. No story moves to Complete. The homelab is one installation with demonstration data, no site owners and no notification receiver.
+
+### Hosted checks on `main` at `cae60c5a8`
+
+| Story | Observed | Still open |
+|---|---|---|
+| OBS-E07-S01 | The required backend job passed. Its promtool step verified the archive checksum and reported the mounted inventory of 11 groups and 70 rules, and ran the semantic fixtures. | Nothing hosted. |
+| OBS-E07-S07 | `Security — Secret scan (gitleaks)` and `Security — Require exact-SHA main secret scan` both passed on this commit. The active `NoDirectMerge` ruleset lists the gitleaks check among its six required checks. | Release authorization was not exercised: no release workflow was started for this pass. |
+| OBS-E07-S03 | CodeQL analysis passed for Python and JavaScript/TypeScript on this commit, and the source policy step passed in the backend job. | The proposed severity rule is a repository owner decision. |
+
+### Homelab, build `56cd83025`
+
+The deployment ran a build 63 commits behind `main`, so it holds none of the changes merged after trace tail sampling. It has an Operator-managed Prometheus and Alertmanager, two PodMonitors and two PrometheusRules for TestLookup.
+
+| Story | Observed | Still open |
+|---|---|---|
+| OBS-E03-S05 | Prometheus selected all 10 application targets (2 API, 8 worker) and reported each healthy. It loaded 10 TestLookup rule groups holding 69 rules, every one evaluating without error. | Loss and recovery of a role was not exercised. |
+| OBS-E03-S05, OBS-E02-S02 | **Defect found.** `TestLookupRequiredTelemetryMissing` (signal `metric_registry`) was firing for three healthy workers: both `worker-critical` replicas and `worker-children`. Each had run no task in the 12 hours since it started, its metric directory was empty and its metrics port answered with zero bytes. The metric module was imported only by the first task's outcome hook. Fixed in this pass: every task child now imports it when it starts. | Confirm on the homelab after the next rollout that the three targets expose the series and the alert resolves. |
+| OBS-E02-S06 | `TestLookupDownstreamOutboxFailed` was firing for two operations. The outbox table holds 5 failed rows (2 `agent_pipeline` from September, 3 `ai_summary_notifications` from November) beside 1,131 completed ones, while every worker target was healthy. The alert therefore reports durable failure independently of Celery, on real data. | The rows are old residue. Replaying or closing them writes to the database and is the owner's decision. Collection cost was not measured. |
+| OBS-E02-S03 | Pool series (`sqlalchemy_pool_checked_out`, `_capacity`, `_acquiring`, acquisition outcomes) are scraped from API and worker targets. | Exact fleet counts under pressure were not exercised. |
+| OBS-E03-S04 | The nightly job series (`testlookup_nightly_job_enabled`, last attempt, last success) are present. No missed-schedule alert was firing. | A missed dispatch and its recovery were not exercised. |
+| OBS-E03-S03, OBS-E03-S06 | Alertmanager held all 10 firing TestLookup alerts, including the Watchdog. Its only receiver is `null`, so none of them reached a person or an external heartbeat service. | A receiver and an external heartbeat service must be chosen by the owner before delivery can be accepted. |
+
+Two other alerts were firing on demonstration data and are working as written: a dead-letter store that is not empty, and an AI report awaiting review for about seven days.
+
+### Not reachable in this pass
+
+- **Disposable signal gate (OBS-E07-S02, OBS-E01-S02, OBS-E01-S03).** The harness needs private bridge networks, which the local Podman machine cannot create. Its last recorded hosted pass was on build `d07311334` on 21 December 2026. A pass on a current candidate needs one hosted `release-e2e` run with `tier=regression` and `verify_signals=true`.
+- **Durable logs and traces (OBS-E04).** The homelab runs no Collector, Loki or Jaeger, so central search, retention and disconnected operation have no deployed evidence.
+- **Candidate rollout, rollback and restore (OBS-E07-S06, OBS-E08-S02, OBS-E08-S03).** These change the deployment and wait for the owner's approval of each step.
+- **Site decisions.** Owners, targets, retention approvals, archive IAM and legal hold (OBS-E04-S01, OBS-E05-S03, OBS-E05-S04, OBS-E06-S02, OBS-E02-S04) are unchanged.

@@ -826,6 +826,21 @@ def _watch_log_levels_in_child(**_kwargs: object) -> None:
 
 
 @worker_process_init.connect
+def _publish_metric_registry_in_child(**_kwargs: object) -> None:
+    """Make a worker that has run no task yet expose its zero-valued series.
+
+    The metric module was first imported by the first task's outcome hook. A
+    role with no traffic on its queue therefore answered every scrape with an
+    empty body, and TestLookupRequiredTelemetryMissing fired for a healthy
+    worker. Seen on a K3s deployment: two idle roles, zero bytes each.
+    """
+    try:
+        import app.core.metrics  # noqa: F401
+    except Exception:  # noqa: BLE001 — metrics must never stop a worker child
+        pass
+
+
+@worker_process_init.connect
 def _reset_db_pool_after_fork(**_kwargs: object) -> None:
     """Give every prefork child its own DB engine and connection pool."""
     from app.db.postgres import get_engine, get_session_factory
