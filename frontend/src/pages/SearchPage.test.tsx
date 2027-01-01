@@ -347,9 +347,8 @@ describe('SearchPage', () => {
     expect(placeholder).toMatch(/builds, branches/)
     expect(placeholder).toMatch(/Example: checkout status:failed$/)
     expect(screen.getByTestId('search-matched-fields')).toHaveTextContent(
-      'Keyword search ignores case and matches parts of words. It checks test names, suite names, error messages '
-      + 'and tags, run build numbers, branches, jobs and tags, flaky test names, and release names and versions. '
-      + 'For defects, search by title, description, component or Jira ID.',
+      'Case-insensitive substring match on test names, errors, tags, suites, builds, branches, jobs, '
+      + 'flaky tests, release names and versions. Find defects by title, description, component or Jira ID.',
     )
     expect(screen.queryByText(/field:value/)).toBeNull()
   })
