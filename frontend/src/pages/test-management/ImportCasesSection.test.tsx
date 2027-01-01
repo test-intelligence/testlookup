@@ -27,7 +27,8 @@ vi.mock('react-hot-toast', () => ({ default: Object.assign(vi.fn(), { success: (
 
 import ImportCasesSection from './ImportCasesSection'
 import {
-  FEATURE_TEXT, FEATURE_TEXT_UPSERT, IMPORT_LIMITS_TEXT, IMPORT_LIMITS_TEXT_STATUS, IMPORT_STATUS_LABEL, IMPORT_TEMPLATE_HEADERS, UTF8_BOM,
+  FEATURE_TEXT, FEATURE_TEXT_UPSERT, IMPORT_LIMITS_TEXT, IMPORT_LIMITS_TEXT_STATUS, IMPORT_STATUS_LABEL, IMPORT_TEMPLATE_HEADERS, TESTRAIL_TEXT,
+  TESTRAIL_TEXT_UPSERT, UTF8_BOM,
 } from './importCasesModel'
 import { useAuthStore } from '@/store/authStore'
 
@@ -99,9 +100,9 @@ describe('ImportCasesSection', () => {
     const section = screen.getByRole('region', { name: 'Import test cases' })
     expect(section.querySelector('#tm-import-title')).not.toBeNull()
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(screen.getByText('CSV (UTF-8) or Excel, up to 50 MB and 50,000 rows, or Gherkin feature files: one, several, a folder or a .zip, up to 5 MB a file and 20 MB together. A large file is imported in the background. Every case is imported as a Draft.')).toBeInTheDocument()
+    expect(screen.getByText('CSV (UTF-8), Excel or a TestRail XML export, up to 50 MB and 50,000 rows, or Gherkin feature files: one, several, a folder or a .zip, up to 5 MB a file and 20 MB together. A large file is imported in the background. Every case is imported as a Draft.')).toBeInTheDocument()
     const input = document.querySelector('input[type="file"]') as HTMLInputElement
-    expect([input.accept, input.multiple]).toEqual(['.csv,.xlsx,.feature,.zip', true])
+    expect([input.accept, input.multiple]).toEqual(['.csv,.xlsx,.xml,.feature,.zip', true])
     expect(screen.getByRole('button', { name: 'Choose a folder' })).toBeEnabled()
     // Nothing is asked before a file is chosen.
     expect(importCases).not.toHaveBeenCalled()
@@ -151,6 +152,84 @@ describe('ImportCasesSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Import 1 case' }))
     expect(await screen.findByText('1 case imported as Draft. 1 scenario was not imported.')).toBeInTheDocument()
     expect(screen.queryByText(FEATURE_TEXT)).toBeNull()
+  })
+
+  describe('a TestRail export (TM-1 I5)', () => {
+    const FILE_XML = new File(['<suite><name>Master</name></suite>'], 'master.xml', { type: 'text/xml' })
+    const column = (name: string, state: string, reads_as: string | null = null) => ({ name, state, reads_as })
+    const answer = (mode = 'create', over: Partial<TestCaseImportResponse> = {}): TestCaseImportResponse => ({
+      project_id: 'p-1', dry_run: true, file_name: FILE_XML.name, format: 'xml', mode,
+      headers: { recognised: ['TestRail ID', 'Title', 'Section', 'Priority', 'Steps'], ignored: ['Section descriptions'], unknown: ['Assigned To', 'Estimate', 'Field: Browsers'] },
+      mapping_report: {
+        columns: [
+          column('TestRail ID', 'read', 'External Ref'), column('Title', 'read', 'Title'), column('Section', 'read', 'Folder path'),
+          column('Priority', 'read', 'Priority'), column('Assigned To', 'unknown'), column('Estimate', 'unknown'), column('Steps', 'read', 'Steps JSON'),
+          column('Field: Browsers', 'unknown'),
+        ],
+        targets: ['Title', 'Priority', 'Owner', 'Tags'],
+        values: [{ column: 'Priority', value: 'High', rows: 3, mapped: false, reads_as: 'high' }],
+      },
+      summary: { rows: 3, create: 2, duplicate: 1, invalid: 0, created: 0 },
+      rows: [row(1, 'create'), row(2, 'create'), row(3, 'duplicate', { duplicate_of: { row: 1 } })],
+      ...over,
+    })
+
+    it('shows its cases as rows and says what its columns were read as', async () => {
+      importCases.mockResolvedValueOnce(answer())
+      render(<Harness />)
+      chooseFile(FILE_XML)
+      expect(await screen.findByText('3 rows: 2 to create · 1 duplicate · 0 invalid')).toBeInTheDocument()
+      expect(importCases).toHaveBeenCalledWith('p-1', FILE_XML, true, 'create', false)
+      const said = [...(document.querySelector('[data-import-headers]') as HTMLElement).querySelectorAll('p')].map((one) => one.textContent)
+      expect(said).toEqual([
+        TESTRAIL_TEXT,
+        'Read: TestRail ID as External Ref, Section as Folder path, Steps as Steps JSON',
+        'Not imported: Section descriptions',
+        'Columns not imported: Assigned To, Estimate, Field: Browsers',
+      ])
+      expect(screen.getByRole('columnheader', { name: 'Row' })).toBeInTheDocument()
+      expect(screen.getByText('Duplicate of row 1')).toBeInTheDocument()
+      // Its columns can be mapped like a spreadsheet's: the step is offered, and it lists them.
+      fireEvent.click(document.querySelector('[data-import-map-open]') as HTMLElement)
+      expect(await screen.findByLabelText('Import the column Assigned To as')).toBeInTheDocument()
+
+      importCases.mockResolvedValueOnce(answer('create', {
+        dry_run: false, summary: { rows: 3, create: 2, duplicate: 1, invalid: 0, created: 2 },
+        rows: [row(1, 'created', { case_id: 'case-1' }), row(2, 'created', { case_id: 'case-2' }), row(3, 'duplicate', { duplicate_of: { row: 1 } })],
+      }))
+      fireEvent.click(screen.getByRole('button', { name: 'Import 2 cases' }))
+      expect(await screen.findByText('2 cases imported as Draft. 1 row was not imported.')).toBeInTheDocument()
+      // After the import only what was left out is still said, not how the file would be read.
+      expect(screen.queryByText(TESTRAIL_TEXT)).toBeNull()
+      expect(screen.getByText('Columns not imported: Assigned To, Estimate, Field: Browsers')).toBeInTheDocument()
+    })
+
+    it('says what an update from a TestRail export does, instead of the ID and Version help', async () => {
+      importCases.mockResolvedValueOnce(answer())
+        .mockResolvedValueOnce(answer('upsert', { summary: { rows: 3, create: 0, update: 2, unchanged: 1, conflict: 0, duplicate: 0, invalid: 0, created: 0 }, rows: [row(1, 'update', { changed_fields: ['steps'] }), row(2, 'update', { changed_fields: ['priority'] }), row(3, 'unchanged')] }))
+      render(<Harness />)
+      fireEvent.click(screen.getByRole('radio', { name: /^Update existing cases/ }))
+      // No file yet: the help is for a spreadsheet, which needs the ID and Version columns.
+      expect(document.querySelector('[data-import-upsert-help]')).toHaveTextContent('Keep the ID and Version columns as exported')
+      fireEvent.click(screen.getByRole('radio', { name: /^Add new cases/ }))
+      chooseFile(FILE_XML)
+      expect(await screen.findByText(TESTRAIL_TEXT)).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('radio', { name: /^Update existing cases/ }))
+      expect(await screen.findByText(TESTRAIL_TEXT_UPSERT)).toBeInTheDocument()
+      expect(importCases).toHaveBeenLastCalledWith('p-1', FILE_XML, true, 'upsert', false)
+      expect(document.querySelector('[data-import-upsert-help]')).toBeNull()
+      expect(screen.queryByText(TESTRAIL_TEXT)).toBeNull()
+      expect(screen.getByText('3 rows: 0 to create · 2 to update · 1 unchanged · 0 conflicts · 0 duplicates · 0 invalid')).toBeInTheDocument()
+    })
+
+    it('shows the sentence of a file that is not a TestRail export', async () => {
+      const sentence = "This XML file is not a TestRail export of test cases. Of XML files, the import reads the one that TestRail's Export to XML writes."
+      importCases.mockRejectedValueOnce({ response: { status: 422, data: { detail: sentence } } })
+      render(<Harness />)
+      chooseFile(new File(['<testsuites/>'], 'junit.xml'))
+      expect(await screen.findByRole('alert')).toHaveTextContent(sentence)
+      expect(screen.queryByRole('button', { name: /^Import \d/ })).toBeNull()
+    })
   })
 
   describe('several feature files (TM-1 I6)', () => {
@@ -252,7 +331,7 @@ describe('ImportCasesSection', () => {
       expect(await screen.findByRole('button', { name: 'Import 17 cases' })).toBeEnabled()
       const input = document.querySelector('[data-import-file]') as HTMLInputElement
       fireEvent.change(input, { target: { files: [feature('login.feature', 'Feature: Login\n'), FILE] } })
-      expect(await screen.findByText('Choose one CSV, Excel or .zip file, or feature files only.')).toBeInTheDocument()
+      expect(await screen.findByText('Choose one CSV, Excel, XML or .zip file, or feature files only.')).toBeInTheDocument()
       // Nothing of cases.csv is left to import by mistake: no rows, no button, no name of the file.
       expect(screen.queryByRole('button', { name: /^Import \d/ })).toBeNull()
       expect(document.querySelectorAll('[data-import-row]')).toHaveLength(0)
@@ -264,7 +343,7 @@ describe('ImportCasesSection', () => {
       render(<Harness />)
       const input = document.querySelector('[data-import-file]') as HTMLInputElement
       fireEvent.change(input, { target: { files: [feature('login.feature', 'Feature: Login\n'), FILE] } })
-      expect(await screen.findByText('Choose one CSV, Excel or .zip file, or feature files only.')).toBeInTheDocument()
+      expect(await screen.findByText('Choose one CSV, Excel, XML or .zip file, or feature files only.')).toBeInTheDocument()
       const folder = document.querySelector('[data-import-folder-input]') as HTMLInputElement
       fireEvent.change(folder, { target: { files: [feature('README.md', 'x', 'docs/README.md')] } })
       expect(await screen.findByText('The folder has no .feature file.')).toBeInTheDocument()
@@ -323,7 +402,7 @@ describe('ImportCasesSection', () => {
 
   it.each([
     [422, { code: 'import_conflict', message: 'The cases changed while the file was being imported: check it again.' }],
-    [400, 'Upload a .csv, .xlsx or .feature file.'],
+    [400, 'Upload a .csv, .xlsx or .feature file, a TestRail .xml export, or a .zip of feature files.'],
   ])('renders the server sentence of a %i in the section', async (status, detail) => {
     const sentence = typeof detail === 'string' ? detail : detail.message
     importCases.mockRejectedValueOnce(httpError(status, detail))

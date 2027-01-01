@@ -394,17 +394,19 @@ def _count(number: Any, one: str, many: str) -> str:
     "testlookup cases import cases.csv -p Payments --dry-run",
     "testlookup cases import cases.xlsx -p Payments --map \"Case name=Title\" --map-value \"Priority:Must have=high\"",
     "testlookup cases import cases.csv -p Payments --update --partial -o json",
+    "testlookup cases import testrail-export.xml -p Payments --update",
 ))
 def import_cases(
     file: Path = typer.Argument(
         ..., exists=True, readable=True,
-        help="A .csv, .xlsx or Gherkin .feature file, as the page's Import takes it; or a folder of feature files, or a .zip of them.",
+        help="A .csv, .xlsx or Gherkin .feature file or a TestRail .xml export, as the page's Import takes it; "
+             "or a folder of feature files, or a .zip of them.",
     ),
     project: str = typer.Option(..., "--project", "-p", envvar="TESTLOOKUP_PROJECT", help="Project id or name (required)."),
     update: bool = typer.Option(
         False, "--update",
         help="Also update the case that a row's ID column names, when its Version column is the case's version. "
-             "A scenario of a feature file updates the case that an earlier import made of it. "
+             "A scenario of a feature file, or a case of a TestRail export, updates the case that an earlier import made of it. "
              "Without it every row is a new case.",
     ),
     apply_status: bool = typer.Option(
@@ -439,7 +441,7 @@ def import_cases(
     legacy_format: Optional[str] = _LEGACY_FORMAT,
     profile_name: str = _PROFILE,
 ):
-    """Import test cases from a CSV or Excel file, or from Gherkin feature files (one, a folder or a .zip). New cases are drafts unless --apply-status is given; a row whose case the project already has is skipped."""
+    """Import test cases from a CSV or Excel file, a TestRail XML export, or Gherkin feature files (one, a folder or a .zip). New cases are drafts unless --apply-status is given; a row whose case the project already has is skipped."""
     output_format = options.resolve_output(output_format, as_json, legacy_format)
     _check_format(output_format)
     upload = file                                          # a folder is sent as one .zip of its feature files
@@ -493,8 +495,11 @@ def import_cases(
     problem_count = max(len(problems), sum(int(summary.get(one) or 0) for one in NOT_IMPORTED))
     if output_format != "table":
         output.render(report, output_format)
-    elif unread := mappings.unread_columns(report):
-        output.print_warning(unread)
+    else:
+        if read_as := mappings.read_under_another_name(report):
+            typer.echo(output.encodable(sys.stdout)(read_as))
+        if unread := mappings.unread_columns(report):
+            output.print_warning(unread)
     for line in problems[:MAX_ROWS_SHOWN]:
         output.print_warning(line)
     if problem_count > MAX_ROWS_SHOWN:

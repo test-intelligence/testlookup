@@ -20,7 +20,10 @@
  *  - TM-1 I6: a Gherkin feature file is shown as its scenarios with their lines, and imported; a FOLDER of feature
  *    files (a real folder on disk, chosen as a browser gives it) goes up as one `.zip` of its feature files only, each
  *    row says its file and line, "Update existing cases" updates the case of a scenario that was imported before;
- *    several feature files chosen together go the same way, and a mixed choice says why it does not.
+ *    several feature files chosen together go the same way, and a mixed choice says why it does not;
+ *  - TM-1 I5: a TestRail XML export is shown as its cases, with what TestRail's columns were read as and which were
+ *    not imported; "Update existing cases" updates the case that an earlier import made, with no ID or Version help;
+ *    an XML file that is no TestRail export says so in the section.
  *
  * Harness: `tests/lib/rollout.ts` (fail closed, pinned clock). Fixtures: `importWorld()` (`fixtures-test-library.ts`).
  */
@@ -39,6 +42,10 @@ import {
   FEATURES_ZIP, LOOSE_ZIP, NOT_READ, SAME_NAME, SCENARIO_DIFFERS, featureApplied, featureDryRun, featuresAnswer,
 } from '../visual/production/fixtures-feature-import'
 import { FULL_MAPPING, NO_TITLE, TOOL_FILE, importMappingWorld, savedMappingRow, toolCsv } from '../visual/production/fixtures-import-mapping'
+import {
+  CASE_DIFFERS, SHARED_CASE_ID, TESTRAIL_FILE, TESTRAIL_FOLDERS, TESTRAIL_NOT_IMPORTED, TESTRAIL_READ, TESTRAIL_TEXT, TESTRAIL_TEXT_UPSERT,
+  TESTRAIL_XML, testrailAnswer,
+} from '../visual/production/fixtures-testrail-import'
 import {
   CASE_IMPORTS_API,
   CASES_API,
@@ -83,7 +90,7 @@ test('TCL-04 as a tester: the dry run on file choice, the preview, Import 17 cas
   await expect(form).toBeVisible()
   await expect(form.locator('#tm-import-title')).toHaveText('Import test cases')
   await expect(form).toContainText(LIBRARY_TEXT.importLimits)
-  await expect(form.locator('[data-import-file]')).toHaveAttribute('accept', '.csv,.xlsx,.feature,.zip')
+  await expect(form.locator('[data-import-file]')).toHaveAttribute('accept', '.csv,.xlsx,.xml,.feature,.zip')
   await expectNoOverlay(page)
   expect(importPosts(world), 'opening the section sends nothing').toEqual([])
 
@@ -254,12 +261,12 @@ test('TM-1 I6 several feature files chosen together go as one file; a mixed choi
   const form = section(page)
   const feature = (path: string) => ({ name: path.split('/').pop() as string, mimeType: 'text/plain', buffer: Buffer.from(FEATURE_FILES[path], 'utf8') })
   await form.locator('[data-import-file]').setInputFiles([feature('login.feature'), FILE()])
-  await expect(form).toContainText('Choose one CSV, Excel or .zip file, or feature files only.')
+  await expect(form).toContainText('Choose one CSV, Excel, XML or .zip file, or feature files only.')
   expect(importPosts(world), 'a mixed choice sends nothing').toEqual([])
 
   await form.locator('[data-import-file]').setInputFiles(FEATURE_PATHS.map(feature))
   await expect(form.locator('[data-import-summary]')).toHaveText('7 rows: 4 to create · 1 duplicate · 2 invalid')
-  await expect(form).not.toContainText('Choose one CSV, Excel or .zip file, or feature files only.')
+  await expect(form).not.toContainText('Choose one CSV, Excel, XML or .zip file, or feature files only.')
   await expect(form.locator('[data-import-packed]')).toHaveText('3 feature files')
   // Chosen one by one, the files have no folder: each is under its own name.
   expect(uploads(world)).toEqual([expect.objectContaining({ fileName: LOOSE_ZIP, zipped: ['checkout.feature', 'login.feature', 'returns.feature'] })])
@@ -276,6 +283,58 @@ async function openImports(page: Page, options: CaseImportsWorldOptions = {}) {
   await importButton(page).click()
   return { world, ...rollout }
 }
+
+const TESTRAIL_UPLOAD = () => ({ name: TESTRAIL_FILE, mimeType: 'text/xml', buffer: Buffer.from(TESTRAIL_XML, 'utf8') })
+
+test('TM-1 I5 a TestRail export is shown as its cases with what its columns were read as, and updates the case it made before', async ({ page }) => {
+  const { world, api, errors } = await open(page, 'TESTER', { answer: (mode, applied) => testrailAnswer(mode, applied) })
+  await importButton(page).click()
+  const form = section(page)
+  await expect(form.locator('[data-import-file]')).toHaveAttribute('accept', '.csv,.xlsx,.xml,.feature,.zip')
+  await form.locator('[data-import-file]').setInputFiles(TESTRAIL_UPLOAD())
+  await expect(form.locator('[data-import-summary]')).toHaveText('6 rows: 5 to create · 1 duplicate · 0 invalid')
+  await expect(form.locator('[data-import-headers] p')).toHaveText([TESTRAIL_TEXT, TESTRAIL_READ, TESTRAIL_NOT_IMPORTED])
+  await expect(form.locator('[data-import-folders]')).toHaveText(TESTRAIL_FOLDERS)
+  await expect(form.getByRole('columnheader', { name: 'Row', exact: true })).toBeVisible()
+  await expect(form.locator('[data-import-row="4"]')).toContainText(CASE_DIFFERS)
+  // Its columns are mapped like a spreadsheet's: the step lists TestRail's own.
+  await form.getByRole('button', { name: 'Map columns and values' }).click()
+  await expect(form.getByLabel('Import the column Assigned To as')).toBeVisible()
+  await form.locator('[data-import-mapping]').getByRole('button', { name: 'Hide', exact: true }).click()
+
+  await form.getByRole('radio', { name: /^Update existing cases/ }).check()
+  await expect(form.locator('[data-import-summary]')).toHaveText('6 rows: 5 to create · 1 to update · 0 unchanged · 0 conflicts · 0 duplicates · 0 invalid')
+  await expect(form.locator('[data-import-headers] p')).toHaveText([TESTRAIL_TEXT_UPSERT, TESTRAIL_READ, TESTRAIL_NOT_IMPORTED])
+  await expect(form.locator('[data-import-upsert-help]')).toHaveCount(0)
+  const changed = form.locator('[data-import-row="4"]')
+  await changed.locator('[data-import-changes-toggle]').click()
+  await expect(changed).toContainText('DH-28')
+
+  await form.getByRole('button', { name: 'Update 1 and add 5 cases', exact: true }).click()
+  await expect(form.locator('[data-import-summary]')).toHaveText('5 cases imported as Draft. 1 case updated.')
+  await expect(form.locator('[data-import-headers] p')).toHaveText([TESTRAIL_NOT_IMPORTED])
+  await networkQuiet(page, api)
+  const checks = `POST ${IMPORT_API}?project_id=${PROJECT_ID}&dry_run=true`
+  expect(importPosts(world).map((one) => one.line)).toEqual([
+    checks, `${checks}&mode=upsert`, `POST ${IMPORT_API}?project_id=${PROJECT_ID}&dry_run=false&mode=upsert`,
+  ])
+  expect(importPosts(world).map((one) => (one.body as { fileName: string }).fileName)).toEqual(Array(3).fill(TESTRAIL_FILE))
+  await form.getByRole('button', { name: 'An editor can share a document with a group', exact: true }).click()
+  await expect.poll(() => new URL(page.url()).searchParams.get('case')).toBe(SHARED_CASE_ID)
+  assertHermetic(api, errors)
+})
+
+test('TM-1 I5 an XML file that is no TestRail export says so in the section', async ({ page }) => {
+  const sentence = "This XML file is not a TestRail export of test cases. Of XML files, the import reads the one that TestRail's Export to XML writes."
+  const { api, errors } = await open(page, 'TESTER', { refuse: { status: 422, detail: sentence } })
+  await importButton(page).click()
+  const form = section(page)
+  await form.locator('[data-import-file]').setInputFiles({ name: 'junit.xml', mimeType: 'text/xml', buffer: Buffer.from('<testsuites/>', 'utf8') })
+  await expect(form.locator('[data-import-error]')).toHaveText(sentence)
+  await expect(form.getByRole('button', { name: /^Import \d/ })).toHaveCount(0)
+  await networkQuiet(page, api)
+  assertHermetic(api, errors)
+})
 
 test('TM-1 I3 a large file is checked and imported in the background, with its progress', async ({ page }) => {
   const { world, api, errors } = await openImports(page)

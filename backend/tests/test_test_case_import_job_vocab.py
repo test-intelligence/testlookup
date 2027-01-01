@@ -1,4 +1,4 @@
-"""TM-1 I3, I7: the vocabulary of imports, the tables' CHECK constraints and migrations 0318 and 0320 say the same.
+"""TM-1 I3, I7: the vocabulary of imports, the tables' CHECK constraints and migrations 0318, 0320 and 0322 say the same.
 
 A kind, status or outcome added to ``test_case_import_job_vocab`` and not to the constraints is refused by
 PostgreSQL at the first insert, in production; these tests refuse it here.
@@ -20,8 +20,9 @@ from app.worker import test_case_import_runner as runner
 
 VERSIONS = Path(__file__).resolve().parents[1] / "migrations" / "versions"
 MIGRATION = VERSIONS / "0318_test_case_imports.py"
-#: It replaces the CHECK of ``format``: ``gherkin`` came after the table.
-FORMATS_MIGRATION = VERSIONS / "0320_test_case_import_gherkin.py"
+#: Each replaces the CHECK of ``format``: ``gherkin`` and then ``xml`` came after the table.
+FORMATS_MIGRATIONS = (VERSIONS / "0320_test_case_import_gherkin.py", VERSIONS / "0322_test_case_import_xml.py")
+_REPLACES = r'create_check_constraint\("(ck_\w+)", TABLE, "([^"]*)"\)'
 EXPECTED = {
     "ck_tci_kind": ("kind", vocab.KINDS),
     "ck_tci_status": ("status", vocab.STATUSES),
@@ -43,10 +44,20 @@ def _migration_checks() -> dict[str, str]:
     source = MIGRATION.read_text(encoding="utf-8")
     found = re.findall(r'CheckConstraint\(\s*((?:"[^"]*"\s*)+),\s*name="(ck_\w+)"', source)
     checks = {name: "".join(re.findall(r'"([^"]*)"', sql)) for sql, name in found}
-    upgrade = FORMATS_MIGRATION.read_text(encoding="utf-8").split("def downgrade")[0]
-    replaced = re.findall(r'create_check_constraint\("(ck_\w+)", TABLE, "([^"]*)"\)', upgrade)
-    assert [name for name, _sql in replaced] == ["ck_tci_format"]
-    return {**checks, **dict(replaced)}
+    for migration in FORMATS_MIGRATIONS:                   # in the order they are applied: the last one stands
+        upgrade, downgrade = migration.read_text(encoding="utf-8").split("def downgrade")
+        [(name, sql)] = re.findall(_REPLACES, upgrade)
+        [(back_name, back)] = re.findall(_REPLACES, downgrade)
+        assert name == back_name == "ck_tci_format"
+        # Taking a migration back leaves the list it found.
+        assert _values(back) == _values(checks[name]), migration.name
+        assert set(_values(sql)) - set(_values(back)) and set(_values(back)) < set(_values(sql)), migration.name
+        checks[name] = sql
+    return checks
+
+
+def _values(sql: str) -> list[str]:
+    return sorted(re.findall(r"'([^']+)'", sql))
 
 
 @pytest.mark.parametrize("checks", [_model_checks, _migration_checks], ids=["model", "migration"])

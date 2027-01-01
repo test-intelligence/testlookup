@@ -10577,7 +10577,7 @@ class TestCaseImport(Base):
             "status IN ('queued', 'running', 'checked', 'succeeded', 'cancelled', 'failed')",
             name="ck_tci_status",
         ),
-        CheckConstraint("format IN ('csv', 'xlsx', 'gherkin')", name="ck_tci_format"),
+        CheckConstraint("format IN ('csv', 'xlsx', 'gherkin', 'xml')", name="ck_tci_format"),
         CheckConstraint("mode IN ('create', 'upsert')", name="ck_tci_mode"),
         CheckConstraint("(kind = 'undo') = (undoes_id IS NOT NULL)", name="ck_tci_undoes"),
         # one queued / running import per project (409 import_running)

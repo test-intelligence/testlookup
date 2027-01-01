@@ -1,11 +1,13 @@
-"""Read a file of test cases: CSV, Excel or Gherkin to rows of text by column (W13 TCL-04, TM-1 I3, I6).
+"""Read a file of test cases: CSV, Excel, Gherkin or another tool's export to rows of text by column (W13 TCL-04, TM-1 I3, I5, I6).
 
 Imported text is untrusted, so the caps come before the parsing: bytes while
 the upload is read, an archive's expanded size before the workbook is opened,
 rows while they are read. Cells are kept as typed. Rows are read one at a time
 (:func:`read_rows`), so that a background import of 50,000 rows never holds
 them all; :func:`parse_upload` reads the small file of a direct import whole. A Gherkin
-file has no columns: ``test_case_import_gherkin`` makes a row of each scenario.
+file has no columns: ``test_case_import_gherkin`` makes a row of each scenario. The XML
+export of another tool is read as a sheet: ``test_case_import_tools`` gives its header
+and a row for each case, and from there it is read as a spreadsheet is.
 
 Several feature files come as one ``.zip`` (:func:`_archive_scenarios`). Its rows
 are numbered 1, 2, 3 ... over all the files, and ``ParsedImport.places`` says
@@ -25,7 +27,8 @@ import struct
 import zipfile
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import Any, Generator, Optional, Sequence
+from types import MappingProxyType
+from typing import Any, Generator, Mapping, Optional, Sequence
 
 from fastapi import HTTPException, UploadFile
 
@@ -79,10 +82,12 @@ from app.core.test_library_vocab import (
     IMPORT_UPSERT_HEADERS,
     IMPORT_V2_HEADERS,
     IMPORT_XLSX_TOO_BIG,
+    XML,
 )
 from app.services.safe_archive import UnsafeZipError, measure_zip
 from app.services.test_case_field_vocab import Field
 from app.services import test_case_import_gherkin as gherkin
+from app.services import test_case_import_tools as tools
 from app.services.test_case_import_gherkin import FeatureError, Names, NoScenario, read_feature, size_of
 
 _READ_CHUNK = 64 * 1024
@@ -161,6 +166,13 @@ class ParsedImport:
     notes: dict[int, list[str]] = field(default_factory=dict)     # row -> what the reader has to say about it
     unread: dict[int, str] = field(default_factory=dict)          # row -> why this file of an archive is not imported
 
+    @property
+    def by_reference(self) -> bool:
+        """No export of TestLookup wrote the file, so a row has no ``ID`` cell: its case is found by its reference.
+
+        A scenario's reference is made of its names, and a case of another tool's export has that tool's number."""
+        return self.format in (GHERKIN, XML)
+
     def headers(self) -> dict[str, list[str]]:
         return {"recognised": self.recognised, "ignored": self.ignored, "unknown": self.unknown}
 
@@ -180,10 +192,15 @@ class ParsedImport:
 class _Values:
     """The different values of the file's Priority or Type column, and what the mapping makes of them."""
 
-    def __init__(self, column: str, mapping: ImportMapping) -> None:
+    def __init__(self, column: str, mapping: ImportMapping, *, tool: bool = False) -> None:
         self.column, self.mapped = column, mapping.values_by_key(column)
         self.reads = read_priority if column == "Priority" else read_type
+        #: Another tool's name for a type is made into one that can be kept (a priority is not guessed).
+        self.like = tools.type_like if tool and column == "Type" else None
         self.found: dict[str, list[Any]] = {}              # key -> [as first written, how many rows]
+
+    def _reads(self, text: str) -> Optional[str]:
+        return self.reads(text) or (self.like(text) if self.like is not None else None)
 
     def read(self, cell: str) -> str:
         """The cell to import in place of this one; the same cell when the mapping does not name its value."""
@@ -194,12 +211,16 @@ class _Values:
                 self.found[key][1] += 1
             elif len(self.found) < MAX_VALUES:
                 self.found[key] = [text, 1]
-        return self.mapped.get(key, cell)
+        if key in self.mapped:
+            return self.mapped[key]
+        if self.like is None or self.reads(text) is not None:
+            return cell
+        return self.like(text) or cell
 
     def report(self) -> list[dict[str, Any]]:
         return [
             {"column": self.column, "value": text, "rows": count, "mapped": key in self.mapped,
-             "reads_as": self.mapped.get(key) or self.reads(text)}
+             "reads_as": self.mapped.get(key) or self._reads(text)}
             for key, (text, count) in self.found.items()
         ]
 
@@ -326,6 +347,8 @@ def format_of(file_name: str) -> str:
         return "xlsx"
     if lowered.endswith(".feature") or is_archive(lowered):
         return GHERKIN
+    if lowered.endswith(".xml"):
+        return XML
     raise HTTPException(status_code=400, detail=IMPORT_NOT_A_FILE)
 
 
@@ -362,15 +385,27 @@ def targets_of(*, upsert: bool = False, folders: bool = False, requirements: boo
     }
 
 
+def _read_as(reads: Mapping[str, tuple[str, ...]], targets: dict[str, str]) -> dict[str, str]:
+    """A tool's column (:func:`header_key`) -> the name it is read by: the first of its names that the import has."""
+    return {
+        header_key(column): name
+        for column, names in reads.items()
+        if (name := next((one for one in names if header_key(one) in targets), None)) is not None
+    }
+
+
 def _columns(header: list[str], parsed: ParsedImport, targets: dict[str, str], *, mapping: ImportMapping,
-             apply_status: bool = False) -> dict[int, str]:
+             apply_status: bool = False, reads: Mapping[str, tuple[str, ...]] = MappingProxyType({})) -> dict[int, str]:
     """Column index -> what it fills (:func:`targets_of`); fills the header report. ``parsed.targets`` is filled before.
 
     A column that ``mapping`` names is read by the name it gives there. It comes
-    before a column that has the name itself, and the first of a repeated header wins."""
+    before a column that has the name itself, and the first of a repeated header wins.
+
+    ``reads``: what the columns of another tool's export are read as when the mapping does not name them."""
     names = {index: " ".join(raw.split()) for index, raw in enumerate(header) if raw.strip()}
     mapped = mapping.columns_by_key()
-    read_by = {index: mapped.get(header_key(name), name) for index, name in names.items()}
+    known = _read_as(reads, targets)
+    read_by = {index: mapped.get(header_key(name), known.get(header_key(name), name)) for index, name in names.items()}
     filled: dict[int, str] = {}
     for index in sorted(names, key=lambda one: (header_key(names[one]) not in mapped, one)):
         target = targets.get(header_key(read_by[index] or ""))
@@ -415,22 +450,29 @@ def read_rows(parsed: ParsedImport, content: bytes, *, limits: Limits = DIRECT, 
     if parsed.format == GHERKIN:
         yield from _scenarios(parsed, content, limits)
         return
-    cells_of = _csv_rows(content) if parsed.format == "csv" else _xlsx_rows(content, limits)
+    # Another tool's export is a sheet too: its adapter gives the header and a row for each case.
+    sheet = tools.open_sheet(content) if parsed.format == XML else None
+    cells_of: Any = (sheet.rows if sheet is not None
+                     else _csv_rows(content) if parsed.format == "csv" else _xlsx_rows(content, limits))
     columns: Optional[dict[int, str]] = None
     values: dict[str, _Values] = {}
     count = 0
     try:
-        for number, cells in enumerate(cells_of, start=1):
+        # A spreadsheet's rows are numbered as the program shows them, the header being row 1; a tool's cases from 1.
+        for number, cells in enumerate(cells_of, start=0 if sheet is not None else 1):
             if not any((c or "").strip() for c in cells):
                 continue                                   # a fully empty row is skipped, not counted
             if columns is None:
                 targets = targets_of(upsert=upsert, folders=folders, requirements=requirements, custom=custom)
                 parsed.targets = names_for(key for key, to in targets.items() if to != "status" or apply_status)
                 parsed.targets += [FIELD_PREFIX + own.name for own in custom]
-                columns = _columns(cells, parsed, targets, mapping=mapping, apply_status=apply_status)
-                values = {fills: _Values(name, mapping) for name, fills in VALUE_COLUMNS.items()
+                columns = _columns(cells, parsed, targets, mapping=mapping, apply_status=apply_status,
+                                   reads=sheet.reads if sheet is not None else {})
+                values = {fills: _Values(name, mapping, tool=sheet is not None) for name, fills in VALUE_COLUMNS.items()
                           if fills in parsed.fields}
                 parsed.values = list(values.values())
+                if sheet is not None:
+                    parsed.ignored += sheet.left_out
                 continue
             count += 1
             if count > limits.rows:
@@ -440,11 +482,15 @@ def read_rows(parsed: ParsedImport, content: bytes, *, limits: Limits = DIRECT, 
             for target, column in values.items():
                 if target in row:
                     row[target] = column.read(row[target])
+            if sheet is not None and number in sheet.notes:
+                parsed.notes[number] = sheet.notes.pop(number)
             yield number, row
     finally:
         cells_of.close()                                   # the workbook closes with its generator
     if columns is None:
         raise NoTitleColumn(parsed)
+    if sheet is not None and count == 0:
+        raise tools.no_case()
 
 
 def _scenarios(parsed: ParsedImport, content: bytes, limits: Limits) -> Generator[Row, None, None]:

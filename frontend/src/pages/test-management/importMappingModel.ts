@@ -16,7 +16,7 @@ import type { SavedView } from '@/services/savedViewsService'
 import type { ImportFileValue, ImportMapping, ImportMappingReport } from '@/types/test-library'
 import { formatNumber } from '@/utils/formatters'
 import { PRIORITIES, TEST_TYPES } from './caseEditModel'
-import { FEATURE_TEXT, FEATURE_TEXT_UPSERT, GHERKIN } from './importCasesModel'
+import { FEATURE_TEXT, FEATURE_TEXT_UPSERT, GHERKIN, TESTRAIL_TEXT, TESTRAIL_TEXT_UPSERT, XML } from './importCasesModel'
 
 export const MAPPING_KIND = 'case_import_mapping'
 /** The server's code for a file whose first row has no Title column. */
@@ -205,10 +205,29 @@ export function mappedLines(report: ImportMappingReport | null | undefined): str
   ]
 }
 
-/** What the preview says before the rows: how feature files are read (and what becomes of a scenario that has a case), or what the file's own columns and words were read as. */
+const sameName = (one: string, other: string) => one.trim().replace(/\s+/g, ' ').toLowerCase() === other.trim().replace(/\s+/g, ' ').toLowerCase()
+
+/**
+ * The columns that were read as a TestLookup column of another name without anybody mapping them: those of
+ * another tool's export ("Read: TestRail ID as External Ref"). A spreadsheet's columns are read by their own names.
+ */
+export function readUnderAnotherName(report: ImportMappingReport | null | undefined): string[] {
+  const columns = (report?.columns ?? [])
+    .filter((one) => one.state === 'read' && one.reads_as && !sameName(one.name, one.reads_as))
+    .map((one) => `${one.name} as ${one.reads_as}`)
+  return columns.length ? [`Read: ${listed(columns)}`] : []
+}
+
+/**
+ * What the preview says before the rows: how feature files or a TestRail export are read (and what becomes of
+ * a scenario or a case that has a test case), and what the file's own columns and words were read as.
+ */
 export function readAsLines(answer: { format: string; mode?: string; mapping_report?: ImportMappingReport | null }, applied: boolean): string[] {
   if (answer.format === GHERKIN) return applied ? [] : [answer.mode === 'upsert' ? FEATURE_TEXT_UPSERT : FEATURE_TEXT]
-  return mappedLines(answer.mapping_report)
+  const mapped = mappedLines(answer.mapping_report)
+  if (applied) return mapped
+  const tool = answer.format === XML ? [answer.mode === 'upsert' ? TESTRAIL_TEXT_UPSERT : TESTRAIL_TEXT] : []
+  return [...tool, ...readUnderAnotherName(answer.mapping_report), ...mapped]
 }
 
 /** The refusal's list of the file's columns (`{code, message, mapping_report}`), else null. */

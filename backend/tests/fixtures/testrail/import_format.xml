@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<sections>
+  <section>
+    <name>Checkout</name>
+    <description>Everything between the basket and the receipt.</description>
+    <!--
+    The test cases of the section.
+    -->
+    <cases>
+      <case>
+        <title>Pay with a saved card</title>
+        <!-- The type of the test case. -->
+        <type>Usability</type>
+        <priority>2</priority>
+        <estimate>100</estimate>
+        <milestone>Beta 1</milestone>
+        <references>REQ-1, REQ-2</references>
+        <custom>
+          <preconds>A basket with one item.
+A saved card.</preconds>
+          <steps_separated>
+            <step>
+              <index>1</index>
+              <content>Open the basket</content>
+              <expected>The basket lists one item</expected>
+            </step>
+            <step>
+              <index>2</index>
+              <content>Choose the saved card
+and confirm</content>
+              <expected>The order is paid</expected>
+            </step>
+            <step>
+              <index>3</index>
+              <content>Open the receipt</content>
+            </step>
+          </steps_separated>
+          <browsers>
+            <item><id>1</id></item>
+            <item><id>3</id></item>
+          </browsers>
+          <reviewed>true</reviewed>
+          <due>2026-03-01</due>
+          <owner_team><id>5</id></owner_team>
+        </custom>
+      </case>
+      <case>
+        <title>Pay with a new card</title>
+        <custom>
+          <preconds>A basket with one item.</preconds>
+          <steps>Open the basket
+
+Enter the card
+Confirm</steps>
+          <expected>The order is paid</expected>
+        </custom>
+      </case>
+    </cases>
+    <sections>
+      <section>
+        <name>Refunds / returns</name>
+        <cases>
+          <case>
+            <title>Refund a paid order</title>
+            <type>Regression</type>
+            <priority>4</priority>
+          </case>
+        </cases>
+      </section>
+    </sections>
+  </section>
+</sections>

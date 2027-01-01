@@ -10,6 +10,7 @@ import {
   duplicateTarget,
   filterRows,
   headerReportLines,
+  isToolExport,
   IMPORT_ACCEPT,
   isArchive,
   isFeatureFile,
@@ -77,7 +78,7 @@ describe('importCasesModel', () => {
   })
 
   it('counts rows and names files for several feature files', () => {
-    expect(IMPORT_ACCEPT).toBe('.csv,.xlsx,.feature,.zip')
+    expect(IMPORT_ACCEPT).toBe('.csv,.xlsx,.xml,.feature,.zip')
     expect([isArchive('Features.ZIP'), isArchive('a.feature'), isArchive(undefined)]).toEqual([true, false, false])
     expect(isFeatureFile('features.zip')).toBe(true)
     // A row of an archive can be a whole file that was not read: the counts are of rows.
@@ -106,6 +107,18 @@ describe('importCasesModel', () => {
     expect(serverSentence(new Error('network'), 'fallback')).toBe('fallback')
     expect(serverSentence(err([]), 'fallback')).toBe('fallback')
   })
+  it("names what a TestRail export holds beside its columns, and its columns that were not imported (TM-1 I5)", () => {
+    expect(headerReportLines({ recognised: ['Title'], ignored: ['Section descriptions'], unknown: ['Estimate', 'Field: Browsers'] }, 'xml')).toEqual({
+      ignored: 'Not imported: Section descriptions', unknown: 'Columns not imported: Estimate, Field: Browsers',
+    })
+    expect(headerReportLines({ recognised: ['Title'], ignored: [], unknown: [] }, 'xml')).toEqual({ ignored: null, unknown: null })
+    // Its rows are the export's cases, numbered in the order of the file: they are counted and named as rows.
+    expect(summaryLine({ rows: 6, create: 6, duplicate: 0, invalid: 0 }, 'create', countedAs('xml', 'master.xml'))).toBe('6 rows: 6 to create · 0 duplicates · 0 invalid')
+    expect(duplicateTarget({ row: 3 }, 'xml')).toBe('row 3')
+    expect([isToolExport('Master.XML'), isToolExport('cases.xml.csv'), isToolExport('a.feature'), isToolExport(undefined)]).toEqual([true, false, false, false])
+    expect(isFeatureFile('master.xml')).toBe(false)
+  })
+
   describe('update mode (TM-1 I1)', () => {
     const summary = { rows: 20, create: 3, duplicate: 0, invalid: 2, created: 3, update: 12, unchanged: 2, conflict: 1, updated: 12 }
 

@@ -151,7 +151,9 @@ LIBRARY_EMPTY_SENTENCE = "No authored test cases yet."
 
 #: TM-1 I6: the format of a Cucumber ``.feature`` file, whose rows are its scenarios.
 GHERKIN = "gherkin"
-IMPORT_FORMATS: tuple[str, ...] = ("csv", "xlsx", GHERKIN)
+#: TM-1 I5: the XML export of another test management tool. Which tool is read from the file itself.
+XML = "xml"
+IMPORT_FORMATS: tuple[str, ...] = ("csv", "xlsx", GHERKIN, XML)
 IMPORT_MAX_BYTES = 5 * 1024 * 1024
 IMPORT_MAX_ROWS = 2000
 #: A feature file is parsed whole, so the direct import takes less of it: of one file, and of the
@@ -261,7 +263,7 @@ CASE_SEVERITIES: tuple[str, ...] = ("blocker", "critical", "major", "minor", "tr
 AUTOMATION_STATUSES: tuple[str, ...] = ("not_automated", "in_progress", "automated", "broken")
 #: = ``test_management_exports._excel_text``'s prefixes (pinned).
 FORMULA_PREFIXES: tuple[str, ...] = ("=", "+", "-", "@", "\t", "\r")
-IMPORT_NOT_A_FILE = "Upload a .csv, .xlsx or .feature file, or a .zip of feature files."
+IMPORT_NOT_A_FILE = "Upload a .csv, .xlsx or .feature file, a TestRail .xml export, or a .zip of feature files."
 #: TM-1 I3: the refusal of a file that only the background import takes: ``{"code": ..., "message": ...}``.
 IMPORT_TOO_LARGE_CODE = "import_too_large"
 IMPORT_IN_BACKGROUND = (
@@ -286,6 +288,15 @@ IMPORT_ARCHIVE_EMPTY_FILES = ("1 feature file without a scenario", "{count} feat
 IMPORT_NO_TITLE_COLUMN = "The first row must name the columns, and one of them must be Title."
 IMPORT_UNREADABLE = "The file could not be read as CSV (UTF-8) or as an Excel workbook."
 IMPORT_XLSX_TOO_BIG = f"The workbook expands to more than 50 MB. {IMPORT_IN_BACKGROUND}"
+#: TM-1 I5: an ``.xml`` file is the export of another tool.
+IMPORT_XML_UNREADABLE = "The file could not be read as XML."
+IMPORT_XML_UNKNOWN = (
+    "This XML file is not a TestRail export of test cases. Of XML files, the import reads the one that "
+    "TestRail's Export to XML writes."
+)
+IMPORT_XML_NO_CASE = "The file has no test case."
+IMPORT_TOOL_NO_STEP_TEXT = "A step with an expected result and no text of its own was left out."
+IMPORT_TOOL_STEPS_TWICE = "The case has its steps as separate steps and as one text: the text was left out."
 #: Mirrored in ``frontend/src/pages/test-management/importCasesModel.ts`` (G-E),
 #: pinned by ``tests/test_import_template_parity.py``.
 IMPORT_TEMPLATE_HEADERS: tuple[str, ...] = (
@@ -306,6 +317,11 @@ IMPORT_DUPLICATE_LINE = "Same title, objective, steps and expected result as the
 #: TM-1 I6: a scenario that an earlier import made a case of, in an import that only adds cases.
 IMPORT_DUPLICATE_SCENARIO = (
     "This scenario has a test case already, and the two differ. To update the test case, import with "
+    "Update existing cases (--update on the command line)."
+)
+#: TM-1 I5: a case of another tool's export that an earlier import made a case of, in an import that only adds cases.
+IMPORT_DUPLICATE_TOOL_CASE = (
+    "This case was imported before, and its test case differs from the file. To update the test case, import with "
     "Update existing cases (--update on the command line)."
 )
 IMPORT_WARN_STATUS = "Status '{value}' is ignored: imported cases start as Draft."

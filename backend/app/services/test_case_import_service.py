@@ -1,4 +1,4 @@
-"""Import authored test cases from CSV, Excel or Gherkin feature files (W13 TCL-04, TM-1 I6).
+"""Import authored test cases from CSV, Excel, Gherkin feature files or a TestRail XML export (W13 TCL-04, TM-1 I5, I6).
 
 A dry run first (nothing added, nothing flushed), then the apply re-reads the
 same file. Every case lands as a Draft through the ONE create path
@@ -16,7 +16,9 @@ background import (``app/worker/test_case_import_runner.py``) a batch at a time.
 
 A scenario of a feature file has no ``ID`` cell. Its case is found by the
 reference its names make (``test_case_import_gherkin.Names``): ``mode=upsert``
-updates that case with what the file says now (:func:`_named_before`).
+updates that case with what the file says now (:func:`_named_before`). A case
+of another tool's export is found the same way, by that tool's number for it
+(``testrail:C3863``, TM-1 I5).
 
 Stage-only: the router commits (once, when at least one case was created or
 changed), and the runner after each batch.
@@ -165,7 +167,7 @@ def parse_parameters_json(text: str) -> Optional[list[dict]]:
 
 
 def check_row(row: int, raw: dict[str, str], custom: Sequence[Field] = (), *,
-              title_now: Optional[str] = None, scenario: bool = False) -> RowCheck:
+              title_now: Optional[str] = None, scenario: bool = False, as_written: bool = False) -> RowCheck:
     """Validate one data row (vocabularies, lengths, the export's ``'``); never raises.
 
     The project's own fields (``custom``) are only read here: what their text
@@ -173,14 +175,16 @@ def check_row(row: int, raw: dict[str, str], custom: Sequence[Field] = (), *,
 
     ``title_now``: the title of the case the row names, when the row does not change it.
 
-    ``scenario``: the row is one of a feature file. No export wrote it, so a leading ``'`` is its own."""
+    ``scenario``: the row is one of a feature file. No export wrote it, so a leading ``'`` is its own.
+
+    ``as_written``: the row is a case of another tool's export, where a leading ``'`` is the text's own too."""
     from app.core import test_library_vocab as v
 
     labels = {**(_SCENARIO_LABELS if scenario else _COLUMN_LABELS), **{CUSTOM + own.key: own.name for own in custom}}
     check = RowCheck(row=row, fields={}, reasons=[], warnings=[])
     cells: dict[str, str] = {}
     for key, text in raw.items():
-        text, unquoted = (text, False) if scenario else unquote_export_cell(text)
+        text, unquoted = (text, False) if scenario or as_written else unquote_export_cell(text)
         if unquoted:
             check.warnings.append(v.IMPORT_WARN_QUOTE.format(column=labels[key]))
         if len(text) > v.IMPORT_MAX_CELL_CHARS:
@@ -396,6 +400,7 @@ class Known:
     allowance: import_changes.Allowance = field(default_factory=import_changes.Allowance)
     scenarios: bool = False                                      # the rows are those of a feature file
     lines: bool = False                                          # and each is numbered by the line it starts on
+    tool: bool = False                                           # the rows are the cases of another tool's export
     places: dict[int, Any] = field(default_factory=dict)         # row -> the file and line it is from (an archive)
 
     def where(self, row: int) -> str:
@@ -412,7 +417,8 @@ class Options:
 
     ``mode="upsert"``: a row whose ``ID`` cell is filled updates that case
     (:func:`plan_update`); every other row is created as in ``mode="create"``.
-    A scenario of a feature file updates the case that an earlier import made of it.
+    A scenario of a feature file updates the case that an earlier import made of it,
+    and so does a case of another tool's export.
 
     ``folders`` (they are on for the project): the ``Folder path`` column puts
     each case in its folder. A folder the project does not have is named by the
@@ -532,10 +538,11 @@ async def import_cases(db: Any, *, project_id: Any, actor: Any, file_name: str, 
 async def judge_rows(db: Any, run: Run, parsed: ParsedImport) -> Judged:
     """Judge ``parsed.rows`` (a whole file, or one batch of it) and remember in ``run`` what a later row needs."""
     options, upsert = run.options, run.options.upsert
-    scenarios = parsed.format == GHERKIN
+    scenarios, by_reference = parsed.format == GHERKIN, parsed.by_reference
     known = Known(apply_status=options.apply_status, signatures=run.signatures, allowance=run.allowance,
-                  scenarios=scenarios, lines=scenarios and not parsed.archive, places=parsed.places)
-    if upsert and scenarios:
+                  scenarios=scenarios, lines=scenarios and not parsed.archive, places=parsed.places,
+                  tool=by_reference and not scenarios)
+    if upsert and by_reference:
         parsed = replace(parsed, rows=await _named_before(db, run, parsed.rows))
     if upsert:
         await _read_stored(db, run.project_id, parsed, known, folders=options.folders, custom=options.custom,
@@ -549,13 +556,13 @@ async def judge_rows(db: Any, run: Run, parsed: ParsedImport) -> Judged:
         stored = known.cases.get(_stored_id(raw)) if upsert else None
         columns = parsed.fields
         if stored is not None:
-            if scenarios:                                  # the file has no Version: it is what the case is to say
+            if by_reference:                               # the file has no Version: it is what the case is to say
                 raw = {**raw, "version": str(stored.version)}
             raw, columns = import_changes.edited(
                 raw, columns, known.exported[stored.id], protected=known.protected.get(stored.id, set()),
             )
         title_now = stored.title if stored is not None and "title" not in columns else None
-        check = check_row(row, raw, options.custom, title_now=title_now, scenario=scenarios)
+        check = check_row(row, raw, options.custom, title_now=title_now, scenario=scenarios, as_written=by_reference)
         check.warnings += parsed.notes.get(row, [])
         if stored is not None and scenarios:
             _keep_beside_the_file(check, stored)
@@ -591,10 +598,11 @@ async def judge_rows(db: Any, run: Run, parsed: ParsedImport) -> Judged:
 
 
 async def _named_before(db: Any, run: Run, rows: Sequence[tuple[int, dict[str, str]]]) -> list[tuple[int, dict[str, str]]]:
-    """The rows of a feature file, each scenario that the project has a case of naming that case as an ``ID`` cell does.
+    """The rows of a feature file or of another tool's export, each one that the project has a case of naming that
+    case as an ``ID`` cell does.
 
     ONE read. A case that an earlier batch of this import made is not updated by a later one: every
-    scenario of an import has a reference of its own."""
+    scenario of an import has a reference of its own, and so has every case of a tool's export."""
     found = await external_refs.cases_with(
         db, run.project_id, {raw["external_ref"] for _row, raw in rows if raw.get("external_ref")},
     )
@@ -691,10 +699,10 @@ def _duplicate_of(run: Run, known: Known, ref: Optional[str], fp: str) -> Option
 
     if ref in known.refs and known.refs[ref][0] not in run.own:
         case_id, title = known.refs[ref]
-        if known.scenarios:                                # the reference is the import's own: say what it means
+        if known.scenarios or known.tool:                  # nobody typed the reference: say what it means
             same = run.fingerprints.get(fp, (None,))[0] == case_id
-            return (v.IMPORT_DUPLICATE_EXISTING if same else v.IMPORT_DUPLICATE_SCENARIO), {
-                "case_id": case_id, "title": title}
+            differs = v.IMPORT_DUPLICATE_SCENARIO if known.scenarios else v.IMPORT_DUPLICATE_TOOL_CASE
+            return (v.IMPORT_DUPLICATE_EXISTING if same else differs), {"case_id": case_id, "title": title}
         return v.IMPORT_DUPLICATE_REF.format(ref=ref), {"case_id": case_id, "title": title}
     ref_row = run.own[known.refs[ref][0]] if ref in known.refs else run.seen_refs.get(ref) if ref else None
     if ref_row is not None:
