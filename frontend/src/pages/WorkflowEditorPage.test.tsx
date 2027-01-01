@@ -151,9 +151,9 @@ describe('WorkflowEditorPage', () => {
     vi.mocked(publishWorkflow).mockResolvedValue({ ...custom, status: 'published', read_only: true })
   })
 
-  // UX redesign P5 (D3): the page sits under Admin › AI beside "Pipeline
-  // runs"; its header is the template's (compact, help topic), and its one
-  // action names the sibling page as the sub-nav does — no back link.
+  // UX redesign P5 (D3): the page sits under Admin › AI; its header is the
+  // template's (compact, help topic), and its one action names "Pipeline
+  // runs" (in the sidebar since issue 991) by its own name — no back link.
   it('has the template header: compact, a help topic, and a "Pipeline runs" link (not a back link)', async () => {
     const { container } = renderPage()
     expect(await screen.findByRole('heading', { level: 1, name: 'Workflow editor' })).toBeInTheDocument()

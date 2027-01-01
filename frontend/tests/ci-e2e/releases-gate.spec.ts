@@ -161,7 +161,7 @@ test(`a ${QA_ENGINEER.role}: /releases reads the verdicts, offers no Evaluate, w
   await expect(page.getByRole('button', { name: /New release/ })).toHaveCount(0)
   await networkQuiet(page, api)
   expect(writes).toEqual([])
-  await expect(page.getByText(/403|Requires at least|not allowed/i)).toHaveCount(0)
+  await expect(page.getByText(/403|This needs the|Requires at least|not allowed/i)).toHaveCount(0)
   assertHermetic(api, errors)
 })
 
@@ -180,6 +180,6 @@ test(`a ${VIEWER.role}: /releases is a QA engineer's page; Home, no release call
   expect(writes).toEqual([])
   const releaseCalls = api.seen.filter((line) => /\/gate|\/compliance-packs|\/activity|\/members|\/releases\/[^/?]+/.test(line))
   expect(releaseCalls, 'no call of the release page is made').toEqual([])
-  await expect(page.getByText(/403|Requires at least|not allowed/i)).toHaveCount(0)
+  await expect(page.getByText(/403|This needs the|Requires at least|not allowed/i)).toHaveCount(0)
   assertHermetic(api, errors)
 })

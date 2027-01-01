@@ -300,7 +300,7 @@ async def test_effective_policy_defaults_without_row():
     assert eff == EffectiveRetentionPolicy()
     assert eff.enabled is False
     assert (eff.raw_events_days, eff.runs_days, eff.artifacts_days, eff.audit_days) == (
-        90, 365, 180, 2555,
+        90, 365, 180, 2557,
     )
     assert eff.source == "default"
 

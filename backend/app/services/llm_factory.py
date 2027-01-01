@@ -338,7 +338,7 @@ class BudgetedLLM:
         # Re-audit M13: reserve this call's worst case against the project's
         # monthly cap atomically, BEFORE the provider is called. Raises
         # CostCapExceeded (no request made) when the cap cannot absorb it.
-        input_tokens = cost.estimate_input_tokens(args, kwargs)
+        input_tokens = cost.estimate_input_tokens(args, self._estimate_kwargs(kwargs))
         reservation = await cost.reserve(
             self._provider,
             self._model,
@@ -370,9 +370,10 @@ class BudgetedLLM:
                 except BaseException as exc:
                     call_span.fail(exc)
                     self._observe(self._status_for(exc), time.perf_counter() - started)
-                    await LLMCircuitBreaker.record_failure(
-                        self._provider, self._base_url, exc
-                    )
+                    if not tools_unsupported_error(exc):
+                        await LLMCircuitBreaker.record_failure(
+                            self._provider, self._base_url, exc
+                        )
                     # QA-B45-A1: a failure after the request was sent (read
                     # timeout, cancellation, 5xx) may still be billed. Keep
                     # the worst case, and meter it: no stage records a
@@ -703,7 +704,7 @@ class BudgetedChatModel(BaseChatModel):
     all of them apply.
 
     No ``temperature`` or ``n`` field, on purpose: Ragas sets them on the model
-    when it finds them. The judge keeps the Settings > AI temperature, and
+    when it finds them. The judge keeps the Admin → AI → AI configuration temperature, and
     ``n`` completions arrive as ``n`` separate gated calls.
     """
 
@@ -793,7 +794,7 @@ def _stamped_timeout(effective: dict) -> int:
 def llm_call_timeout(llm: Any, *, cap: Optional[int] = None) -> int:
     """The timeout a caller that already holds a model should wait on it.
 
-    A ``BudgetedLLM`` from ``get_llm`` carries the Settings > AI timeout it was
+    A ``BudgetedLLM`` from ``get_llm`` carries the Admin → AI → AI configuration timeout it was
     built with (frozen pipeline value, else the effective config): that value,
     tightened by ``cap``, with no second config read. Any other model (a test
     double) gets the pipeline scope's value or the env default. No I/O.
@@ -811,7 +812,7 @@ async def live_llm_timeout_seconds(*, cap: Optional[int] = None) -> int:
     """The LLM call timeout for a caller with no pipeline state in hand.
 
     Inside a pipeline: the value frozen at its start (``pipeline_ai_scope``).
-    Outside one (RAG generation): the live Settings > AI value
+    Outside one (RAG generation): the live Admin → AI → AI configuration value
     (``get_effective_ai_config``, 60 s cache). Tightened by ``cap``. Never
     raises; an unreadable config falls back to the env default. A caller that
     already holds a model from ``get_llm`` uses :func:`llm_call_timeout`
@@ -1029,6 +1030,7 @@ async def get_llm(
             model=_model,
             google_api_key=_api_key,
             temperature=_temperature,
+            max_output_tokens=_max_tokens,
             max_retries=_retries,
         ), provider=_provider, model_name=_model, base_url=_base_url, default_timeout_seconds=_timeout)
 
@@ -1037,7 +1039,7 @@ async def get_llm(
             raise ValueError("AI_OFFLINE_MODE=true but LLM_PROVIDER=anthropic — refusing to call external API")
         _api_key = _effective.get("anthropic_api_key") or getattr(settings, "ANTHROPIC_API_KEY", None)
         if not _api_key:
-            raise ValueError("Anthropic API key not configured. Set it in Settings > AI Configuration.")
+            raise ValueError("Anthropic API key not configured. Set it in Admin → AI → AI configuration.")
         from langchain_anthropic import ChatAnthropic
         return _budgeted(ChatAnthropic(  # type: ignore
             model=_model,
@@ -1054,7 +1056,7 @@ async def get_llm(
         if not _api_key:
             raise ValueError(
                 "OpenRouter API key not configured. Set OPENROUTER_API_KEY "
-                "(or configure it in Settings > AI Configuration)."
+                "(or configure it in Admin → AI → AI configuration)."
             )
         # OpenRouter is OpenAI-wire-compatible, so ChatOpenAI drives it with a
         # different base URL. The two extra headers are how OpenRouter
@@ -1112,7 +1114,11 @@ def get_embedding_model():
     else:
         # Fallback: use Ollama with default embedding model
         from langchain_ollama import OllamaEmbeddings
-        return OllamaEmbeddings(model="nomic-embed-text", base_url=settings.OLLAMA_BASE_URL)
+        embeddings = OllamaEmbeddings(model="nomic-embed-text", base_url=settings.OLLAMA_BASE_URL)
+        if settings.AI_OFFLINE_MODE:
+            from app.services.llm_egress import pin_ollama_clients
+            pin_ollama_clients(embeddings)
+        return embeddings
 
 
 async def _async_get_active_model(track: str) -> Optional[str]:

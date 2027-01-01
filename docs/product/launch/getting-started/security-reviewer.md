@@ -59,8 +59,8 @@ The threat model says when it was last reviewed against the code. Compare that d
 | API key scopes | **Not required**. A key with no scopes has full access with its owner's role | `API_KEY_REQUIRE_SCOPES=false` |
 | API key expiry | **Not required** | `API_KEY_MAX_LIFETIME_DAYS=0` |
 | Review before a report is shared | **Recorded, not enforced**. A would-be refusal is written to the audit log and the report is still sent | `REVIEW_GATE_ENFORCED=false` |
-| Quarantine approver must differ from the proposer | **Off** | `QUARANTINE_APPROVER_MUST_DIFFER=false` |
-| Signed-in person required for governance actions | **Off**: an API key can approve a quarantine, override a run recommendation or publish a gate policy | `GOVERNANCE_REQUIRES_INTERACTIVE_SESSION=false` |
+| The approver of a quarantine or a defect must differ from the person who proposed it | **Off** | `QUARANTINE_APPROVER_MUST_DIFFER=false` |
+| Signed-in person required for governance actions | **Off**: an API key can approve a quarantine or a defect, override a run recommendation or publish a gate policy | `GOVERNANCE_REQUIRES_INTERACTIVE_SESSION=false` |
 | Signed-in person required to change users, memberships, SSO and SCIM tokens | **Off** | `IDENTITY_PLANE_REQUIRES_INTERACTIVE_SESSION=false` |
 | MCP server, API key from a network caller | **Off** | `TESTLOOKUP_MCP_API_KEY_AUTH` (MCP server) |
 | MCP server, OAuth sign-in for assistants | **Off**: every OAuth route answers 404 | `MCP_OAUTH_ENABLED=false` (API), `TESTLOOKUP_MCP_OAUTH` (MCP server) |
@@ -172,7 +172,7 @@ Do these on a test instance with no real data. The [platform administrator guide
 3. **Try the strict baseline.** Start a copy with `SECURITY_BASELINE=strict` and `APP_ENV=development`. The process should refuse to start.
 4. **Check the sign-in policy.** As an administrator, open `/settings/mfa-policy` (or `GET /api/v1/settings/mfa-policy`). Confirm lockout is on and required MFA is off. Enrol your own account in MFA, then turn the requirement on and sign in as a second user.
 5. **Check sessions.** Call `GET /api/v1/auth/sessions` to list your sessions. As an administrator, end another account's sessions with `POST /api/v1/users/{user_id}/revoke-sessions`.
-6. **Check API key scopes.** Create a key through the API with one scope: `POST /api/v1/keys` with `"scopes": ["project:read"]`. Use it to send a write request. It should be refused. The page at `/settings/api-keys` creates keys with the `stream:write` scope, for sending results.
+6. **Check API key scopes.** At `/settings/api-keys`, create a key with **Access** set to **Read only** (the `project:read` scope). Use it to send a write request. It should be refused.
 7. **Check offline mode at the network.** Leave `AI_OFFLINE_MODE=true`, select a hosted model provider at `/settings/ai` if the page lets you, and run an analysis. No request should reach the provider. Run the instance behind an egress firewall or a packet capture for the day, and list every destination you see. This is the only check that covers what section 3 says offline mode does not.
 8. **Review the flags.** As an administrator, open `/settings/feature-flags` and compare with [feature flags](../../../operations/feature-flags.md).
 9. **Check the audit trail.** Open `/settings/audit` (QA Lead or above). Change a setting and find the record. Export the log as CSV (`GET /api/v1/audit-dashboard/export`, administrator). Turn on **Protection in the database**, then try an `UPDATE` on `settings_audit_log` in PostgreSQL. It should be refused.

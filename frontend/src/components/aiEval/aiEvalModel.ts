@@ -11,7 +11,11 @@
  * `metric_kind` (an older server, a legacy row) is the legacy label-agreement metric.
  */
 import { extractErrorMessage } from '@/services/apiErrors'
-import { DEFAULT_GATES, EVAL_VERDICT_LABELS, METRIC_LABELS, type ReviewerQualityRun } from '@/types/aiEval'
+import {
+  agentNameLabel, decisionLabel, engineName, evalMetricLabel, evalStateLabel, evalVerdictLabel, failureCategoryLabel, llmProviderLabel,
+  plainLabel,
+} from '@/content/labels'
+import { DEFAULT_GATES, METRIC_LABELS, type ReviewerQualityRun } from '@/types/aiEval'
 
 export type Tone = 'success' | 'danger' | 'warning' | 'info' | 'muted'
 
@@ -61,10 +65,13 @@ export const COPY = {
 
 // ── Verdicts ────────────────────────────────────────────────────────────────
 
-/** `pass` → `PASS`, `fail` → `FAIL`, `insufficient_samples` → `Not enough evidence`; an unknown verdict as itself. */
+/**
+ * `pass` → `Pass`, `fail` → `Fail`, `insufficient_samples` → `Not enough evidence` (the one label map, issue 998);
+ * a verdict no map names reads in words (`needs_review` → `Needs review`), never as stored.
+ */
 export function verdictLabel(status: string | null | undefined): string {
   if (!status) return '—'
-  return (EVAL_VERDICT_LABELS as Record<string, string>)[status] ?? status
+  return evalVerdictLabel(status)
 }
 
 export function verdictTone(status: string | null | undefined): Tone {
@@ -136,11 +143,13 @@ export interface RunLike {
   items_capped?: boolean | null
 }
 
-export const TIER_LABELS: Record<string, string> = { rules: 'Rules', ml: 'ML', llm: 'Local model' }
-
+/**
+ * A candidate's engine by its ONE name (`content/labels.ts`, issue 998): `Rules-Based`, `Machine Learning`,
+ * `LLM (AI Agent)`, the same words as the configuration page; an engine no map names reads in words.
+ */
 export function tierLabel(tier: string | null | undefined): string {
   if (!tier) return '—'
-  return TIER_LABELS[tier] ?? tier
+  return engineName(tier)
 }
 
 /** `metric_kind` missing (an older server, a legacy row) → the legacy label-agreement metric. */
@@ -166,7 +175,7 @@ const RUN_STATUS: Record<string, ChipSpec> = {
 /** A legacy row has no status column: it is `completed` (the column default, §5). */
 export function runStatusChip(status: string | null | undefined): ChipSpec {
   const key = status || 'completed'
-  return RUN_STATUS[key] ?? { label: key, tone: 'muted' }
+  return RUN_STATUS[key] ?? { label: evalStateLabel(key), tone: 'muted' }
 }
 
 export function isActiveRun(run: RunLike | null | undefined): boolean {
@@ -206,13 +215,15 @@ export interface TierOptionLike {
 }
 
 /**
- * The radio label: `Rules`, `ML`, `Local model · {provider} · {model}`. An `llm` tier on a cloud provider (offline
- * mode off) is `Language model · …`: calling it local would be untrue.
+ * The radio label: `Rules-Based`, `Machine Learning`, `Local model · {provider} · {model}`. An `llm` tier on a cloud
+ * provider (offline mode off) is `Language model · …`: calling it local would be untrue. The provider reads by its
+ * product name (`Ollama`), not its stored key.
  */
 export function candidateLabel(option: TierOptionLike): string {
   if (option.tier !== 'llm') return tierLabel(option.tier)
   const local = !option.provider || LOCAL_PROVIDERS.includes(option.provider.toLowerCase())
-  return [local ? 'Local model' : 'Language model', option.provider, option.model].filter(Boolean).join(' · ')
+  const provider = option.provider ? llmProviderLabel(option.provider) : null
+  return [local ? 'Local model' : 'Language model', provider, option.model].filter(Boolean).join(' · ')
 }
 
 // ── Items (the per-item diff) ───────────────────────────────────────────────
@@ -225,7 +236,7 @@ const ITEM_STATUS: Record<string, ChipSpec> = {
 }
 
 export function itemStatusChip(status: string | null | undefined): ChipSpec {
-  return ITEM_STATUS[status ?? ''] ?? { label: status || '—', tone: 'muted' }
+  return ITEM_STATUS[status ?? ''] ?? { label: status ? evalStateLabel(status) : '—', tone: 'muted' }
 }
 
 /** The status filter chips above the items table: `All` is no filter. */
@@ -253,6 +264,16 @@ export interface ItemCells {
   candidate: string
   engine: string
   ms: string
+  /** The stored values behind `expected` / `candidate` / `engine`, for a cell's `title` (issue 998). */
+  stored: { expected?: string; candidate?: string; engine?: string }
+}
+
+/** A stored answer in words: a failure category or a release decision by its label; `—` stays `—`. */
+function answer(value: unknown, label: (raw: string) => string): { text: string; stored?: string } {
+  const raw = scalar(value)
+  if (raw === '—' || typeof value !== 'string') return { text: raw }
+  const text = label(raw)
+  return text === raw ? { text } : { text, stored: raw }
 }
 
 /** A scalar as text; anything else (an object, a list) is not a table cell: `—`. */
@@ -274,20 +295,21 @@ export function itemCells(taskType: string, item: ItemLike): ItemCells {
   const input = item.input ?? {}
   const expected = item.expected ?? {}
   const output = item.output ?? null
-  let want = '—'
-  let got = '—'
+  // Issue 998: a category or a decision reads by its label ("Product bug", "No-Go"); the stored value is the title.
+  let want: { text: string; stored?: string } = { text: '—' }
+  let got: { text: string; stored?: string } = { text: '—' }
   if (taskType === 'classification') {
-    want = scalar(expected.failure_category)
-    got = output ? scalar(output.failure_category) : '—'
+    want = answer(expected.failure_category, failureCategoryLabel)
+    if (output) got = answer(output.failure_category, failureCategoryLabel)
   } else if (taskType === 'root_cause') {
-    want = scalar(expected.category)
-    got = output ? scalar(output.failure_category) : '—'
+    want = answer(expected.category, failureCategoryLabel)
+    if (output) got = answer(output.failure_category, failureCategoryLabel)
   } else if (taskType === 'duplicate_detection') {
-    want = duplicateText(expected.is_duplicate)
-    got = output ? duplicateText(output.predicted_duplicate, output.ratio) : '—'
+    want = { text: duplicateText(expected.is_duplicate) }
+    if (output) got = { text: duplicateText(output.predicted_duplicate, output.ratio) }
   } else if (taskType === 'release_decision') {
-    want = scalar(expected.recommendation)
-    got = output ? scalar(output.recommendation) : '—'
+    want = answer(expected.recommendation, decisionLabel)
+    if (output) got = answer(output.recommendation, decisionLabel)
   }
   const label =
     (item.item_key && item.item_key.trim()) ||
@@ -295,10 +317,11 @@ export function itemCells(taskType: string, item: ItemLike): ItemCells {
     `Item ${item.item_index + 1}`
   return {
     item: label,
-    expected: want,
-    candidate: got,
+    expected: want.text,
+    candidate: got.text,
     engine: item.mode_used ? tierLabel(item.mode_used) : '—',
-    ms: typeof item.latency_ms === 'number' ? String(item.latency_ms) : '—',
+    ms: typeof item.latency_ms === 'number' ? `${item.latency_ms} ms` : '—',
+    stored: { expected: want.stored, candidate: got.stored, engine: item.mode_used ?? undefined },
   }
 }
 
@@ -326,13 +349,13 @@ export function gateFor(taskType: string | null | undefined): GateSpec | undefin
 }
 
 export function taskLabel(taskType: string | null | undefined): string {
-  return gateFor(taskType)?.label ?? (taskType || '—')
+  return gateFor(taskType)?.label ?? (taskType ? plainLabel(taskType) : '—')
 }
 
 /** The Set-as-baseline question (an InlineConfirm). */
 export function baselineConfirmSentence(taskType: string, agentName: string): string {
   return (
-    `Make this run the ${taskLabel(taskType)} baseline for ${agentName}? ` +
+    `Make this run the ${taskLabel(taskType)} baseline for ${agentNameLabel(agentName)}? ` +
     'The gate compares later candidates against its accuracy and F1.'
   )
 }
@@ -360,10 +383,10 @@ export function baselineBody(result: {
 
 /** The four headline G3 metrics, by their name in a row's `metrics` list (reviewer_quality_service). */
 export const REVIEWER_CARDS: readonly { name: string; title: string; field: keyof ReviewerQualityRun }[] = [
-  { name: 'deterministic_semantic_recall', title: 'Deterministic recall', field: 'deterministic_recall' },
-  { name: 'second_model_semantic_recall', title: 'Second-model recall', field: 'second_model_recall' },
-  { name: 'clean_false_flag_rate', title: 'False-flag rate', field: 'false_flag_rate' },
-  { name: 'human_false_omission_rate', title: 'False-omission rate', field: 'false_omission_rate' },
+  { name: 'deterministic_semantic_recall', title: evalMetricLabel('deterministic_semantic_recall'), field: 'deterministic_recall' },
+  { name: 'second_model_semantic_recall', title: evalMetricLabel('second_model_semantic_recall'), field: 'second_model_recall' },
+  { name: 'clean_false_flag_rate', title: evalMetricLabel('clean_false_flag_rate'), field: 'false_flag_rate' },
+  { name: 'human_false_omission_rate', title: evalMetricLabel('human_false_omission_rate'), field: 'false_omission_rate' },
 ]
 
 /** A signed difference in percentage points: `+4.0 pp`, `−2.5 pp`; nothing → `—`. */

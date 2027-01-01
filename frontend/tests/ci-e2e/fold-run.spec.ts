@@ -237,8 +237,11 @@ test('Set Conditional from the Analysis banner persists as the release gate over
   await expect(banner.locator('[data-verdict-override]')).toHaveCount(0)
 
   await actions.getByRole('button', { name: 'Set Conditional' }).click()
-  // The form's own choice (exact: the action and the submit are both "Set Conditional" since issue 992).
+  // The form's own choice (exact: the submit is "Set Conditional").
   await expect(banner.getByRole('button', { name: 'Conditional', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  // Issue 992: the openers give way to the form, so one button on the page is named "Set Conditional".
+  await expect(page.getByRole('button', { name: 'Set Conditional' })).toHaveCount(1)
+  await expect(actions).toHaveCount(0)
   await banner.getByRole('textbox', { name: 'Reason for override' }).fill(reason)
   const intelligenceReads = requestsTo(api, `/api/v1/runs/${RUN_ID}/intelligence`).length
   await banner.locator('[data-override-form]').getByRole('button', { name: 'Set Conditional' }).click()

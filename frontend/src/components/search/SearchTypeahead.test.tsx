@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import SearchTypeahead, { TYPEAHEAD_EMPTY, TYPEAHEAD_ERROR, TYPEAHEAD_SEARCHING } from './SearchTypeahead'
 import { fullSearchHref } from './searchModel'
 import type { GlobalSearchResponse, GlobalSearchResult } from '@/types/search'
+import { expectNoStoredValues } from '@/test/storedValues'
 
 const mockGlobalSearch = vi.fn()
 const mockSetActiveProject = vi.fn()
@@ -137,10 +138,15 @@ describe('SearchTypeahead — the read', () => {
       ['test_case', SAME], ['test_run', 'build-1042'], ['suite', SAME],
     ])
     // The first row of the test, in the server's order, with the count of runs it stands for.
-    expect(rows[0]).toHaveTextContent('E2E Suite · FAILED · 5 runs')
-    expect(screen.getByText('E2E Suite · FAILED', { exact: true })).toBeInTheDocument()
+    // Issue 998: the status by its label; the server's own line is the title.
+    expect(rows[0]).toHaveTextContent('E2E Suite · Failed · 5 runs')
+    expect(screen.getByText('E2E Suite · Failed', { exact: true })).toHaveAttribute('title', 'E2E Suite · FAILED')
     expect(rows[1].querySelector('[data-typeahead-count]')).toBeNull()
     expect(screen.getAllByRole('option')).toHaveLength(4)
+    // Issue 998: no stored status or kind in the list (the test's own name is data); kinds read as plural labels.
+    expect(rows.map((r) => r.lastElementChild?.textContent)).toEqual(['Tests', 'Runs', 'Suites'])
+    expect(rows[1]).toHaveTextContent('Branch main · Failed')
+    expectNoStoredValues(screen.getByRole('listbox', { name: 'Matches' }), { allow: [SAME] })
     fireEvent.click(rows[0])
     expect(screen.getByLabelText('Location')).toHaveTextContent('/runs/r1/tests/tc-1')
   })

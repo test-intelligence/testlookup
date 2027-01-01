@@ -158,6 +158,6 @@ async def test_the_scope_gives_the_keys_owner_no_role_they_do_not_have(world):
         ("POST", f"/plans/{plan_id}/runs", {}),
     ):
         refused = await world.send("viewers", method, path, expect=403, json=body)
-        assert refused["detail"].startswith("Requires "), refused     # the role or the permission, not a scope
+        assert refused["detail"].startswith("This needs the "), refused     # the role or the permission, not a scope
     other = {"project_id": str(world.other.id), "title": "Another project's case"}
     await world.send("author", "POST", "/cases", expect=403, json=other)

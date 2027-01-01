@@ -212,7 +212,9 @@ describe('RecommendationPill — what each colour means (W29a UIX-07)', () => {
     const { container } = render(<RecommendationPill value="QUARANTINE" />)
     const pill = container.firstElementChild as HTMLElement
     expect(pill).toHaveTextContent('Quarantine')
-    expect(pill.className).toContain('text-[var(--state-quarantined)]')
+    // The word reads the flaky INK (issue 1075: --state-quarantined is the flaky hue, a mark; the always-loaded
+    // stylesheet has no room for an alias of the ink). The outline below is still the quarantined token.
+    expect(pill.className).toContain('text-[var(--status-flaky-ink)]')
     expect(pill.className).toContain('border-[var(--state-quarantined-bd)]')
     expect(pill.className).toContain('bg-transparent')
     expect(pill.className).not.toContain('--status-failed')

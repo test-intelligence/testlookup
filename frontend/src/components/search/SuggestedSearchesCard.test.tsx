@@ -20,6 +20,9 @@ describe('SuggestedSearchesCard (W12 SRCH-03)', () => {
     expect(screen.getByRole('heading', { name: 'Suggested' })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Failing in the last 7 days' })).toHaveTextContent('12 failures in 7 days')
     expect(within(screen.getByRole('region', { name: 'Open defects' })).getByText('PAY-412')).toBeInTheDocument()
+    // Issue 998: a stored severity in the server's line (`Open · HIGH`) reads in sentence case.
+    expect(screen.getByRole('region', { name: 'Open defects' })).toHaveTextContent('Open · High')
+    expect(screen.getByRole('region', { name: 'Open defects' })).not.toHaveTextContent('HIGH')
     fireEvent.click(within(screen.getByRole('region', { name: 'Active release' })).getByRole('button', { name: /Failures in 2026\.11/ }))
     expect(onPick).toHaveBeenCalledWith(DATA.active_release)
   })

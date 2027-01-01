@@ -51,7 +51,7 @@ DEFAULT_FORMAT = {"release evidence": "json"}  # it has always printed JSON: a b
 #: because several arguments are checked to exist before anything else happens.
 SAMPLE_FILES = (
     "results.xml", "allure.json", "cases.csv", "cases.xlsx", "case.json", "mapping.json",
-    "payments-settings.zip", "pack.zip", "audit-export.json", "public-key.pem", "testrail-export.xml",
+    "payments-settings.zip", "pack.zip", "audit-export.json", "public-key.pem", "testrail-export.xml", "zephyr-scale-export.xml",
 )
 SAMPLE_DIRS = ("reports", "target/surefire-reports", "allure-results")
 

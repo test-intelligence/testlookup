@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<project>
+    <testCases>
+        <testCase>
+            <issues>
+                <issue>
+                    <key>SHOP-41</key>
+                    <summary><![CDATA[Customers can pay by card]]></summary>
+                </issue>
+            </issues>
+            <labels>
+                <label><![CDATA[Checkout]]></label>
+            </labels>
+            <name><![CDATA[Pay an order by card]]></name>
+            <objective><![CDATA[A card payment completes the order]]></objective>
+            <owner>admin</owner>
+            <precondition><![CDATA[A basket with one item]]></precondition>
+            <priority><![CDATA[Normal]]></priority>
+            <status><![CDATA[Approved]]></status>
+            <testScript type="steps">
+                <steps>
+                    <step index="0">
+                        <description><![CDATA[Open the basket <br/><br/><img src="https://attachments.example.invalid/embedded/0f6d1c" class="fr-fil fr-dib">]]></description>
+                        <expectedResult><![CDATA[The basket lists one item]]></expectedResult>
+                        <testData><![CDATA[Item 4410]]></testData>
+                    </step>
+                    <step index="1">
+                        <description><![CDATA[Pay with the test card<br/><br/>]]></description>
+                        <expectedResult><![CDATA[The order is confirmed]]></expectedResult>
+                        <testData><![CDATA[Card ending 4242]]></testData>
+                    </step>
+                </steps>
+            </testScript>
+        </testCase>
+    </testCases>
+</project>

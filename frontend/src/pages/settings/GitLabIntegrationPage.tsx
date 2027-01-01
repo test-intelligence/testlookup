@@ -348,7 +348,7 @@ export default function GitLabIntegrationPage() {
                 <button
                   type="button"
                   onClick={() => setReplacing(true)}
-                  className="text-[var(--color-accent)] hover:underline"
+                  className="text-[var(--color-accent-ink)] hover:underline"
                 >
                   Replace token
                 </button>

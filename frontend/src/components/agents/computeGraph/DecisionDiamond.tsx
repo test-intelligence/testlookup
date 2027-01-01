@@ -16,8 +16,8 @@ interface DecisionDiamondProps {
 
 export default function DecisionDiamond({ decision, selected, onSelect }: DecisionDiamondProps) {
   const pos = POS[decision.id]
-  // Strip the ``route_`` prefix the design wants to hide; whole id is in the rail.
-  const compactKey = decision.label.replace(/^route_/, '')
+  // The decision's short word fits the diamond; its whole label is in the rail.
+  const compactKey = decision.shortLabel ?? decision.label
   return (
     <button
       type="button"
@@ -59,6 +59,7 @@ export default function DecisionDiamond({ decision, selected, onSelect }: Decisi
           decide
         </div>
         <div
+          title={decision.id}
           className="font-mono"
           style={{ fontSize: CHART_FONT.tick, color: 'var(--color-purple, var(--status-flaky))' }}
         >

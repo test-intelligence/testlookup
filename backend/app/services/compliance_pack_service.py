@@ -89,13 +89,14 @@ from app.models.postgres import (
     TestRun,
     User,
 )
+from app.core.seven_years import SEVEN_YEARS_DAYS
 from app.services.cluster_snapshot import is_current_snapshot
 
 logger = structlog.get_logger("services.compliance_pack")
 
 COMPLIANCE_BUCKET = "compliance-packs"
 # Seven years — SOX/HIPAA/SOC-2 baseline for audit artefact retention.
-DEFAULT_RETENTION_DAYS = 2557
+DEFAULT_RETENTION_DAYS = SEVEN_YEARS_DAYS
 
 # Sentinel filename used by the manifest check. Must stay in sync with
 # ``_build_manifest`` below.
@@ -1145,7 +1146,7 @@ async def generate_pack(
         compliance_pack_generated_total.labels(result="disabled").inc()
         raise CompliancePackDisabledError(
             "Release compliance pack feature is disabled. "
-            "Enable 'release_compliance_pack' in Settings > Feature Flags."
+            "Enable 'release_compliance_pack' in Admin → System → Feature flags."
         )
 
     # W25b HYG-09 (D-W25b-9): everything after the flag gate runs inside ONE

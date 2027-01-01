@@ -14,6 +14,8 @@ export interface OverflowItem {
   /** A destructive action, drawn in the failure hue. */
   danger?: boolean
   disabled?: boolean
+  /** Shown on hover, for example why the item is disabled. */
+  title?: string
 }
 
 const ITEM =
@@ -83,6 +85,7 @@ export default function OverflowMenu({
                 type="button"
                 role="menuitem"
                 disabled={item.disabled}
+                title={item.title}
                 onClick={() => {
                   close()
                   item.onClick?.()

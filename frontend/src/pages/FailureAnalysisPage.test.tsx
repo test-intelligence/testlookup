@@ -1055,7 +1055,7 @@ describe('FailureAnalysisPage — US-2.4 wired actions', () => {
       expect(mute).toBeDisabled()
       expect(mute).toHaveAttribute(
         'title',
-        'Quarantine is off for this project: the flaky_auto_quarantine flag in Settings › Feature flags is switched off or limited to other projects.',
+        'Quarantine is off for this project: the flaky_auto_quarantine flag in Admin → System → Feature flags is switched off or limited to other projects.',
       )
     } finally {
       flags.quarantineOn = true

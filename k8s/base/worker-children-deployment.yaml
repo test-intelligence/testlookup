@@ -63,6 +63,13 @@ spec:
         - name: worker
           image: ghcr.io/test-intelligence/testlookup/backend:v0.2.0
           imagePullPolicy: IfNotPresent
+          # SIGTERM follows this hook. The two seconds let the launcher start:
+          # a container stopped as it starts would otherwise lose the signal
+          # before the launcher can hold it (issue 1006).
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "2"]
           command:
             - python
             - -m

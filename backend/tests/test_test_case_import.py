@@ -379,7 +379,7 @@ async def test_a_viewer_and_a_non_member_are_refused_before_the_file_is_read(mon
     read = AsyncMock(side_effect=AssertionError("the file must not be read"))
     monkeypatch.setattr(routes, "read_bounded", read)
     viewer = await _post(_Session(), _actor(UserRole.VIEWER), dry_run=True)
-    assert (viewer.status_code, viewer.json()["detail"]) == (403, "Requires at least TESTER role")
+    assert (viewer.status_code, viewer.json()["detail"]) == (403, "This needs the Tester role or higher. Ask an administrator to change your role.")
     outsider = await _post(_Session(), _actor(), dry_run=True, project=uuid.uuid4())
     assert (outsider.status_code, outsider.json()["detail"]) == (403, "You do not have access to this project")
     read.assert_not_awaited()

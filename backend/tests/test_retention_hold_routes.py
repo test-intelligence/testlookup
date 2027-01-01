@@ -185,7 +185,7 @@ async def test_place_is_qa_lead_and_above(role, status, journal, recorded):
         resp = await client.post(f"/api/v1/projects/{project_id}/retention-holds", json=_place_body())
     assert resp.status_code == status, resp.text
     if status == 403:
-        assert resp.json()["detail"] == "Requires at least QA_LEAD role"
+        assert resp.json()["detail"] == "This needs the QA Lead role or higher. Ask an administrator to change your role."
         assert session.added == [] and recorded == []
     else:
         body = resp.json()
@@ -333,7 +333,7 @@ async def test_a_qa_lead_cannot_release(journal, recorded):
             json={"reason": "Audit closed"},
         )
     assert resp.status_code == 403
-    assert resp.json()["detail"] == "Requires at least ADMIN role"
+    assert resp.json()["detail"] == "This needs the Admin role. Ask an administrator to change your role."
     assert session.hold.released_at is None and recorded == []
 
 

@@ -251,7 +251,7 @@ def _prompt_registry_versions() -> dict[str, str]:
 async def _resolve_analysis_mode_snapshot(db: Any = None) -> dict[str, Any]:
     """Resolve analysis mode once so a pipeline is reproducible end-to-end.
 
-    W04 AIC-04: the CONFIGURED mode comes from the stored Settings > AI value
+    W04 AIC-04: the CONFIGURED mode comes from the stored Admin → AI → AI configuration value
     (Redis only accelerates it), and the provider/model/offline recorded here
     are the EFFECTIVE ones (stored over env), not the environment's. With
     ``db`` given (a request handler) that session is the only one used, by
@@ -2543,7 +2543,24 @@ def _make_checkpointed_node(
                             capability_stage=capability_stage or stage_name,
                         )
 
-                node = asyncio.ensure_future(invoke_bound_node())
+                # Enforce per-stage capability timeout_seconds so a hung stage
+                # degrades/fails cleanly instead of stalling until Celery soft limit.
+                stage_timeout: float | None = None
+                try:
+                    cap_timeout = float(
+                        get_capability(capability_stage or stage_name).timeout_seconds or 0
+                    )
+                    if cap_timeout > 0:
+                        stage_timeout = cap_timeout
+                except (KeyError, ValueError, TypeError):
+                    stage_timeout = None
+
+                async def invoke_timed_node() -> dict[str, Any]:
+                    if stage_timeout is not None:
+                        return await asyncio.wait_for(invoke_bound_node(), timeout=stage_timeout)
+                    return await invoke_bound_node()
+
+                node = asyncio.ensure_future(invoke_timed_node())
                 if lease_lost is None:
                     result = cast(dict[str, Any], await node)
                 else:
@@ -2668,9 +2685,16 @@ def _stage_tool_allowlist(
 
 
 # Compile once at module load (compilation is expensive; instances are thread-safe)
-_offline_app = _build_offline_graph().compile()
-_live_app = _build_live_graph().compile()
-_deep_app = _build_deep_graph().compile()
+# Legacy attributes kept as None for monkeypatch compatibility; runtime execution
+# compiles frozen WorkflowBodyV1 graphs via workflow_compiler.compile_workflow.
+_offline_app: Any = None
+_live_app: Any = None
+_deep_app: Any = None
+
+
+def _legacy_compiled_apps() -> tuple[Any, Any, Any]:
+    """Return the legacy compiled-app slots retained for test monkeypatch compatibility."""
+    return (_offline_app, _live_app, _deep_app)
 
 
 async def _persist_deep_outputs(
@@ -2986,6 +3010,40 @@ async def run_offline_pipeline(
         # Persist unified memory entries for historical recall (P3)
         await _persist_memory(project_id, test_run_id, pipeline_run_id, final_state)
         return cast(dict[str, Any], final_state)
+    except PipelineCancelled as exc:
+        cancel_reason = getattr(exc, "reason", None) or str(exc) or "cancelled"
+        error_msg = (
+            cancel_reason
+            if str(cancel_reason).startswith("cancelled:")
+            else f"cancelled: {cancel_reason}"
+        )
+        logger.info("pipeline_execution_cancelled", reason=cancel_reason)
+        if workflow_type == "deep":
+            from app.services.cluster_investigation_orchestrator import (
+                cancel_cluster_children,
+            )
+
+            try:
+                await cancel_cluster_children(
+                    pipeline_run_id, reason="parent_pipeline_cancelled"
+                )
+            except Exception as cancel_exc:  # noqa: BLE001
+                logger.error(
+                    "cluster_child_cancel_failed",
+                    error_type=type(cancel_exc).__name__,
+                )
+        await _mark_pipeline_done(
+            pipeline_run_id,
+            success=False,
+            error=error_msg,
+            fencing_token=initial_state.get("_fencing_token"),
+        )
+        _tag_failure_with_pipeline(exc, pipeline_run_id)
+        await emit_event(pipeline_run_id, "pipeline_cancelled", detail={
+            "workflow_type": workflow_type,
+            "reason": error_msg[:500],
+        })
+        raise
     except Exception as exc:
         error_msg = f"Pipeline execution error: {_safe_workflow_error(exc)}"
         logger.error("pipeline_execution_failed", error_type=type(exc).__name__, exc_info=True)
@@ -3047,6 +3105,12 @@ async def run_deep_pipeline(
             # already does for durable deliveries.
             async with AsyncSessionLocal() as db:
                 existing = await db.get(AgentPipelineRun, pipeline_run_id)
+            if existing is not None and existing.status == "completed":
+                return {
+                    "pipeline_run_id": str(existing.id),
+                    "status": "completed",
+                    "duplicate": True,
+                }
             if not create_if_missing or existing is not None:
                 raise ValueError("pipeline_not_resumable")
             if not test_run_id or not project_id:
@@ -3273,6 +3337,39 @@ async def run_deep_pipeline(
         # Persist unified memory entries for historical recall (P3)
         await _persist_memory(project_id, test_run_id, pipeline_run_id, final_state)
         return cast(dict[str, Any], final_state)
+    except PipelineCancelled as exc:
+        cancel_reason = getattr(exc, "reason", None) or str(exc) or "cancelled"
+        error_msg = (
+            cancel_reason
+            if str(cancel_reason).startswith("cancelled:")
+            else f"cancelled: {cancel_reason}"
+        )
+        logger.info("deep_pipeline_execution_cancelled", reason=cancel_reason)
+        from app.services.cluster_investigation_orchestrator import (
+            cancel_cluster_children,
+        )
+
+        try:
+            await cancel_cluster_children(
+                pipeline_run_id, reason="parent_pipeline_cancelled"
+            )
+        except Exception as cancel_exc:  # noqa: BLE001
+            logger.error(
+                "cluster_child_cancel_failed",
+                error_type=type(cancel_exc).__name__,
+            )
+        await _mark_pipeline_done(
+            pipeline_run_id,
+            success=False,
+            error=error_msg,
+            fencing_token=initial_state.get("_fencing_token"),
+        )
+        _tag_failure_with_pipeline(exc, pipeline_run_id)
+        await emit_event(pipeline_run_id, "pipeline_cancelled", detail={
+            "workflow_type": "deep",
+            "reason": error_msg[:500],
+        })
+        raise
     except Exception as exc:
         error_msg = f"Deep pipeline execution error: {_safe_workflow_error(exc)}"
         logger.error("deep_pipeline_execution_failed", error_type=type(exc).__name__, exc_info=True)
@@ -4052,6 +4149,7 @@ async def _create_pipeline_run(
             "test_run_id": str(test_run_id),
             "project_id": str(project_id),
             "attempt": 1,
+            "fencing_token": _lease_token,
             "eval_manifest_checksum": eval_checksum,
             "initial_workflow_plan": initial_plan,
             "workflow_id": body.workflow_id,
@@ -4169,7 +4267,13 @@ async def _mark_pipeline_done(
                 apply_transition(run, PipelineRunStatus.COMPLETED, error=error)
             else:
                 apply_transition(run, PipelineRunStatus.FAILED, error=error)
-            has_degraded_stages = bool(success and has_failed_stages)
+            has_degraded_stages = bool(
+                success
+                and (
+                    has_failed_stages
+                    or (final_state or {}).get("stage_quality") == "degraded"
+                )
+            )
             reviewer_verdict = (final_state or {}).get("review_verdict") or {}
             reviewer_supervisor = (final_state or {}).get("supervisor") or {}
             reviewer_requires_human = bool(
@@ -4372,6 +4476,11 @@ async def _mark_pipeline_done(
                     "agent_config_versions": prior_metadata.get("agent_config_versions") or {},
                     "eval_manifest_checksum": prior_metadata.get(
                         "eval_manifest_checksum"
+                    ),
+                    **(
+                        {"provider_policy_audit": prior_metadata["provider_policy_audit"]}
+                        if "provider_policy_audit" in prior_metadata
+                        else {}
                     ),
                     "tools_used": final_state.get("tools_used", []),
                     "schema_version": final_state.get("schema_version", 2),

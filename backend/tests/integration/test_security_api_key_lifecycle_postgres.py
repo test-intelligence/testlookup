@@ -9,7 +9,7 @@ two copies of the same three rules in ``app/core/deps.py``:
 * ``get_streaming_api_key_context`` -- ``POST /api/v1/stream/ingest``.
 
 No test named the three refusals ("API key is inactive", "API key has
-expired", "API key owner account is inactive"): every fake key in the suite
+expired", and the one for a deactivated owner): every fake key in the suite
 was active with ``expires_at=None``, so deleting either expiry check left the
 suite green while an expired CI key kept reading and ingesting.
 
@@ -63,11 +63,15 @@ _KEYS = {
     "owner_inactive": (30, True, "retired_owner"),
 }
 
+_NEW_KEY = "Create a new key under Admin → Account → My API keys, or ask whoever gave you this one for a new key."
 #: refused key -> the 401 detail it must get, on every path.
 _REFUSED = {
-    "expired": "API key has expired",
-    "inactive": "API key is inactive",
-    "owner_inactive": "API key owner account is inactive",
+    "expired": f"API key has expired. {_NEW_KEY}",
+    "inactive": f"API key is inactive. It was revoked or turned off and cannot be used again. {_NEW_KEY}",
+    "owner_inactive": (
+        "The account that owns this API key has been deactivated. Ask an administrator to turn the account "
+        "back on, or use a key that belongs to an active account."
+    ),
 }
 
 

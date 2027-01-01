@@ -108,7 +108,7 @@ export default function ActivityDrawer({ projectId, eventId, onClose, rejected =
                 {event.entity.href ? (
                   <Link
                     to={event.entity.href}
-                    className="text-[var(--color-accent)] hover:underline"
+                    className="text-[var(--color-accent-ink)] hover:underline"
                   >
                     {event.entity.label || event.entity.id}
                   </Link>
@@ -193,7 +193,7 @@ export default function ActivityDrawer({ projectId, eventId, onClose, rejected =
                 <button
                   type="button"
                   onClick={() => setShowRaw(v => !v)}
-                  className="text-2xs text-[var(--color-accent)] hover:underline"
+                  className="text-2xs text-[var(--color-accent-ink)] hover:underline"
                 >
                   {showRaw ? 'Hide raw payload' : 'Show raw payload'}
                 </button>

@@ -85,7 +85,7 @@ async def export_test_case_history_bulk(
     suite_name: Optional[str] = None,
     ai_generated: Optional[bool] = None,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_role(UserRole.QA_LEAD)),
+    current_user: User = Depends(require_role(UserRole.QA_LEAD, allow_project_key=True)),
 ):
     """Every saved version of the cases the list's filters select, one row per version (``QA_LEAD`` or higher).
 
@@ -93,6 +93,10 @@ async def export_test_case_history_bulk(
     ``xlsx`` or ``json``. More than 50,000 versions is ``422``
     ``export_too_large`` with the count, never a shortened file (TM-2 E4:
     ``POST /case-exports/history`` exports them in the background).
+
+    An API key limited to one project exports that project's history and is
+    refused any other project (403). A key with a scope list still needs
+    ``project:admin``, as on every ``QA_LEAD`` route.
     """
     from app.services.test_management_service import (  # noqa: PLC0415
         apply_case_list_filters,

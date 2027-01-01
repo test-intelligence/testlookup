@@ -25,7 +25,7 @@ export default function TechnicalDetails({
         aria-expanded={open}
         aria-controls={contentId}
         onClick={() => setOpen((was) => !was)}
-        className="text-2xs text-[var(--color-accent)] hover:underline"
+        className="text-2xs text-[var(--color-accent-ink)] hover:underline"
       >
         {open ? `Hide ${label.toLowerCase()}` : label}
       </button>

@@ -178,7 +178,7 @@ To retire a case, a QA lead presses **Deprecate…** and gives a reason. A depre
 
 ## 4. Import and export cases
 
-**Import** (`TESTER`, one project selected) reads a CSV file or the first sheet of an Excel workbook (`.xlsx`). On `main` after `810f6a0a3` it also reads Gherkin `.feature` files, one at a time, several together, from a folder or from a `.zip`, each at most 5 MB. After release 0.2.0 was prepared, `main` also reads the `.xml` file that TestRail's **Export to XML** writes. The steps and limits below describe a CSV or Excel file; the in-app guide's **Importing cases** section covers feature files and TestRail exports.
+**Import** (`TESTER`, one project selected) reads a CSV file or the first sheet of an Excel workbook (`.xlsx`). On `main` after `810f6a0a3` it also reads Gherkin `.feature` files, one at a time, several together, from a folder or from a `.zip`, each at most 5 MB. After release 0.2.0 was prepared, `main` also reads the `.xml` files that **Export to XML** writes in TestRail and in Zephyr Scale. The steps and limits below describe a CSV or Excel file; the in-app guide's **Importing cases** section covers feature files and the exports of those two tools.
 
 | Limit | Value |
 |---|---|
@@ -306,7 +306,7 @@ The **Library health** banner on **Cases** and the cards on **Insights** are com
 | **Review freshness** | 20% | 100 minus 100 times the oldest review's wait in days, divided by 14 |
 | **Retired cases in open plans** | 25% | 100 minus 400 times the share of deprecated or archived cases still in a plan that is not completed or archived |
 
-No part goes below 0. A score of 85 or more reads **HEALTHY**, 70 or more **NEEDS ATTENTION**, and below that **AT RISK**. A project with fewer than 10 non-retired cases reads **GETTING STARTED** instead. A project with no authored case has no score.
+No part goes below 0. A score of 66 or more reads **HEALTHY**, 33 or more **AT RISK**, and below that **BLOCKED**: the bands of every health score. A project with fewer than 10 non-retired cases reads **GETTING STARTED** instead. A project with no authored case has no score.
 
 **The Coverage page is a different measure.** **Coverage** (under **Trends**, `/coverage`) shows which observed tests and suites ran in a time window, how many executions each suite had, its pass rate, and on how many days runs arrived. It reads runs only. Authored cases and plan results are not in it. TestLookup has no code coverage of any kind.
 

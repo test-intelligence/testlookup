@@ -176,6 +176,7 @@ Apache-2.0, MIT or MPL-2.0 and is used under Apache-2.0.
 | `structlog` | MIT OR Apache-2.0 | backend |
 | `tenacity` | Apache-2.0 | backend |
 | `threadpoolctl` | BSD-3-Clause | backend |
+| `tokenizers` | Apache-2.0 | backend |
 | `typer` | MIT | cli |
 | `types-python-dateutil` | Apache-2.0 | backend |
 | `tzdata` | Apache-2.0 | backend |

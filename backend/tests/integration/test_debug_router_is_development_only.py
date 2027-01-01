@@ -26,6 +26,7 @@ pytest.importorskip("jwt")
 
 from app.core.config import settings  # noqa: E402
 from app.core.deps import require_development_environment  # noqa: E402
+from app.core.refusal_wording import NOT_FOUND_DETAIL  # noqa: E402
 from app.models.postgres import UserRole  # noqa: E402
 
 pytestmark = pytest.mark.asyncio
@@ -42,7 +43,8 @@ async def test_a_caller_without_a_token_gets_404_outside_development(
     resp = await client.post(DEBUG_URL, params={"project_id": str(uuid.uuid4())})
 
     assert resp.status_code == 404, resp.text
-    assert resp.json()["detail"] == "Not found"
+    # Issue 983: the sentence every address that does not exist answers, so the gate still tells nothing apart.
+    assert resp.json()["detail"] == NOT_FOUND_DETAIL
 
 
 @pytest.mark.parametrize("app_env", ["production", "staging"])
@@ -61,8 +63,8 @@ async def test_an_instance_admin_gets_404_and_nothing_is_written_outside_develop
         resp = await client.post(DEBUG_URL, params={"project_id": str(uuid.uuid4())})
 
     assert resp.status_code == 404, resp.text
-    # The gate's own sentence, not the handler's "Project not found".
-    assert resp.json()["detail"] == "Not found"
+    # The gate's own answer, not the handler's "Project not found".
+    assert resp.json()["detail"] == NOT_FOUND_DETAIL
     storage.put_object.assert_not_awaited()
     task.delay.assert_not_called()
 
@@ -107,10 +109,10 @@ async def test_the_dev_seed_routes_still_answer_404_outside_development(
         status = await client.get("/api/v1/dev/seed/status")
         load = await client.post("/api/v1/dev/seed")
 
-    assert (status.status_code, status.json()["detail"]) == (404, "Not found"), (
+    assert (status.status_code, status.json()["detail"]) == (404, NOT_FOUND_DETAIL), (
         status.text
     )
-    assert (load.status_code, load.json()["detail"]) == (404, "Not found"), load.text
+    assert (load.status_code, load.json()["detail"]) == (404, NOT_FOUND_DETAIL), load.text
     script.assert_not_awaited()
 
 

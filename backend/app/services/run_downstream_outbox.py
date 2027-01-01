@@ -998,14 +998,64 @@ async def requeue_failed_downstream_operations(
     This is the operator's way back. ``dry_run`` lists what would be requeued
     and changes nothing.
 
-    Returns each matched row as it was before the requeue.
+    A dismissed row is never matched. Returns each matched row as it was before
+    the requeue.
     """
+    rows, before = await _select_failed_operations(
+        db, operation=operation, last_error=last_error, run_id=run_id, limit=limit, lock=not dry_run,
+    )
+    if not dry_run:
+        for row in rows:
+            row.status = "pending"
+            row.attempts = 0
+            row.dispatch_failures = 0
+            row.execution_attempts = 0
+            row.next_attempt_at = None
+            row.lease_expires_at = None
+            row.processing_task_id = None
+            # The claim mints a fresh token, which fences any copy of the
+            # failed publication still sitting in a queue.
+            row.dispatch_token = None
+            row.last_error = None
+    return before
+
+
+async def dismiss_failed_downstream_operations(
+    db: AsyncSession,
+    *,
+    operation: str,
+    last_error: str,
+    run_id: uuid.UUID | None = None,
+    limit: int = 100,
+    dry_run: bool = True,
+) -> list[dict[str, Any]]:
+    """Mark permanently failed intents as not to be run again. Never commits.
+
+    For work whose cause is fixed but which is too old to repeat: a requeue
+    would send its notifications and start its AI pipeline now. The row stays
+    ``failed``, and leaves the failed-work metric and ``requeue``.
+    """
+    rows, before = await _select_failed_operations(
+        db, operation=operation, last_error=last_error, run_id=run_id, limit=limit, lock=not dry_run,
+    )
+    if not dry_run:
+        now = datetime.now(timezone.utc)
+        for row in rows:
+            row.dismissed_at = now
+    return before
+
+
+async def _select_failed_operations(
+    db: AsyncSession, *, operation: str, last_error: str | None, run_id: uuid.UUID | None, limit: int, lock: bool,
+) -> tuple[list[RunDownstreamOutbox], list[dict[str, Any]]]:
+    """The failed intents that nobody dismissed, oldest first, and what the admin is shown of them."""
     if operation not in _OPERATIONS:
         raise ValueError(f"unknown downstream operation: {operation!r}")
     query = (
         select(RunDownstreamOutbox)
         .where(
             RunDownstreamOutbox.status == "failed",
+            RunDownstreamOutbox.dismissed_at.is_(None),
             RunDownstreamOutbox.operation == operation,
         )
         .order_by(RunDownstreamOutbox.created_at, RunDownstreamOutbox.id)
@@ -1015,7 +1065,7 @@ async def requeue_failed_downstream_operations(
         query = query.where(RunDownstreamOutbox.last_error == last_error)
     if run_id is not None:
         query = query.where(RunDownstreamOutbox.run_id == run_id)
-    if not dry_run:
+    if lock:
         # Rows another admin is requeueing at this moment are skipped rather
         # than waited on: the second caller gets fewer rows, never the same one.
         query = query.with_for_update(skip_locked=True)
@@ -1032,20 +1082,7 @@ async def requeue_failed_downstream_operations(
         }
         for row in rows
     ]
-    if not dry_run:
-        for row in rows:
-            row.status = "pending"
-            row.attempts = 0
-            row.dispatch_failures = 0
-            row.execution_attempts = 0
-            row.next_attempt_at = None
-            row.lease_expires_at = None
-            row.processing_task_id = None
-            # The claim mints a fresh token, which fences any copy of the
-            # failed publication still sitting in a queue.
-            row.dispatch_token = None
-            row.last_error = None
-    return before
+    return rows, before
 
 
 def downstream_tasks() -> dict[str, Any]:

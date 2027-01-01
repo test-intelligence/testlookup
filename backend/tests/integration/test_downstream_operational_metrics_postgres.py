@@ -47,7 +47,7 @@ async def durable_fixture(monkeypatch):
         async with admin.begin() as db:
             await db.execute(text(f"CREATE SCHEMA {schema}"))
         async with engine.begin() as db:
-            await db.execute(text("CREATE TABLE projects (id uuid PRIMARY KEY)"))
+            await db.execute(text("CREATE TABLE projects (id uuid PRIMARY KEY, is_active boolean NOT NULL DEFAULT true)"))
             await db.execute(text("CREATE TABLE test_runs (id uuid PRIMARY KEY)"))
             await db.execute(text("INSERT INTO projects VALUES (:id)"), {"id": project_id})
             await db.execute(text("INSERT INTO test_runs VALUES (:id)"), {"id": run_id})

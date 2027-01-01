@@ -192,7 +192,7 @@ export function outcomeSentence(
 export const APPROVE_BLOCKED = {
   reviewNotAccepted: 'Accept the run report first: an approved action runs only on an accepted report.',
   actModeRequired:
-    'This action type does not run in this project: a QA lead turns it on under Settings › AI agents › Investigator › Act, or do it yourself.',
+    'This action type does not run in this project: a QA lead turns it on under Admin → AI → AI agents → Investigator → Act, or do it yourself.',
   separationOfDuties: 'The person who requested this investigation cannot approve the changes it proposes.',
   noExecutor: 'This action type has no executor.',
   notPending: 'This action is already decided.',
@@ -327,7 +327,7 @@ export function proposerLine(proposer: string | null | undefined, buildNumber: s
 // ── The section's own lines ────────────────────────────────────────────────
 export const SECTION_COPY = {
   emptyWaiting: 'No agent actions are waiting.',
-  shadowNote: 'The Investigator is in Shadow mode, so it proposes nothing. Settings › AI agents.',
+  shadowNote: 'The Investigator is in Shadow mode, so it proposes nothing. Its mode is set under Admin → AI → AI agents.',
   loadError: 'Could not load the agent actions.',
   recentlyDecided: 'Recently decided',
   rejectTitle: 'Reject agent action',

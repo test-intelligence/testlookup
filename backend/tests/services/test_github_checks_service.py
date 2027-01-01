@@ -94,7 +94,8 @@ def test_format_check_summary_includes_deeplink_when_base_url_set():
         run = _fake_run()
         payload = svc._format_check_summary(run, project_name="acme")
     assert payload["details_url"] is not None
-    assert payload["details_url"].startswith("https://app.testlookup.io/intelligence/")
+    assert payload["details_url"].startswith("https://app.testlookup.io/runs/")
+    assert payload["details_url"].endswith("/intelligence")
     assert "app.testlookup.io" in payload["output"]["summary"]
 
 
@@ -635,3 +636,16 @@ def test_non_locatable_row_carries_kind_label():
     )
     _, non_locatable, _ = svc._build_annotations(enrich)
     assert non_locatable[0]["kind"] == "Infrastructure (82% conf, AI-classified)"
+
+
+def test_every_posted_link_is_a_page_of_the_web_app():
+    """Issue 950: the three integrations linked to a path that the web app never had."""
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[3]
+    routes = (root / "frontend/src/App.tsx").read_text(encoding="utf-8")
+    for name in ("github_checks_service", "github_pr_comment_service", "gitlab_integration_service"):
+        source = (root / f"backend/app/services/{name}.py").read_text(encoding="utf-8")
+        (path,) = re.findall(r'intel_path = f"/([^"]+)"', source)
+        assert f"path: '{path.replace('{run.id}', ':runId')}'" in routes, name

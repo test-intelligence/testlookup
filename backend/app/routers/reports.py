@@ -15,6 +15,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.analytics_errors import analytics_error_contract
+from app.core.refusal_wording import role_needed_detail
 from app.core.deps import (
     can_manage_report_share_links,
     can_revoke_report_share_link,
@@ -46,7 +47,7 @@ MAX_TRENDS_RECIPIENTS = 10
 NOT_A_MEMBER = "Every recipient must be a member of this project."
 NO_RECIPIENT = "Choose at least one recipient."
 TOO_MANY_RECIPIENTS = "Choose at most 10 recipients."
-EMAIL_NOT_CONFIGURED = "Email is not configured — Settings › Notifications."
+EMAIL_NOT_CONFIGURED = "Email is not configured — Admin → Integrations → Email (SMTP) & channels."
 RELAY_TIMEOUT = "The mail relay did not answer within 20 s; the report may still arrive."
 
 
@@ -142,7 +143,7 @@ async def _recipient_sections(
 
 
 async def _relay_status() -> tuple[Optional[dict], Optional[str], Optional[str]]:
-    """``(cfg, code, reason)`` of the relay saved in Settings › Notifications
+    """``(cfg, code, reason)`` of the relay saved in Admin → Integrations → Email (SMTP) & channels
     (else the environment's): the config and no code when email can go, else
     the code and the reason. Opens its own session (``get_smtp_config``):
     callers release theirs first."""
@@ -183,7 +184,7 @@ async def email_trends_report(
 ):
     """Email the Trends report of one project (the page's window, releases and
     suites) to project members and up to 5 typed addresses, through the relay
-    saved in Settings › Notifications. Each recipient receives an individual
+    saved in Admin → Integrations → Email (SMTP) & channels. Each recipient receives an individual
     message. Project members receive their selected sections. Unmatched
     addresses receive a neutral notification."""
     # The caller supplies BOTH the project and the destination addresses: the
@@ -270,8 +271,8 @@ async def email_trends_availability(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(UserRole.QA_LEAD)),
 ):
-    """Can the Trends report be emailed right now? The relay saved in Settings ›
-    Notifications must be enabled, have a host, and pass the offline egress
+    """Can the Trends report be emailed right now? The relay saved in Admin →
+    Integrations → Email (SMTP) & channels must be enabled, have a host, and pass the offline egress
     gate (the recipients are judged when sending). Reads nothing of a project."""
     await release_read_connection(db)
     cfg, code, reason = await _relay_status()
@@ -336,7 +337,9 @@ async def _may_leave_as_a_file(
     if include_unreviewed and role_value not in ("QA_LEAD", "ADMIN"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="include_unreviewed requires QA_LEAD or ADMIN",
+            detail=role_needed_detail(
+                UserRole.QA_LEAD, to="export a report that is still awaiting review (include_unreviewed)"
+            ),
         )
     decision = await decide_run_distribution(
         db, run_id=run_id, project_id=project_id, channel=channel,

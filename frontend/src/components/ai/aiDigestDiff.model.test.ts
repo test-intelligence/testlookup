@@ -22,8 +22,9 @@ describe('buildDiffModel — sections', () => {
     const model = buildDiffModel(versionsDiff())
     expect(model.sections).toEqual(['provenance', 'verdict', 'categories', 'clusters', 'tests', 'actions'])
     expect(DIFF_SECTION_ORDER[0]).toBe('provenance')
-    expect(model.provenance?.note).toBe('The analysis engine changed between these versions (rules -> llm).')
-    expect(model.provenance?.changes).toEqual(['engine rules -> LLM', 'model none -> llama3.1', 'deterministic yes -> no'])
+    // Issue 998: the server's sentence carries the stored pair (`rules -> llm`); the page names the engines.
+    expect(model.provenance?.note).toBe('The analysis engine changed between these versions (Rules-Based → LLM (AI Agent)).')
+    expect(model.provenance?.changes).toEqual(['engine Rules-Based -> LLM (AI Agent)', 'model none -> llama3.1', 'deterministic yes -> no'])
     expect(model.verdict).toMatchObject({ text: 'Verdict Conditional -> No-Go', direction: 'worse', risk: 'risk 55 -> 72 (+17)' })
   })
 
@@ -74,9 +75,9 @@ describe('buildDiffModel — sections', () => {
 })
 
 describe('buildDiffModel — grouping and sorting', () => {
-  it('categories by the size of the change, then name: "PRODUCT_BUG +3"', () => {
+  it('categories by the size of the change, then name: "Product bug +3"', () => {
     const model = buildDiffModel(versionsDiff())
-    expect(model.categories.map((c) => c.text)).toEqual(['INFRASTRUCTURE -3', 'PRODUCT_BUG +3', 'FLAKY +1'])
+    expect(model.categories.map((c) => c.text)).toEqual(['Infrastructure -3', 'Product bug +3', 'Flaky +1'])
   })
 
   it('versions mode: clusters Added / Removed / Resized (an unchanged match is not a change), largest first', () => {
@@ -103,14 +104,14 @@ describe('buildDiffModel — grouping and sorting', () => {
     expect(model.tests.groups.map((g) => g.id)).toEqual(['added', 'removed', 'changed', 'reworded'])
     const changed = model.tests.groups.find((g) => g.id === 'changed')?.rows ?? []
     expect(changed.map((r) => r.fingerprint)).toEqual(['fp-pay', 'fp-hostile'])
-    expect(changed[0].detail).toBe('INFRASTRUCTURE -> PRODUCT_BUG (confidence 40 -> 85)')
+    expect(changed[0].detail).toBe('Infrastructure -> Product bug (confidence 40 -> 85)')
     expect(changed[0]).toMatchObject({ testId: 'tc-pay', side: 'to', category: 'PRODUCT_BUG', material: true })
     expect(changed[1].detail).toBe('confidence 60 -> 70')
     const reworded = model.tests.groups.find((g) => g.id === 'reworded')?.rows ?? []
     expect(reworded.map((r) => r.fingerprint)).toEqual(['fp-reworded'])
     expect(reworded[0]).toMatchObject({ material: false, detail: 'root cause reworded' })
     const removed = model.tests.groups.find((g) => g.id === 'removed')?.rows ?? []
-    expect(removed[0]).toMatchObject({ side: 'from', testId: 'old-tc-gone', detail: 'INFRASTRUCTURE (confidence 50)' })
+    expect(removed[0]).toMatchObject({ side: 'from', testId: 'old-tc-gone', detail: 'Infrastructure (confidence 50)' })
     expect(model.tests.persistingUnchanged).toBe(5)
   })
 
@@ -141,12 +142,15 @@ describe('buildDiffModel — grouping and sorting', () => {
 
 describe('the words of the AI history UI', () => {
   it('names engines and versions', () => {
-    expect(['rules', 'ml', 'llm', 'mixed', null].map(engineWord)).toEqual(['rules', 'ML', 'LLM', 'mixed', 'unknown engine'])
-    expect(engineLabel({ analysis_mode: 'llm', llm_model: 'llama3.1' })).toBe('LLM llama3.1')
-    expect(engineLabel({ analysis_mode: 'rules', llm_model: 'none' })).toBe('rules')
-    expect(versionLabel({ version: 3, analysis_mode: 'llm', llm_model: 'llama3.1', generated_at: null })).toBe('v3 · LLM llama3.1')
+    expect(['rules', 'ml', 'llm', 'mixed', null].map(engineWord)).toEqual(['Rules-Based', 'Machine Learning', 'LLM (AI Agent)', 'Mixed engines', 'Unknown engine'])
+    expect(engineLabel({ analysis_mode: 'llm', llm_model: 'llama3.1' })).toBe('LLM (AI Agent) llama3.1')
+    expect(engineLabel({ analysis_mode: 'rules', llm_model: 'none' })).toBe('Rules-Based')
+    expect(versionLabel({ version: 3, analysis_mode: 'llm', llm_model: 'llama3.1', generated_at: null })).toBe('v3 · LLM (AI Agent) llama3.1')
+    // Issue 1010: the model analysed the tests and did not write the summary under the line.
+    expect(versionLabel({ version: 1, analysis_mode: 'llm', llm_model: 'm', generated_at: null, summary_fallback_used: true }))
+      .toBe('v1 · LLM (AI Agent) m · summary from the stored results')
     expect(versionLabel({ version: 2, analysis_mode: 'llm', llm_model: 'm', generated_at: new Date(Date.now() - 2 * 3_600_000).toISOString() }))
-      .toBe('v2 · LLM m · about 2 hours ago')
+      .toBe('v2 · LLM (AI Agent) m · about 2 hours ago')
   })
 
   it('names runs by sequence, else build, else id', () => {

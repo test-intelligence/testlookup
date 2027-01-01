@@ -14,6 +14,7 @@ import { InlineConfirm } from '@/components/ui/inPage/InlineConfirm'
 import { useEvalRuns, useSetBaseline } from '@/hooks/useAiEval'
 import { type AIEvalDataset, type AIEvalRun, type EvalGateResult, runPreReleaseGate } from '@/services/aiEvalService'
 import { formatDay } from '@/utils/formatters'
+import { agentNameLabel, evalMetricHint } from '@/content/labels'
 import EvalRunItems from './EvalRunItems'
 import GateResultCard from './GateResultCard'
 import {
@@ -75,7 +76,7 @@ function RunRow({ run, taskType, isAdmin, onBaselineSet }: { run: AIEvalRun; tas
     setBusy(true)
     try {
       await setBaseline({ task_type: taskType, agent_name: agent, eval_run_id: run.id })
-      setNote({ ok: true, text: `Baseline set for ${agent}.` })
+      setNote({ ok: true, text: `Baseline set for ${agentNameLabel(agent)}.` })
       setPanel(null)
       onBaselineSet()
     } catch (err) {
@@ -100,8 +101,8 @@ function RunRow({ run, taskType, isAdmin, onBaselineSet }: { run: AIEvalRun; tas
           </span>
         ) : (
           <>
-            <span>Acc {metricText(accuracy)}</span>
-            <span>F1 {metricText(f1)}</span>
+            <span title={evalMetricHint('accuracy')}>Accuracy {metricText(accuracy)}</span>
+            <span title={evalMetricHint('f1_score')}>F1 score {metricText(f1)}</span>
             {(!isMeasured(accuracy) || !isMeasured(f1)) && <span data-not-measured="">{COPY.notMeasured}</span>}
             {replay ? <span>{runCounts(run)}</span> : <span>{run.total_items} items</span>}
             {run.items_capped && <span>first {run.total_items} items</span>}

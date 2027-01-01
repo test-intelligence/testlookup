@@ -239,7 +239,7 @@ async def test_below_qa_engineer_cannot_dismiss(role: str, journal: list, record
     row = _insight(project_id)
     async with _client(_Session(journal, insights=[row]), _user(role)) as client:
         resp = await client.post(f"/api/v1/projects/{project_id}/insights/{row.id}/dismiss")
-    assert resp.status_code == 403 and resp.json()["detail"] == "Requires at least QA_ENGINEER role"
+    assert resp.status_code == 403 and resp.json()["detail"] == "This needs the QA Engineer role or higher. Ask an administrator to change your role."
     assert row.dismissed_at is None and recorded == [] and journal == []
 
 

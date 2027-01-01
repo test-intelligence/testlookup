@@ -45,6 +45,7 @@ import { deleteSavedView } from '../../services/savedViewsService';
 import { extractErrorMessage } from '@/services/apiErrors';
 import { useDigestSavedViews, useDigestSubscriptions } from '@/hooks/useDigestData';
 import { useFeatureEnabled } from '@/hooks/useFeatureFlags';
+import { usePermissions } from '@/hooks/usePermissions';
 import { useReleases } from '@/hooks/useReleases';
 import { useProjectStore, ALL_PROJECTS_ID } from '../../store/projectStore';
 import Field from '@/components/ui/Field'
@@ -97,6 +98,8 @@ function PreviewReleaseVerdict({ raw }: { raw: unknown }) {
 export default function DigestsPage() {
   // The tab lives in `?tab=` (the page template's Tabs + useTabParam).
   const [tab, setTab] = useTabParam(TAB_IDS, 'subscriptions');
+  // Slack and Teams fall back to the shared channel of the whole installation: a QA lead's to post to.
+  const { canAccessManagement } = usePermissions();
   const activeProjectId = useProjectStore(s => s.activeProjectId);
   const projectId: string | undefined = activeProjectId === ALL_PROJECTS_ID ? undefined : (activeProjectId ?? undefined);
 
@@ -291,8 +294,8 @@ export default function DigestsPage() {
                       <select id={id} value={newSubChannel} onChange={e => setNewSubChannel(e.target.value as 'email' | 'slack' | 'teams')}
                         className={SELECT}>
                         <option value="email">Email</option>
-                        <option value="slack">Slack</option>
-                        <option value="teams">Teams</option>
+                        {canAccessManagement && <option value="slack">Slack</option>}
+                        {canAccessManagement && <option value="teams">Teams</option>}
                       </select>
                     )}
                   </Field>
@@ -355,6 +358,9 @@ export default function DigestsPage() {
                   Subscribe
                 </button>
               </div>
+              <p className="text-xs text-[var(--color-text-muted)]" data-digest-recipient="">
+                Only you see your subscriptions. An email digest goes to your own account's address.
+              </p>
               {createError && (
                 <p role="alert" className="text-sm text-[var(--status-failed-ink)]" data-subscription-error="">{createError}</p>
               )}

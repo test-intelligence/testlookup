@@ -189,7 +189,7 @@ async def test_the_role_floor_and_the_project_check_refuse_first(journal, monkey
     with pytest.raises(HTTPException) as refused:
         await role_check(current_user=SimpleNamespace(id=uuid.uuid4(), role="TESTER"))
     assert refused.value.status_code == 403
-    assert refused.value.detail == "Requires at least QA_ENGINEER role"
+    assert refused.value.detail == "This needs the QA Engineer role or higher. Ask an administrator to change your role."
 
     # A QA engineer of ANOTHER project: the real project check answers 403.
     suite = _suite(uuid.uuid4())
@@ -198,7 +198,7 @@ async def test_the_role_floor_and_the_project_check_refuse_first(journal, monkey
     db = _Session(journal)
     with pytest.raises(HTTPException) as forbidden:
         await suites.update_suite(suite.id, _payload(name="Stolen"), db=db, current_user=_engineer())
-    assert (forbidden.value.status_code, forbidden.value.detail) == (403, "Forbidden")
+    assert (forbidden.value.status_code, forbidden.value.detail) == (403, "You do not have access to this project")
     assert suite.name == "Checkout API" and db.added == [] and journal == []
 
 

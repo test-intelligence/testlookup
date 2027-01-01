@@ -19,14 +19,14 @@ import { formatCompactDateTime, shortAgo } from '@/utils/formatters'
  *  two a lead scans for, so they get the strongest values. */
 const CATEGORY_STYLE: Record<string, string> = {
   runs: 'bg-[var(--status-passed-bg)]/40 text-[var(--status-passed-ink)]',
-  analysis: 'bg-[var(--color-accent-muted)]/40 text-[var(--color-accent)]',
+  analysis: 'bg-[var(--color-accent-muted)]/40 text-[var(--color-accent-ink)]',
   release: 'bg-[var(--status-failed-bg)]/40 text-[var(--status-failed-ink)]',
   quality: 'bg-[var(--status-flaky-bg)]/40 text-[var(--status-flaky-ink)]',
   configuration: 'bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)]',
   membership: 'bg-[var(--status-skipped-bg)]/40 text-[var(--status-skipped-ink)]',
-  test_management: 'bg-[var(--color-accent-muted)]/30 text-[var(--color-accent)]',
+  test_management: 'bg-[var(--color-accent-muted)]/30 text-[var(--color-accent-ink)]',
   integration: 'bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)]',
-  agent: 'bg-[var(--color-accent-muted)]/50 text-[var(--color-accent)]',
+  agent: 'bg-[var(--color-accent-muted)]/50 text-[var(--color-accent-ink)]',
   system: 'bg-[var(--color-bg-card)] text-[var(--color-text-muted)]',
 }
 
@@ -82,7 +82,7 @@ export default function ActivityRow({ event, onOpen, compact = false, meta, onEn
           <button
             type="button"
             onClick={() => onOpen(event)}
-            className="text-left text-sm text-[var(--color-text)] hover:text-[var(--color-accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] rounded-sm"
+            className="text-left text-sm text-[var(--color-text)] hover:text-[var(--color-accent-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] rounded-sm"
           >
             {event.summary}
           </button>
@@ -115,7 +115,7 @@ export default function ActivityRow({ event, onOpen, compact = false, meta, onEn
             <Link
               to={event.entity.href}
               onClick={onEntityClick ? () => onEntityClick(event) : undefined}
-              className="text-[var(--color-accent)] hover:underline"
+              className="text-[var(--color-accent-ink)] hover:underline"
             >
               {event.entity.label || plainLabel(event.entity.type)}
             </Link>

@@ -19,6 +19,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.sample_values import configured_value
 from app.core.deps import CREDENTIAL_KIND_JWT, credential_kind, get_current_active_user, require_role
+from app.core.permissions import LADDER
+from app.core.refusal_wording import role_label, role_labels
 from app.db.postgres import get_db
 from app.models.postgres import AppSetting, User, UserRole
 from app.services import audit_protection, retention_instance_service, review_gate_setting, scim_delete_setting
@@ -772,7 +774,7 @@ async def _base_url_or_422(db: AsyncSession, provider: Any, base_url: str, updat
     The rules live in ``llm_policy_service``: an absolute HTTP(S) URL, listed
     in ``AI_LLM_ALLOWED_BASE_URLS`` when that is set, and, for a remote
     provider, not somewhere other than the provider unless a key for it is
-    stored in Settings (sent with this save or stored earlier). The key from
+    stored under Admin → AI → AI configuration (sent with this save or stored earlier). The key from
     the environment is never sent to a base URL an ADMIN typed.
     """
     from app.services.llm_policy_service import (
@@ -1669,12 +1671,11 @@ async def update_mfa_policy(
     if payload.required_for_role is not None and not is_ladder_role(payload.required_for_role):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="The MFA floor must be a rank (VIEWER, TESTER, QA_ENGINEER, QA_LEAD or ADMIN); "
-                   "list job roles under required roles",
+            detail=f"The MFA floor must be a rank ({role_labels(LADDER)}); list job roles under required roles",
         )
     if payload.required_roles is not None and UserRole.AGENT in payload.required_roles:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="AGENT cannot be required to use MFA (agents sign in with keys)",
+            status_code=status.HTTP_400_BAD_REQUEST, detail=f"The {role_label(UserRole.AGENT)} role cannot be required to use MFA (agents sign in with keys)",
         )
     required_roles = (
         clean_required_roles(payload.required_roles) if payload.required_roles is not None

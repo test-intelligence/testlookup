@@ -49,6 +49,9 @@ class _Redis:
         self.stream_depth = stream_depth
         self.list_depth = list_depth
 
+    async def hgetall(self, _key):
+        return {}
+
     async def xlen(self, _key):
         return self.stream_depth
 

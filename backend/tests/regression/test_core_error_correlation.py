@@ -1,4 +1,4 @@
-"""Unexpected errors retain diagnostics without changing route body contracts."""
+"""Unexpected errors retain diagnostics, and the body says what to do (issue 983)."""
 from unittest.mock import MagicMock
 
 import pytest
@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from starlette.requests import Request
 from structlog.contextvars import get_contextvars
 
-from app.core import analytics_errors
+from app.core import analytics_errors, refusal_wording
 from app.middleware.telemetry import REQUEST_ID_CTX, TelemetryMiddleware
 
 
@@ -20,7 +20,7 @@ def _app():
         raise RuntimeError("fake-internal-error")
 
     app.add_api_route("/core", fail)
-    app.add_api_route("/api/v1/scim/Users", fail)
+    app.add_api_route("/api/v1/scim/v2/Users", fail)
 
     @app.get("/analytics")
     @analytics_errors.analytics_error_contract
@@ -33,12 +33,12 @@ def _app():
 
     @app.get("/refused")
     async def refused():
-        raise HTTPException(403, "Access denied")
+        raise HTTPException(403, "You do not have access to this project")
 
     return app
 
 
-@pytest.mark.parametrize("path", ["/core", "/api/v1/scim/Users", "/analytics"])
+@pytest.mark.parametrize("path", ["/core", "/api/v1/scim/v2/Users", "/analytics"])
 def test_unexpected_error_has_one_correlated_log_and_preserves_body(path, monkeypatch):
     logger = MagicMock()
     monkeypatch.setattr(analytics_errors, "logger", logger)
@@ -50,8 +50,14 @@ def test_unexpected_error_has_one_correlated_log_and_preserves_body(path, monkey
     if path == "/analytics":
         assert response.json()["request_id"] == "review-request-42"
         event = "analytics_unhandled_error"
+    elif path == "/core":
+        # Issue 983: a sentence and the request id, in the shape every other refusal has.
+        assert response.json() == {
+            "detail": refusal_wording.SERVER_ERROR_DETAIL, "request_id": "review-request-42",
+        }
+        event = "http_unhandled_error"
     else:
-        assert response.text == "Internal Server Error"
+        assert response.text == "Internal Server Error", "SCIM keeps the plain status text"
         event = "http_unhandled_error"
     logger.error.assert_called_once()
     assert logger.error.call_args.args == (event,)
@@ -72,7 +78,7 @@ def test_healthy_and_expected_refusal_keep_contract_and_do_not_log_exceptions(mo
     refused = client.get("/refused", headers={"X-Request-ID": "refused-request"})
     assert healthy.json() == {"ok": True}
     assert healthy.headers["X-Request-ID"] == "next-request"
-    assert refused.json() == {"detail": "Access denied"}
+    assert refused.json() == {"detail": "You do not have access to this project"}
     assert refused.headers["X-Request-ID"] == "refused-request"
     logger.error.assert_not_called()
 

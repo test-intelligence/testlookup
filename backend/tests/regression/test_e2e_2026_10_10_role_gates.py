@@ -71,6 +71,8 @@ ROLE_GATED = [
     ("POST", "/api/v1/ai-eval/tier-comparison", "QA_LEAD"),
     ("POST", "/api/v1/ai-eval/reviewer-quality", "QA_LEAD"),
     ("POST", "/api/v1/analytics/classify-uncategorized", "QA_ENGINEER"),
+    # Issue 981: taking a bulk classification back needs the role that made it.
+    ("POST", "/api/v1/analytics/classify-uncategorized/undo", "QA_ENGINEER"),
     ("POST", "/api/v1/analytics/notify-owner", "QA_ENGINEER"),
     ("POST", f"/api/v1/deep-investigate/{RUN}", "QA_ENGINEER"),
     ("POST", f"/api/v1/deep-investigate/{RUN}/clusters/c1/promote", "QA_ENGINEER"),
@@ -100,7 +102,7 @@ def test_a_role_below_the_gate_is_refused_before_anything_runs(app_as, method, p
     else:
         resp = http.request(method, path, json=body)
     assert resp.status_code == 403, (path, resp.status_code, resp.text)
-    assert "Requires at least" in resp.text
+    assert "This needs the " in resp.text and " role" in resp.text
 
 
 @pytest.mark.asyncio
@@ -199,7 +201,9 @@ async def test_a_deactivated_users_jwt_no_longer_reaches_ingest_or_live_routes()
     with patch.object(deps, "_bearer_user_or_fall_through", AsyncMock(return_value=inactive)):
         with pytest.raises(HTTPException) as exc:
             await deps.get_api_key_context(db=AsyncMock(), bearer_token="t", x_api_key=None)
-    assert exc.value.status_code == 403 and exc.value.detail == "Inactive user account"
+    assert exc.value.status_code == 403 and exc.value.detail == (
+        "This account has been deactivated. Ask an administrator to turn it back on."
+    )
 
     active = SimpleNamespace(id=uuid.uuid4(), role="QA_ENGINEER", is_active=True, api_key_project_id=None)
     with patch.object(deps, "_bearer_user_or_fall_through", AsyncMock(return_value=active)):

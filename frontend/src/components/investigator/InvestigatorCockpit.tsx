@@ -153,8 +153,8 @@ function HypothesisCard({ id, hypothesis }: { id: HypothesisId; hypothesis: Inve
   const status = hypothesis?.status ?? 'pending'
   const muted = status === 'invalidated' || status === 'pending'
   const confColor =
-    status === 'validated' ? 'var(--status-passed)'
-    : status === 'inconclusive' ? 'var(--gate-conditional)'
+    status === 'validated' ? 'var(--status-passed-ink)'
+    : status === 'inconclusive' ? 'var(--status-broken-ink)'
     : 'var(--color-text-secondary)'
 
   return (
@@ -201,7 +201,7 @@ function HypothesisCard({ id, hypothesis }: { id: HypothesisId; hypothesis: Inve
             onClick={() => setExpanded((e) => !e)}
             aria-expanded={expanded}
             className="inline-flex items-center gap-1 text-2xs font-medium hover:underline"
-            style={{ color: 'var(--color-accent)' }}
+            style={{ color: 'var(--color-accent-ink)' }}
           >
             {expanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
             {hypothesis.evidence.length} evidence item{hypothesis.evidence.length === 1 ? '' : 's'}
@@ -223,7 +223,7 @@ function HypothesisCard({ id, hypothesis }: { id: HypothesisId; hypothesis: Inve
                       {ev.kind}
                     </span>
                     {ev.url_path && (
-                      <Link to={ev.url_path} className="ml-auto hover:underline whitespace-nowrap" style={{ color: 'var(--color-accent)' }}>
+                      <Link to={ev.url_path} className="ml-auto hover:underline whitespace-nowrap" style={{ color: 'var(--color-accent-ink)' }}>
                         view →
                       </Link>
                     )}
@@ -346,7 +346,7 @@ function VerdictPanel({ detail, isQaLead }: { detail: InvestigationDetail; isQaL
           style={{
             background: 'var(--color-bg-secondary)',
             border: '1px solid var(--color-border-light)',
-            color: verdict.primary_cause === 'unknown' ? 'var(--color-text-muted)' : 'var(--status-passed)',
+            color: verdict.primary_cause === 'unknown' ? 'var(--color-text-muted)' : 'var(--status-passed-ink)',
           }}
         >
           Primary cause · {causeTitle}
@@ -490,7 +490,7 @@ export default function InvestigatorCockpit({ runId, projectId }: { runId: strin
   const disabledReason = !runId
     ? 'No run in scope — pick a run from the recent list first'
     : policyDisabled
-      ? 'The Investigator agent is disabled for this project — enable it in Settings → AI Agents'
+      ? 'The Investigator agent is disabled for this project — enable it in Admin → AI → AI agents'
       : !isQaEngineer
         ? 'QA Engineer role required'
         : null
@@ -590,8 +590,8 @@ export default function InvestigatorCockpit({ runId, projectId }: { runId: strin
             data-testid="policy-disabled-note"
           >
             The Investigator agent is disabled for this project. A QA Lead can enable it under{' '}
-            <Link to="/settings/ai-agents" className="font-medium hover:underline" style={{ color: 'var(--color-accent)' }}>
-              Settings → AI Agents
+            <Link to="/settings/ai-agents" className="font-medium hover:underline" style={{ color: 'var(--color-accent-ink)' }}>
+              Admin → AI → AI agents
             </Link>.
           </div>
         )}
@@ -620,7 +620,7 @@ export default function InvestigatorCockpit({ runId, projectId }: { runId: strin
               </div>
             )}
             {detail.status === 'failed' && (
-              <div className="mb-3 text-xs" style={{ color: 'var(--gate-no-go)' }}>
+              <div className="mb-3 text-xs" style={{ color: 'var(--ui-danger-ink)' }}>
                 Investigation failed before producing a verdict. Partial hypothesis results are shown below.
               </div>
             )}

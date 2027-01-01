@@ -26,6 +26,8 @@ export interface ReleaseVerdictStripProps {
   /** `useReleaseGate`'s answer: `null` = never evaluated (the 404), `undefined` = not read yet. */
   gate: ReleaseGateDetail | null | undefined
   error?: unknown
+  /** The release comes from the link that opened the page, not from the top bar. */
+  linked?: boolean
 }
 
 /** `No-Go · 2 blockers · decided 2 h ago`, or `not evaluated yet`. */
@@ -38,12 +40,12 @@ export function gateWords(gate: ReleaseGateDetail | null): string {
   return parts.join(' · ')
 }
 
-export default function ReleaseVerdictStrip({ releaseId, gate, error }: ReleaseVerdictStripProps) {
+export default function ReleaseVerdictStrip({ releaseId, gate, error, linked = false }: ReleaseVerdictStripProps) {
   const { data: releases } = useReleases(undefined, { cached: true })
   // D-118: the release page opens for a QA engineer and above.
   const { canReadReleases } = usePermissions()
   const name = releases?.items?.find((release) => release.id === releaseId)?.name ?? null
-  const scope = name ? `Release ${name} (top bar)` : 'The top-bar release'
+  const scope = name ? `Release ${name}${linked ? '' : ' (top bar)'}` : linked ? 'The linked release' : 'The top-bar release'
   const verdict = error ? GATE_LOAD_ERROR : gate === undefined ? null : `release gate: ${gateWords(gate)}`
   return (
     <div data-release-verdict-strip="" className="flex flex-wrap items-center gap-2 text-sm text-[var(--color-text-secondary)]">
@@ -53,7 +55,7 @@ export default function ReleaseVerdictStrip({ releaseId, gate, error }: ReleaseV
         {verdict && <> · {verdict}</>}
       </span>
       {canReadReleases && (
-        <Link to={`/releases/${releaseId}#gate`} className="font-medium text-[var(--color-accent)] hover:underline">
+        <Link to={`/releases/${releaseId}#gate`} className="font-medium text-[var(--color-accent-ink)] hover:underline">
           Open release →
         </Link>
       )}

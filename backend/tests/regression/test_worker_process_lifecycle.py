@@ -132,6 +132,8 @@ def test_only_current_parent_and_matching_state_can_be_ready(state):
 
 
 def test_worker_launcher_executes_unchanged_celery_arguments_before_import(monkeypatch):
+    # The launcher blocks SIGTERM for the Celery it becomes; here that would last for every later test.
+    monkeypatch.setattr(lifecycle, "hold_stop_signal", lambda: None)
     calls = []
     class Executed(Exception):
         pass

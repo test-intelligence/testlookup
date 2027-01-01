@@ -196,12 +196,38 @@ def _job_series(job: str, *, failed_pods: int, succeeded: int, final: str | None
         ("kube_job_owner", {**base, "owner_kind": "CronJob" if owner else "<none>",
                             "owner_name": owner or "<none>", "owner_is_controller": "true"}, 1.0),
     ]
-    for condition in ("Complete", "Failed"):
-        for status in ("true", "false", "unknown"):
-            value = 1.0 if (final == condition and status == "true") or (final != condition and status == "false") else 0.0
-            out.append(("kube_job_status_condition",
-                        {**base, "condition": condition, "status": status}, value))
+    # internal/store/job.go: one family per condition, and only once the Job has it.
+    if final:
+        family = {"Complete": "kube_job_complete", "Failed": "kube_job_failed"}[final]
+        out += [(family, {**base, "condition": status}, float(status == "true")) for status in ("true", "false", "unknown")]
+    assert {name for name, *_ in out} <= KUBE_STATE_METRICS
     return out
+
+
+# docs/metrics/workload/{job,cronjob}-metrics.md of kube-state-metrics v2.18.0. The rule used to read a
+# name that is not here, and this file made up the series for it, so the test passed (issue 1025).
+KUBE_STATE_METRICS = {
+    f"kube_job_{name}" for name in (
+        "annotations", "complete", "created", "failed", "info", "labels", "owner", "spec_active_deadline_seconds",
+        "spec_completions", "spec_parallelism", "status_active", "status_completion_time", "status_failed",
+        "status_ready", "status_start_time", "status_succeeded", "status_suspended")
+} | {
+    f"kube_cronjob_{name}" for name in (
+        "annotations", "created", "info", "labels", "metadata_resource_version", "next_schedule_time",
+        "spec_failed_job_history_limit", "spec_starting_deadline_seconds", "spec_successful_job_history_limit",
+        "spec_suspend", "status_active", "status_last_schedule_time", "status_last_successful_time")
+}
+
+
+def test_every_kube_metric_that_a_rule_or_a_dashboard_reads_exists() -> None:
+    read: dict[str, set[str]] = {}
+    for name, rule in _rules().items():
+        read[name] = set(re.findall(r"\bkube_[a-z_]+", rule["expr"]))
+    for path in (REPO_ROOT / "infra" / "monitoring" / "grafana").rglob("*.json"):
+        read[path.name] = set(re.findall(r"\bkube_[a-z_]+", path.read_text(encoding="utf-8")))
+    assert read["TestLookupBackupJobFailed"] and read["TestLookupBackupStale"]
+    unknown = {where: names - KUBE_STATE_METRICS for where, names in read.items() if names - KUBE_STATE_METRICS}
+    assert not unknown
 
 
 def _firing(series: list[tuple[str, dict, float]]) -> set[str]:

@@ -251,7 +251,7 @@ function EvidenceListCard({
         className="flex w-full items-start justify-between gap-3 p-4 text-left"
       >
         <span className="flex min-w-0 gap-2">
-          <span className="mt-0.5 text-[var(--color-accent)]">{icon}</span>
+          <span className="mt-0.5 text-[var(--color-accent-ink)]">{icon}</span>
           <span>
             <span className="block text-sm font-semibold text-[var(--color-text)]">{title}</span>
             <span className="mt-0.5 block text-xs text-[var(--color-text-muted)]">{description}</span>
@@ -265,7 +265,7 @@ function EvidenceListCard({
       {open && (
         <div id={`evidence-list-${listKey}`} className="border-t border-[var(--color-border)] p-3">
           {loading ? <LoadingSpinner size="sm" /> : error ? (
-            <button type="button" className="text-xs text-[var(--color-accent)]" onClick={onRetry}>Retry</button>
+            <button type="button" className="text-xs text-[var(--color-accent-ink)]" onClick={onRetry}>Retry</button>
           ) : !items?.length ? (
             <p className="text-xs text-[var(--color-text-muted)]">No cases in this list.</p>
           ) : (
@@ -323,7 +323,7 @@ function OrphanedListCard({ open, onToggle, items, total, loading, error, onRetr
       {open && (
         <div id="evidence-list-orphaned" className="border-t border-[var(--color-border)] p-3">
           {loading ? <LoadingSpinner size="sm" /> : error ? (
-            <button type="button" className="text-xs text-[var(--color-accent)]" onClick={onRetry}>Retry</button>
+            <button type="button" className="text-xs text-[var(--color-accent-ink)]" onClick={onRetry}>Retry</button>
           ) : !items?.length ? (
             <p className="text-xs text-[var(--color-text-muted)]">No unconfirmed retirements.</p>
           ) : (

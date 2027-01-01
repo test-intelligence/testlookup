@@ -173,7 +173,7 @@ function FlakyTests({ projectId }: { projectId: string }) {
         <button
           type="button"
           onClick={() => setTab(proposed ? 'proposed' : 'quarantined')}
-          className="text-xs text-[var(--color-accent)] hover:underline"
+          className="text-xs text-[var(--color-accent-ink)] hover:underline"
           title={`A quarantine request for this test is ${request.status.replace(/_/g, ' ').toLowerCase()}`}
         >
           {proposed ? 'Proposed' : 'Quarantined'} ›
@@ -271,7 +271,7 @@ function FlakyTests({ projectId }: { projectId: string }) {
                 // at 1280; the page has no height to spare for a second line).
                 <p data-quarantine-off="" className="text-2xs text-[var(--color-text-muted)]">
                   Quarantine is off for this project, so no test can be proposed for it. Its flag,{' '}
-                  <code className="font-mono">flaky_auto_quarantine</code> in Settings › Feature flags, is switched off
+                  <code className="font-mono">flaky_auto_quarantine</code> in Admin → System → Feature flags, is switched off
                   or limited to other projects.
                 </p>
               )}

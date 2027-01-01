@@ -61,7 +61,7 @@ vi.mock('react-hot-toast', () => ({
   default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), loading: vi.fn() }),
 }))
 
-const NO_ANSWER = 'The model did not answer, so no test plan was built. Check Settings › AI and try again.'
+const NO_ANSWER = 'The model did not answer, so no test plan was built. Check Admin → AI → AI configuration and try again.'
 
 function renderPlans() {
   render(

@@ -12,7 +12,7 @@ export const NO_STORED_DECISION = 'Run deep investigation first: there is no sto
  * investigation, so it reads the ordinary sentence.)
  */
 export const NO_STORED_DECISION_DEEP_OFF =
-  'There is no stored release decision to override, and deep investigation, which stores one, is turned off in Settings › AI.'
+  'There is no stored release decision to override, and deep investigation, which stores one, is turned off in Admin → AI → AI configuration.'
 
 /** The sentence for a quick-look decision, following the same deep-investigation availability as its CTAs. */
 export function noStoredDecisionReason(deep: { available: boolean }): string {

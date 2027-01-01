@@ -1253,8 +1253,8 @@ class Settings(BaseSettings):
     # A key with no scopes at all is a legacy full-access key either way.
     API_KEY_AI_SCOPE_REQUIRED: bool = False
     # Governance decisions (overriding a release verdict, approving a
-    # quarantine, publishing, deactivating or deleting a gate policy) need a
-    # signed-in person; an API key is refused. Off by default, because some
+    # quarantine, approving or rejecting a defect that waits for review,
+    # publishing, deactivating or deleting a gate policy) need a signed-in person; an API key is refused. Off by default, because some
     # teams drive these from CI.
     GOVERNANCE_REQUIRES_INTERACTIVE_SESSION: bool = False
     # Deprecated compatibility input. The user directory is always limited to
@@ -1281,7 +1281,8 @@ class Settings(BaseSettings):
     # presents an API key is refused. Reads are unaffected. Off by default,
     # because some teams provision users from automation with a key.
     IDENTITY_PLANE_REQUIRES_INTERACTIVE_SESSION: bool = False
-    # The person who approves a quarantine must not be the one who proposed it.
+    # The person who approves a quarantine must not be the one who proposed it,
+    # and the person who approves a defect not the one who raised it.
     QUARANTINE_APPROVER_MUST_DIFFER: bool = False
     # How many OTHER people must approve an override of a release decision
     # before it takes effect. 0 (the default): an override applies at once, as

@@ -13,6 +13,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { LIGHT_THEMES, THEME_IDS, type ThemeId } from '@/store/themeStore'
 import { readSourceFile } from './readSourceFile'
+import { CHIP_TONES, TONE_PAINT, TONE_TINT_MAX_PCT, type Tone, type TonePaint } from '@/components/ui/tonePaint'
 
 type Rgb = [number, number, number]
 
@@ -220,5 +221,115 @@ describe.each(THEME_IDS)('%s: faint text, the text ladder and status marks (issu
       // The positive control: the tint a dot used to be painted with.
       expect(contrast(resolve(`var(--status-${s}-bg)`), resolve('var(--color-bg-card)')), `${s} tint`).toBeLessThan(1.5)
     }
+  })
+})
+
+// Issue 986, the data-driven maps: a fix attempt's status, an agent run's status, an evidence verdict, a defect's
+// state, its age and the Jira bridge badge, a release card's pass rate. Each names a TONE (`tonePaint.ts`); the
+// tone's ink is the word and its hue the dot, so measuring the tones measures every one of those maps.
+const TONES = Object.entries(TONE_PAINT) as [Tone, TonePaint][]
+const BRIGHT_STATUS = /^var\(--(?:status-(?:passed|failed|broken|skipped|flaky)|gate-(?:go|no-go|conditional)|ui-(?:danger|warning|success))\)$/
+
+describe.each(THEME_IDS)('%s: the tones a data-driven map paints with (issue 986)', (theme) => {
+  it('every ink reads >= 4.5:1 on the card, the page, the secondary well and the hover surface', () => {
+    const resolve = resolver(theme)
+    for (const [tone, paint] of TONES) {
+      for (const surface of SURFACES) {
+        expect(contrast(resolve(paint.ink), resolve(`var(${surface})`)), `${tone} ink on ${surface}`).toBeGreaterThanOrEqual(TEXT_FLOOR)
+      }
+    }
+  })
+
+  it('every tone drawn as a chip reads >= 4.5:1 on the darkest tint of its own hue', () => {
+    const resolve = resolver(theme)
+    for (const tone of CHIP_TONES) {
+      const paint = TONE_PAINT[tone]
+      const tint = resolve(`color-mix(in srgb, ${paint.hue} ${TONE_TINT_MAX_PCT}%, transparent)`)
+      expect(contrast(resolve(paint.ink), tint), `${tone} ink on its ${TONE_TINT_MAX_PCT} % tint`).toBeGreaterThanOrEqual(TEXT_FLOOR)
+    }
+  })
+
+  it('every hue is a mark: >= 3:1 on the card and the page', () => {
+    const resolve = resolver(theme)
+    for (const [tone, paint] of TONES) {
+      for (const surface of ['--color-bg-card', '--color-bg'] as const) {
+        expect(contrast(resolve(paint.hue), resolve(`var(${surface})`)), `${tone} hue on ${surface}`).toBeGreaterThanOrEqual(MARK_FLOOR)
+      }
+    }
+  })
+})
+
+describe('the tones: no ink is a bright status colour (issue 986)', () => {
+  it('good, warn and bad have an ink of their own, and no ink names a bright status, gate or UI colour', () => {
+    for (const [tone, paint] of TONES) {
+      expect(BRIGHT_STATUS.test(paint.ink), `${tone} ink ${paint.ink}`).toBe(false)
+    }
+    for (const tone of ['good', 'warn', 'bad', 'info'] as const) {
+      expect(TONE_PAINT[tone].ink, `${tone} ink is not its hue`).not.toBe(TONE_PAINT[tone].hue)
+    }
+    // The marks stay the bright colours: a dot painted with an ink would be a darker, different colour per theme.
+    expect([TONE_PAINT.good.hue, TONE_PAINT.warn.hue, TONE_PAINT.bad.hue]).toEqual([
+      'var(--status-passed)', 'var(--status-broken)', 'var(--status-failed)',
+    ])
+  })
+
+  it('the measure refuses the bright colour as an ink (positive control: failed on a Slate card)', () => {
+    const resolve = resolver('slate')
+    expect(BRIGHT_STATUS.test('var(--status-failed)')).toBe(true)
+    expect(BRIGHT_STATUS.test('var(--gate-no-go)')).toBe(true)
+    expect(BRIGHT_STATUS.test('var(--status-failed-ink)')).toBe(false)
+    expect(contrast(resolve('var(--status-failed)'), resolve('var(--color-bg-card)'))).toBeLessThan(TEXT_FLOOR)
+  })
+})
+
+// Issue 1075 (issue 986's remainder): the inks the all-files rule (`statusColourUse.test.ts`) sends words to.
+// `--color-accent-ink` is each theme's own value; `--color-purple-ink` and `--color-cyan-ink` are derived like the
+// status inks; the `--ui-*-ink` aliases are measured by name because that is how a page reads them.
+const WORD_INKS: readonly { ink: string; hue: string }[] = [
+  { ink: '--color-accent-ink', hue: '--color-accent' },
+  { ink: '--color-purple-ink', hue: '--color-purple' },
+  { ink: '--color-cyan-ink', hue: '--color-cyan' },
+  { ink: '--ui-danger-ink', hue: '--ui-danger' },
+  { ink: '--ui-warning-ink', hue: '--ui-warning' },
+  { ink: '--ui-success-ink', hue: '--ui-success' },
+  { ink: '--ui-info-ink', hue: '--ui-info' },
+]
+
+describe.each(THEME_IDS)('%s: the inks a word is painted with (issue 1075)', (theme) => {
+  it('every ink reads >= 4.5:1 on the card, the page, the secondary well and the hover surface', () => {
+    const resolve = resolver(theme)
+    for (const { ink } of WORD_INKS) {
+      for (const surface of SURFACES) {
+        expect(contrast(resolve(`var(${ink})`), resolve(`var(${surface})`)), `${ink} on ${surface}`).toBeGreaterThanOrEqual(TEXT_FLOOR)
+      }
+    }
+  })
+
+  it('every ink reads >= 4.5:1 on the darkest chip tint of its own hue, and the hue stays a mark (>= 3:1)', () => {
+    const resolve = resolver(theme)
+    for (const { ink, hue } of WORD_INKS) {
+      const tint = resolve(`color-mix(in srgb, var(${hue}) ${TONE_TINT_MAX_PCT}%, transparent)`)
+      expect(contrast(resolve(`var(${ink})`), tint), `${ink} on its ${TONE_TINT_MAX_PCT} % tint`).toBeGreaterThanOrEqual(TEXT_FLOOR)
+      for (const surface of ['--color-bg-card', '--color-bg'] as const) {
+        expect(contrast(resolve(`var(${hue})`), resolve(`var(${surface})`)), `${hue} on ${surface}`).toBeGreaterThanOrEqual(MARK_FLOOR)
+      }
+    }
+  })
+})
+
+describe('why a word is not painted with the accent (positive control, issue 1075)', () => {
+  it('the accent as text misses 4.5:1 on a Console card and on a hovered row in Signal, Lab and Midnight', () => {
+    expect(contrast(resolver('console')('var(--color-accent)'), resolver('console')('var(--color-bg-card)'))).toBeLessThan(TEXT_FLOOR)
+    for (const theme of ['signal', 'lab', 'midnight'] as const) {
+      const resolve = resolver(theme)
+      expect(contrast(resolve('var(--color-accent)'), resolve('var(--color-bg-hover)')), theme).toBeLessThan(TEXT_FLOOR)
+    }
+  })
+
+  it("Lab's accent ink was the accent itself: 4.25:1 on a hovered row, 4.1:1 on a 16 % accent chip", () => {
+    const lab = resolver('lab')
+    expect(contrast(rgbOfHex('#2563eb'), lab('var(--color-bg-hover)'))).toBeLessThan(TEXT_FLOOR)
+    expect(contrast(rgbOfHex('#2563eb'), lab('color-mix(in srgb, var(--color-accent) 16%, transparent)'))).toBeLessThan(TEXT_FLOOR)
+    expect(lab('var(--color-accent-ink)')).not.toEqual(lab('var(--color-accent)'))
   })
 })

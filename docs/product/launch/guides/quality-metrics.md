@@ -78,7 +78,7 @@ TestLookup shows a delta only when the comparison is fair: the project's first r
    | **No-Go** | Anything else |
    | **Pending** | No runs in the window |
 
-   When a gate policy is published for the project or the deployment, the banner uses that policy's pass-rate bands and hard caps instead, and the panel names the policy. The default bands are 99, 95 and 90: Go from 99%, Go "with watch" from 95%, Conditional from 90%, No-Go below. A hard cap on open critical defects, flaky tests or new failures forces No-Go whatever the pass rate.
+   When a gate policy is published for the project or the deployment, the banner uses that policy's pass-rate bands and hard caps instead, and the panel names the policy. The default bands are 99, 95 and 90: Go from 95% (between 95% and 99% the banner adds that the pass rate is one band below the top), Conditional from 90%, No-Go below. A hard cap on open critical defects, flaky tests or new failures forces No-Go whatever the pass rate.
 
 5. Under the charts, **Top failing** lists the tests with the most failed or broken results, with a **Failure categories** chart. Each chart has **View as table** and an **Export** menu with **PNG image**, **SVG image** and **CSV data**.
 
@@ -118,7 +118,7 @@ The banner is a signal for the project in the window. It is separate from the re
 1. Click **Runs**. Each row is one build: **Build**, **Signature**, **Status**, **Verdict**, **Tests**, **Pass rate**, **Timing** and **Actions**.
 2. Filter by window, status (**Failed**, **Passed**, **In progress**), test suite, branch, verdict (**Go**, **Conditional**, **No-Go**, **No verdict**) or a search term.
 3. Read the banner: **Last green**, **Red streak** and **Avg pass rate**. This average is the mean of the listed builds' own pass rates, so it can differ from the pooled rate on Home.
-4. Open **How this verdict is computed** for the pipeline health score: Build success 40%, Fix velocity 25%, Metadata coverage 20% and Signature diversity 15%. A score of 66 or more is Stable and 33 or more is At risk. Metadata coverage is the share of runs that carry a branch, a release name and a duration.
+4. Open **How this score is computed** for the pipeline health score: Build success 40%, Fix velocity 25%, Metadata coverage 20% and Signature diversity 15%. A score of 66 or more is Stable and 33 or more is At risk. Metadata coverage is the share of runs that carry a branch, a release name and a duration.
 5. Open **Build history** for the last 14 builds. Open a run and its **Timing** tab for wall clock, summed test time and parallelism.
 
 ## 4. Check suite health and owners

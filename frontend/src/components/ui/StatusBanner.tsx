@@ -105,11 +105,11 @@ export default function StatusBanner({
       {action && (
         <span className="ml-auto">
           {action.href ? (
-            <Link to={action.href} className="font-medium text-[var(--color-accent)] hover:underline">
+            <Link to={action.href} className="font-medium text-[var(--color-accent-ink)] hover:underline">
               {action.label} →
             </Link>
           ) : (
-            <button type="button" onClick={action.onClick} className="font-medium text-[var(--color-accent)] hover:underline">
+            <button type="button" onClick={action.onClick} className="font-medium text-[var(--color-accent-ink)] hover:underline">
               {action.label} →
             </button>
           )}

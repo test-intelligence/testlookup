@@ -282,6 +282,38 @@ async def test_offline_the_queue_row_says_not_filed(world, monkeypatch):
     assert row["jira_filing_status"] == "not_filed"
 
 
+async def test_the_two_approval_rules_hold_for_defects_when_turned_on(world, monkeypatch):
+    """Issue 959: whoever raised it, and an API key, are refused once the operator asks for that."""
+    from sqlalchemy import update
+
+    from app.core import deps
+    from app.models.postgres import Defect
+
+    own, other = [await world.pending("reject", key=None, test_case_id=None) for _ in range(2)]
+    async with world.sessions.begin() as db:
+        for defect_id, person in ((own, world.lead.id), (other, uuid.uuid4())):
+            await db.execute(update(Defect).where(Defect.id == defect_id).values(
+                policy_evaluation={"proposed_by_user_id": str(person)}))
+
+    async def approve(defect_id):
+        return await world.call("POST", f"/defects/{defect_id}/review", json={"action": "approve"})
+
+    monkeypatch.setattr(world.settings, "QUARANTINE_APPROVER_MUST_DIFFER", True)
+    refused = await approve(own)
+    assert refused.status_code == 403
+    assert "QUARANTINE_APPROVER_MUST_DIFFER" in refused.json()["detail"]
+    assert (await world.load(own)).approval_status == "pending_review"
+
+    monkeypatch.setattr(world.settings, "GOVERNANCE_REQUIRES_INTERACTIVE_SESSION", True)
+    monkeypatch.setattr(deps, "credential_kind", lambda _user: "api_key")
+    assert (await approve(other)).status_code == 403
+    monkeypatch.setattr(deps, "credential_kind", lambda _user: deps.CREDENTIAL_KIND_JWT)
+    assert (await approve(other)).status_code == 200
+
+    monkeypatch.setattr(world.settings, "QUARANTINE_APPROVER_MUST_DIFFER", False)
+    assert (await approve(own)).status_code == 200
+
+
 async def test_reject_closes_the_defect_and_the_gate_stops_counting_it(world):
     from app.services.metrics_service import count_open_critical_defects
 

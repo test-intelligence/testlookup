@@ -15,7 +15,7 @@ import uuid
 
 import httpx
 import pytest
-from conftest import connecting_transport
+from conftest import API_KEY_INACTIVE, connecting_transport
 from mcp import ClientSession
 from mcp.client.sse import sse_client
 from test_integrated_journeys import account
@@ -37,8 +37,11 @@ NOT_A_RUN = {
     "events": [{"event_type": "test_result", "test_name": "total", "status": "PASSED"}],
 }
 ACCEPTED_THEN_INVALID = (422, "invalid run_id")
-UPLOAD_ROLE = "Requires at least QA_ENGINEER role to submit test results"
-NO_INGEST_GRANT = "Requires the 'run.ingest' permission in this project (held by: QA_ENGINEER, QA_LEAD, ADMIN, DEVELOPER)"
+UPLOAD_ROLE = "This needs the QA Engineer role or higher to submit test results. Ask an administrator to change your role."
+NO_INGEST_GRANT = (
+    "This needs the 'run.ingest' permission in this project (ingest, upload or stream test results), "
+    "which your role does not include. Roles that include it: QA Engineer, QA Lead, Admin, Developer."
+)
 SCOPE_NEEDS_GRANT = "The stream:write scope requires run.ingest in this project"
 AGENTS_OFF = "Agent credential is not valid"
 
@@ -194,7 +197,7 @@ def test_a_pipeline_key_and_an_agent_key_are_admitted_where_their_rules_say(
                 assert answer(agent_key, "GET", tests)[0] == 200
                 assert cli("agent") == (EXIT_OK, sorted(NAMES))
                 # Triage evidence needs a QA engineer, and the agent's sponsor being one does not count.
-                assert answer(agent_key, "GET", evidence) == (403, "Requires at least QA_ENGINEER role")
+                assert answer(agent_key, "GET", evidence) == (403, "This needs the QA Engineer role or higher. Ask an administrator to change your role.")
                 # The grant opens streaming and not the upload next to it.
                 assert answer(agent_key, "POST", "stream/ingest", json=NOT_A_RUN) == ACCEPTED_THEN_INVALID
                 assert answer(agent_key, "POST", "ingest/file", **empty_upload) == (403, UPLOAD_ROLE)
@@ -223,8 +226,8 @@ def test_a_pipeline_key_and_an_agent_key_are_admitted_where_their_rules_say(
                 response(admin, "POST", agent_route + "/revoke", json={"reason": "Release journey finished"})
                 revoked = response(admin, "GET", agent_route)
                 assert (revoked["is_active"], revoked["active_key_count"]) == (False, 0)
-                assert answer(agent_key, "GET", tests) == (401, "API key is inactive")
-                assert answer(agent_key, "POST", "stream/ingest", json=NOT_A_RUN) == (401, "API key is inactive")
+                assert answer(agent_key, "GET", tests) == (401, API_KEY_INACTIVE)
+                assert answer(agent_key, "POST", "stream/ingest", json=NOT_A_RUN) == (401, API_KEY_INACTIVE)
                 assert cli("agent") == (EXIT_AUTH, [])
 
             # The project's own ledger holds what was done to the agent, each step by the administrator.

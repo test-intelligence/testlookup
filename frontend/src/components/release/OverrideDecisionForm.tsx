@@ -13,7 +13,7 @@
  * shared client already toasts a 403/422 with the server's own words, and a
  * 404 it leaves quiet.
  */
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Shield } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { clsx } from 'clsx'
@@ -62,6 +62,13 @@ export default function OverrideDecisionForm({
   const [reason, setReason] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
+
+  // The control that opened the form is not drawn while it is open (issue 992: one button per name on
+  // screen), so the keyboard starts in the form, on the one field it requires.
+  const reasonRef = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    reasonRef.current?.focus()
+  }, [])
 
   // Issue 992: the button is named after the outcome it sets ("Set No-Go"), not "Apply Override".
   const chosen = OVERRIDE_OPTIONS.find(option => option.value === recommendation) ?? OVERRIDE_OPTIONS[0]
@@ -115,6 +122,7 @@ export default function OverrideDecisionForm({
         ))}
       </div>
       <textarea
+        ref={reasonRef}
         value={reason}
         onChange={e => setReason(e.target.value)}
         placeholder="Reason for override (required)…"

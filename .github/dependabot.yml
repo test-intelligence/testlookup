@@ -72,6 +72,11 @@ updates:
       # langsmith needs uuid-utils <1.0, up to its newest release (2026-12: #632).
       - dependency-name: "uuid-utils"
         update-types: ["version-update:semver-major"]
+      # chromadb 1.5.9 calls tokenizers methods that 1.0 removed, though its own
+      # metadata allows it: see the note above `tokenizers==` in
+      # backend/requirements.txt (2026-12: #881 broke vector search, #1009).
+      - dependency-name: "tokenizers"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "pip"
     directory: "/mcp"

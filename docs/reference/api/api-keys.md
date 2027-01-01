@@ -154,8 +154,8 @@ payload: ApiKeyCreate, db: AsyncSession=Depends(get_db), current_user: User=Depe
 Direct handler error branches (dependency/service errors can add others):
 
 ```python
-HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='Only ADMIN can create keys for other users')
-HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='Only ADMIN can create project-scoped API keys')
+HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='Only an administrator can create an API key bound to one project. Leave the project out, or ask an administrator for the key.')
+HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='Only an administrator can create an API key for another person. Create one for yourself, or ask an administrator.')
 HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='This API key can grant only the scopes it holds (' + ', '.join(grant.scopes) + '); it does not hold: ' + ', '.join(beyond))
 HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='This API key is bound to one project; it can only create keys bound to that same project. Set project_id to it.')
 HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='This API key is bound to one project; it can only create keys for its own owner')

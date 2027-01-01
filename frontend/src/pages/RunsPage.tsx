@@ -21,7 +21,7 @@
  *             `/intelligence` list's job; the verdict opens the run's
  *             Analysis tab), per-row Trigger / Deep / Compare, bulk actions;
  *             a failed row's signature opens the signatures section.
- *   Below   → two collapsed Disclosures: "How this verdict is computed" (the
+ *   Below   → two collapsed Disclosures: "How this score is computed" (the
  *             composite pipeline-health gauge and its four weighted dimensions:
  *             Build success 40 % / Signature diversity 15 % / Fix velocity
  *             25 % / Metadata coverage 20 %; a dimension that is not measured
@@ -174,14 +174,21 @@ function readRunListFilters(params: URLSearchParams): Required<RunListFilters> {
 // ── Verdict ────────────────────────────────────────────────────────────────
 type Verdict = 'BROKEN' | 'MIXED' | 'HEALTHY' | 'PENDING'
 
+/**
+ * Issue 992: this banner describes the recent runs; it is not a release decision. It reads as a status (the
+ * banner's own OK / Warning / Failing pill) and one plain sentence of counts ("12 of 20 runs failed"). Its
+ * titles "Pipeline broken", "Mixed" and "Pipeline healthy" read as a second set of verdict words beside
+ * Go / Conditional / No-Go, and "Pending" is what a release with no decision is called.
+ */
 interface VerdictTheme {
-  /** The StatusBanner state that carries this verdict above the table. */
+  /** The StatusBanner state that carries this state above the table. */
   banner: BannerState
+  /** The pill's words where the state's own word is a verdict word ("Pending"). */
+  pill?: string
   pillBg: string
   pillBd: string
   pillFg: string
   meter: string
-  label: string
 }
 
 const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
@@ -189,33 +196,30 @@ const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
     banner: 'fail',
     pillBg: 'color-mix(in srgb, var(--status-failed) 16%, transparent)',
     pillBd: 'color-mix(in srgb, var(--status-failed) 30%, transparent)',
-    pillFg: 'var(--status-failed)',
+    pillFg: 'var(--status-failed-ink)',
     meter:  'var(--status-failed)',
-    label:  'Pipeline broken',
   },
   MIXED: {
     banner: 'warn',
     pillBg: 'color-mix(in srgb, var(--status-broken) 12%, transparent)',
     pillBd: 'color-mix(in srgb, var(--status-broken) 30%, transparent)',
-    pillFg: 'var(--status-broken)',
+    pillFg: 'var(--status-broken-ink)',
     meter:  'var(--status-broken)',
-    label:  'Mixed',
   },
   HEALTHY: {
     banner: 'ok',
     pillBg: 'color-mix(in srgb, var(--status-passed) 12%, transparent)',
     pillBd: 'color-mix(in srgb, var(--status-passed) 30%, transparent)',
-    pillFg: 'var(--status-passed)',
+    pillFg: 'var(--status-passed-ink)',
     meter:  'var(--status-passed)',
-    label:  'Pipeline healthy',
   },
   PENDING: {
     banner: 'pending',
+    pill:   'No runs',
     pillBg: 'var(--color-bg-secondary)',
     pillBd: 'var(--color-border)',
     pillFg: 'var(--color-text-muted)',
     meter:  'var(--color-text-muted)',
-    label:  'Pending',
   },
 }
 
@@ -472,9 +476,9 @@ function toneFor(score: number): 'good' | 'warn' | 'bad' {
 }
 
 /**
- * D-131: "Pipeline broken" needs this many FINISHED builds in the window. One
+ * D-131: the failing state (BROKEN) needs this many FINISHED builds in the window. One
  * failed upload read "Pipeline broken · 1 of 1 builds failed"; below the floor
- * a failing window is MIXED and the summary says what it holds.
+ * a failing window is a warning (MIXED) and the sentence says what it holds.
  */
 const MIN_BUILDS_FOR_BROKEN = 3
 
@@ -593,12 +597,15 @@ function GhostSelect<T extends string | number>({
   )
 }
 
-// ── Verdict banner ────────────────────────────────────────────────────────
-/** The verdict in words: the banner's title after the state pill. */
-function verdictSummary(model: PipelineModel, verdict: Verdict): string {
+// ── Status banner ─────────────────────────────────────────────────────────
+/**
+ * What the window's runs did, as one plain sentence: the banner's whole title after the state pill
+ * (issue 992: no name for the state in front of it, so nothing here reads as a verdict).
+ */
+export function runsBannerTitle(model: PipelineModel, verdict: Verdict): string {
   // Issue 991: these numbers count runs (`totalRuns = runs.length`, one per upload), so they say "runs".
   // A build is the CI's build number, and two runs can carry the same one.
-  if (verdict === 'PENDING') return 'no runs in window'
+  if (verdict === 'PENDING') return 'Nothing in this window'
   if (verdict === 'HEALTHY') return `${model.totalRuns} run${model.totalRuns === 1 ? '' : 's'} passing`
   // D-131: a window this small says what it holds, not a proportion.
   if (model.totalRuns - model.inProgressRuns < MIN_BUILDS_FOR_BROKEN) {
@@ -638,7 +645,7 @@ function runsBannerFacts(model: PipelineModel): BannerFact[] {
 }
 
 /**
- * "How this verdict is computed" (a Disclosure below the table): the composite
+ * "How this score is computed" (a Disclosure below the table): the composite
  * pipeline-health gauge, its four weighted dimensions, and — when the reporter
  * sends no branch / release / duration — the gap the Metadata coverage
  * dimension scores.
@@ -901,7 +908,7 @@ function SignatureGroupHeader({ group, isPrimary }: { group: SignatureGroup; isP
         <code
           className="min-w-0 font-mono text-xs [overflow-wrap:anywhere]"
           title={group.key}
-          style={{ color: isPrimary ? 'var(--status-failed)' : 'var(--status-broken)' }}
+          style={{ color: isPrimary ? 'var(--status-failed-ink)' : 'var(--status-broken-ink)' }}
         >
           {group.title}
         </code>
@@ -923,7 +930,7 @@ function SignatureGroupHeader({ group, isPrimary }: { group: SignatureGroup; isP
 }
 
 const passRateColor = (pct: number) =>
-  pct >= 80 ? 'var(--status-passed)' : pct >= 50 ? 'var(--status-broken)' : 'var(--status-failed)'
+  pct >= 80 ? 'var(--status-passed-ink)' : pct >= 50 ? 'var(--status-broken-ink)' : 'var(--status-failed-ink)'
 
 /**
  * A run's pass rate in the table, or "—" when it has none yet (OD-18,
@@ -973,7 +980,7 @@ function ClusterRow({
       </div>
       <span
         className="text-sm font-semibold tabular-nums text-right"
-        style={{ color: pct === null ? 'var(--color-text-muted)' : isPrimary ? passRateColor(pct) : 'var(--status-broken)' }}
+        style={{ color: pct === null ? 'var(--color-text-muted)' : isPrimary ? passRateColor(pct) : 'var(--status-broken-ink)' }}
       >
         {pct === null ? '—' : `${pct.toFixed(1)}%`}
       </span>
@@ -1180,7 +1187,7 @@ function RunsTable({
                       <button
                         type="button"
                         onClick={onClearFilters}
-                        className="ml-1 text-[var(--color-accent)] hover:underline"
+                        className="ml-1 text-[var(--color-accent-ink)] hover:underline"
                       >
                         Clear filters
                       </button>
@@ -1232,7 +1239,7 @@ function RunsTable({
                     <Link
                       to={`/runs/${r.id}`}
                       title={[runBuildLabel(r), r.jenkins_job, r.branch ? `branch ${r.branch}` : null].filter(Boolean).join(' · ')}
-                      className="inline-block max-w-[10rem] truncate align-bottom text-[var(--color-text)] hover:text-[var(--color-accent)] hover:underline"
+                      className="inline-block max-w-[10rem] truncate align-bottom text-[var(--color-text)] hover:text-[var(--color-accent-ink)] hover:underline"
                       data-run-build-label=""
                     >
                       {runBuildLabel(r)}
@@ -2065,7 +2072,8 @@ export default function RunsPage() {
 
       <StatusBanner
         state={theme.banner}
-        title={`${theme.label} · ${verdictSummary(model, verdict)}`}
+        pillLabel={theme.pill}
+        title={runsBannerTitle(model, verdict)}
         facts={runsBannerFacts(model)}
         action={canBisect ? { label: bisectActionLabel(model), onClick: handleBisect } : undefined}
       />
@@ -2155,7 +2163,7 @@ export default function RunsPage() {
       </div>
 
       <Disclosure
-        title="How this verdict is computed"
+        title="How this score is computed"
         summary={verdict === 'PENDING' ? 'not measured' : `pipeline health ${model.composite} / 100`}
       >
         <VerdictDetails model={model} verdict={verdict} />

@@ -264,7 +264,7 @@ async def test_a_batch_is_refused_once_the_opener_may_no_longer_submit_results(w
     _db, asked_about, in_project = world.ingest_role.await_args.args
     assert (asked_about.id, in_project) == (account_id, project_id)
 
-    world.ingest_role.side_effect = HTTPException(403, "Requires at least QA_ENGINEER role")
+    world.ingest_role.side_effect = HTTPException(403, "This needs the QA Engineer role or higher. Ask an administrator to change your role.")
     stream_service._persist_event_batch.reset_mock()
     with pytest.raises(HTTPException) as refused:
         await _send(token, batch)

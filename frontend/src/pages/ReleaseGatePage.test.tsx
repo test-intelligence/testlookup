@@ -1016,6 +1016,19 @@ describe('ReleaseGatePage — verdict first (P4 item 6)', () => {
     expect(within(within(primary()).getByRole('list', { name: 'Conditions for Go' })).getByText('Approve smoke run')).toBeInTheDocument()
   })
 
+  it.each([['VIEWER', false], ['QA_ENGINEER', false], ['QA_LEAD', true]])('Share report for a %s: enabled is %s (issue 961)', async (role, enabled) => {
+    useAuthStore.setState({ user: { id: 'u', role } as never })
+    await renderAt('/release-gate/run-1', flooredDecision(), vi.fn())
+    fireEvent.click(screen.getByRole('button', { name: /more/i }))
+    const item = screen.getByRole('menuitem', { name: 'Share report' })
+    if (enabled) {
+      expect(item).toBeEnabled()
+    } else {
+      expect(item).toBeDisabled()
+      expect(item).toHaveAttribute('title', 'QA Lead role required')
+    }
+  })
+
   it('Override opens in the card and applies through the service', async () => {
     // QA lead on the API (POST /release-readiness/{run}/override).
     useAuthStore.setState({ user: { id: 'lead', role: 'QA_LEAD' } as never })
@@ -1026,7 +1039,10 @@ describe('ReleaseGatePage — verdict first (P4 item 6)', () => {
     expect(within(primary()).getByRole('heading', { name: 'QA Lead Override' })).toBeInTheDocument()
     fireEvent.click(within(primary()).getByRole('button', { name: 'Go' }))
     fireEvent.change(within(primary()).getByRole('textbox', { name: 'Reason for override' }), { target: { value: 'Known flake' } })
-    // Issue 992: the button is named after the outcome it sets.
+    // Issue 992: the button is named after the outcome it sets, and it is the only one with that name:
+    // "Override decision" is not drawn while its form is open.
+    expect(screen.getAllByRole('button', { name: /^Set / }).map((b) => b.textContent)).toEqual(['Set Go'])
+    expect(screen.queryByRole('button', { name: 'Override decision' })).toBeNull()
     fireEvent.click(within(primary()).getByRole('button', { name: 'Set Go' }))
     await waitFor(() => expect(override).toHaveBeenCalledWith('run-1', 'GO', 'Known flake'))
     await waitFor(() => expect(refresh).toHaveBeenCalled())
@@ -1052,7 +1068,7 @@ describe('ReleaseGatePage — verdict first (P4 item 6)', () => {
     useAuthStore.setState({ user: { id: 'lead', role: 'QA_LEAD' } as never })
     aiModeState.current = { analysis_mode: 'auto', ai_offline_mode: false, deep_investigation_enabled: false }
     await renderAt('/release-gate/run-1', flooredDecision({ synthesized: true }))
-    const sentence = 'There is no stored release decision to override, and deep investigation, which stores one, is turned off in Settings › AI.'
+    const sentence = 'There is no stored release decision to override, and deep investigation, which stores one, is turned off in Admin → AI → AI configuration.'
     const button = within(primary()).getByRole('button', { name: 'Override decision' })
     expect(button).toBeDisabled()
     expect(button).toHaveAttribute('title', sentence)
@@ -1154,6 +1170,7 @@ describe('ReleaseGatePage — verdict first (P4 item 6)', () => {
   // copy it); it now opens the form that chooses both and lists the links —
   // in the page, right under the header (W27 PAN-02), not over it.
   it('Share report opens the share dialog and creates nothing by itself', async () => {
+    useAuthStore.setState({ user: { id: 'lead', role: 'QA_LEAD' } as never })
     await renderAt('/release-gate/run-1', flooredDecision())
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /Share report/ }))
@@ -1251,6 +1268,46 @@ describe('ReleaseGatePage — the band policy and the top-bar release (W11)', ()
     expect(releaseGateRead.useReleaseGate).toHaveBeenCalledWith('rel-11')
     // The run's own decision keeps its card below (its own vocabulary).
     expect(screen.getByRole('heading', { name: 'Recommendation' })).toBeInTheDocument()
+  })
+
+  it('a link that names a release shows that release and keeps it on the run it opens (issue 953)', async () => {
+    const LINKED = '11111111-1111-4111-8111-111111111111'
+    const { useReleaseCouncil } = await import('@/hooks/useReleaseCouncil')
+    const { useRuns } = await import('@/hooks/useRuns')
+    ;(useReleaseCouncil as ReturnType<typeof vi.fn>).mockReturnValue({ council: flooredDecision(), isLoading: false, isError: false, refresh: vi.fn() })
+    ;(useRuns as ReturnType<typeof vi.fn>).mockReturnValue({ data: { items: [{ id: 'run-1', status: 'PASSED' }] } })
+    releaseScope.releaseId = 'rel-10'
+    releaseGateRead.useReleaseGate.mockImplementation((id: string | null) => ({
+      data: id === LINKED ? { release_id: LINKED, verdict: 'GO', decided_at: HOURS_AGO_2(), blocking_reasons: [] } : undefined,
+      error: undefined,
+    }))
+    render(
+      <MemoryRouter initialEntries={[`/release-gate?release=${LINKED}`]}>
+        <Routes>
+          <Route path="/release-gate" element={<ReleaseGatePage />} />
+          <Route path="/release-gate/:runId" element={<ReleaseGatePage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByRole('heading', { name: 'Recommendation' })).toBeInTheDocument()
+    expect(document.querySelector('[data-release-verdict-strip]')).toHaveTextContent('The linked release · release gate: Go')
+  })
+
+  it('a release picked in the top bar stays "(top bar)" when the picker puts it in the address', async () => {
+    const PICKED = '11111111-1111-4111-8111-111111111111'
+    const { useReleaseCouncil } = await import('@/hooks/useReleaseCouncil')
+    ;(useReleaseCouncil as ReturnType<typeof vi.fn>).mockReturnValue({ council: flooredDecision(), isLoading: false, isError: false, refresh: vi.fn() })
+    releaseScope.releaseId = PICKED
+    releaseGateRead.useReleaseGate.mockReturnValue({ data: { release_id: PICKED, verdict: 'GO', decided_at: HOURS_AGO_2(), blocking_reasons: [] }, error: undefined })
+    render(
+      <MemoryRouter initialEntries={[`/release-gate/run-1?release=${PICKED}`]}>
+        <Routes>
+          <Route path="/release-gate/:runId" element={<ReleaseGatePage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByRole('heading', { name: 'Recommendation' })).toBeInTheDocument()
+    expect(document.querySelector('[data-release-verdict-strip]')).toHaveTextContent('The top-bar release · release gate: Go')
   })
 
   it('a viewer reads the release verdict but gets no "Open release" link (D-118: QA engineer and above)', async () => {

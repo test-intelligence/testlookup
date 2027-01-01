@@ -315,7 +315,7 @@ function FixerForm({ config, projectId, onSaved }: { config: FixerConfig; projec
             role="alert"
             style={{ background: 'var(--gate-conditional-bg)', border: '1px solid var(--gate-conditional-border)' }}
           >
-            <p className="text-xs m-0" style={{ color: 'var(--gate-conditional)' }}>
+            <p className="text-xs m-0" style={{ color: 'var(--ui-warning-ink)' }}>
               Suggest mode needs somewhere to prove a patch: {RUNNER_REQUIRED_COPY}. Saving is allowed, but Run now
               will be rejected (422) until a runner is configured.
             </p>
@@ -351,7 +351,7 @@ function FixerForm({ config, projectId, onSaved }: { config: FixerConfig; projec
             </li>
           ))}
           {globs.length === 0 && (
-            <li className="text-xs" style={{ color: 'var(--gate-no-go)' }}>
+            <li className="text-xs" style={{ color: 'var(--ui-danger-ink)' }}>
               No globs — the Fixer cannot touch any file. Add at least one.
             </li>
           )}
@@ -407,7 +407,7 @@ function FixerForm({ config, projectId, onSaved }: { config: FixerConfig; projec
           })}
         </div>
         {budgetErrors.length > 0 && (
-          <p className="text-xs m-0 mt-1.5" style={{ color: 'var(--gate-no-go)' }}>
+          <p className="text-xs m-0 mt-1.5" style={{ color: 'var(--ui-danger-ink)' }}>
             Budgets must be positive whole numbers.
           </p>
         )}

@@ -27,6 +27,7 @@ import { clsx } from 'clsx'
 import EmptyState from '@/components/ui/EmptyState'
 import { formatCompactDateTime } from '@/utils/formatCompactDateTime'
 import { formatNumber } from '@/utils/formatters'
+import { engineName } from '@/content/labels'
 
 export interface WorkflowStageNode {
   stage_name: string
@@ -489,12 +490,12 @@ function StageNode({
               </span>
             )}
             {stage.evidence_count != null && (
-              <span className="badge bg-[var(--color-accent-muted)]/20 text-[var(--color-accent)] border border-[var(--color-accent)]/30 text-2xs">
+              <span className="badge bg-[var(--color-accent-muted)]/20 text-[var(--color-accent-ink)] border border-[var(--color-accent)]/30 text-2xs">
                 {stage.evidence_count} evidence
               </span>
             )}
             {stage.total_tokens != null && stage.total_tokens > 0 && (
-              <span className="badge bg-[var(--color-accent-muted)]/20 text-[var(--color-accent)] border border-[var(--color-accent)]/30 text-2xs">
+              <span className="badge bg-[var(--color-accent-muted)]/20 text-[var(--color-accent-ink)] border border-[var(--color-accent)]/30 text-2xs">
                 {formatNumber(stage.total_tokens)} tok
               </span>
             )}
@@ -732,8 +733,8 @@ export default function WorkflowTimeline({
                   </p>
                 </div>
                 {selectedStage.execution_path && (
-                  <span className="badge bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)] border border-[var(--color-border)] text-2xs">
-                    {selectedStage.execution_path.replace(/_/g, ' ')}
+                  <span title={selectedStage.execution_path} className="badge bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)] border border-[var(--color-border)] text-2xs">
+                    {engineName(selectedStage.execution_path)}
                   </span>
                 )}
               </div>

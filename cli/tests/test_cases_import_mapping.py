@@ -5,6 +5,7 @@ a saved mapping is found by its name among the project's saved views and the opt
 column names its columns and the option that says which one is the title; columns that nothing was read from are named.
 
 TM-1 I5: the columns of a TestRail export that were read under a TestLookup name are said, with what each was read as.
+So is the tool whose export the file is, and a priority of Zephyr Scale that was read as another word.
 """
 from __future__ import annotations
 
@@ -220,7 +221,48 @@ def test_the_columns_of_a_testrail_export_say_what_they_were_read_as(server, run
 def test_a_spreadsheet_read_by_its_own_names_says_nothing_about_them(server, run):
     server["report"] = REPORT
     code, said = run()
-    assert code == 0 and "Read: " not in said
+    assert code == 0 and "Read: " not in said and "The file is an export" not in said and "Read values" not in said
     server["report"] = TESTRAIL
     code, said = run("-o", "json")
     assert code == 0 and "Read: TestRail ID" not in said
+
+
+ZEPHYR = {"tool": "Zephyr Scale", "targets": ["Title"], "columns": [
+    {"name": "Key", "state": "read", "reads_as": "External Ref"}, {"name": "Name", "state": "read", "reads_as": "Title"},
+    {"name": "Priority", "state": "read", "reads_as": "Priority"}, {"name": "Owner (Zephyr Scale)", "state": "unknown", "reads_as": None},
+], "values": [
+    {"column": "Priority", "value": "High", "rows": 1, "mapped": False, "reads_as": "high"},
+    {"column": "Priority", "value": "Normal", "rows": 2, "mapped": False, "reads_as": "medium"},
+    {"column": "Priority", "value": "Blocker", "rows": 1, "mapped": False, "reads_as": None},
+    {"column": "Priority", "value": "Minor", "rows": 1, "mapped": True, "reads_as": "low"},
+    {"column": "Type", "value": "Smoke & Sanity", "rows": 1, "mapped": False, "reads_as": "smoke and sanity"},
+]}
+
+
+def test_a_zephyr_scale_export_says_whose_it_is_and_which_priority_was_read_as_another_word(server, tmp_path):
+    server["report"], server["headers"] = ZEPHYR, {"unknown": ["Owner (Zephyr Scale)"]}
+    export = tmp_path / "atm-exporter.xml"
+    export.write_text("<project><testCases/></project>", encoding="utf-8")
+    result = CliRunner().invoke(app, ["cases", "import", str(export), "-p", P1])
+    said = " ".join(re.sub(r"\x1b\[[0-9;]*m", "", result.output).split())
+    assert result.exit_code == 0, said
+    assert "The file is an export of Zephyr Scale: each of its cases is one row." in said
+    assert "Read: Key as External Ref, Name as Title." in said
+    # Only the word that was read as another one: not High, not the one nothing was made of, not a mapped one, no type.
+    assert 'Read values: Normal as medium. --map-value "Priority:Normal=..." reads one as something else.' in said
+    assert said.count("The file is an export") == said.count("Read values") == 1
+    assert "This column is not imported: Owner (Zephyr Scale)." in said
+
+
+def test_the_tool_of_an_export_is_said_as_the_server_names_it(server, run):
+    """The name is the server's: a tool this version has never heard of is still named, and a file of no tool has none."""
+    server["report"] = {**TESTRAIL, "tool": "TestRail"}
+    assert "The file is an export of TestRail: each of its cases is one row." in run()[1]
+    server["report"] = {**TESTRAIL, "tool": "Xray"}
+    assert "The file is an export of Xray: " in run()[1]
+    for absent in ({**TESTRAIL, "tool": None}, {**TESTRAIL, "tool": "  "}, {**TESTRAIL, "tool": 7}, TESTRAIL):
+        server["report"] = absent
+        assert "The file is an export" not in run()[1]
+    # The priority line is the one of a tool's export: the same values in a spreadsheet's report say nothing.
+    server["report"] = {key: value for key, value in ZEPHYR.items() if key != "tool"}
+    assert "Read values" not in run()[1]

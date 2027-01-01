@@ -115,31 +115,54 @@ async def check_batch_staleness(
     db: AsyncSession,
     batch_id: uuid.UUID,
 ) -> list[dict]:
-    """Check staleness for all citations in a batch."""
+    """Check staleness for all citations in a batch using a single batched source query."""
     gcs_result = await db.execute(
         select(GenerationCaseSource).where(
             GenerationCaseSource.batch_id == batch_id,
         )
     )
-    citations = gcs_result.scalars().all()
+    citations = list(gcs_result.scalars().all())
+    source_ids = list({cit.source_id for cit in citations if cit.source_id is not None})
+    sources_by_id: dict[uuid.UUID, tuple[str, bool]] = {}
+    batched = isinstance(db, AsyncSession)
+    if batched and source_ids:
+        src_rows = await db.execute(
+            select(
+                KnowledgeSource.id,
+                KnowledgeSource.content_hash,
+                KnowledgeSource.is_archived,
+            ).where(KnowledgeSource.id.in_(source_ids))
+        )
+        sources_by_id = {
+            row.id: (row.content_hash or "", bool(row.is_archived))
+            for row in src_rows.all()
+        }
 
+    now = datetime.now(timezone.utc)
+    newly_stale_case_ids: set[uuid.UUID] = set()
     results = []
     for cit in citations:
-        src_result = await db.execute(
-            select(KnowledgeSource.content_hash).where(
-                KnowledgeSource.id == cit.source_id,
+        if batched:
+            current_hash, is_archived = sources_by_id.get(cit.source_id, ("", True))
+        else:
+            src_result = await db.execute(
+                select(KnowledgeSource.content_hash).where(
+                    KnowledgeSource.id == cit.source_id,
+                )
             )
-        )
-        current_hash = src_result.scalar_one_or_none() or ""
+            current_hash = src_result.scalar_one_or_none() or ""
+            is_archived = False
         was_stale = cit.is_stale
-        is_now_stale = (
+        is_now_stale = is_archived or (
             cit.source_content_hash_at_generation is not None
             and cit.source_content_hash_at_generation != current_hash
         )
 
         if is_now_stale and not was_stale:
             cit.is_stale = True
-            cit.stale_detected_at = datetime.now(timezone.utc)
+            cit.stale_detected_at = now
+            if cit.case_id is not None:
+                newly_stale_case_ids.add(cit.case_id)
 
         results.append({
             "case_id": str(cit.case_id),
@@ -147,6 +170,16 @@ async def check_batch_staleness(
             "was_already_stale": was_stale,
             "marked_stale": is_now_stale and not was_stale,
         })
+
+    if batched and newly_stale_case_ids:
+        await db.execute(
+            update(ManagedTestCase)
+            .where(ManagedTestCase.id.in_(list(newly_stale_case_ids)))
+            .values(
+                is_stale=True,
+                stale_reason="Cited knowledge source changed or was archived",
+            )
+        )
 
     await db.flush()
     return results

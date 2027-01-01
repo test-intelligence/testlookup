@@ -321,7 +321,7 @@ const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
     banner: 'fail',
     pillBg: 'color-mix(in srgb, var(--status-failed) 12%, transparent)',
     pillBd: 'color-mix(in srgb, var(--status-failed) 30%, transparent)',
-    pillFg: 'var(--status-failed)',
+    pillFg: 'var(--status-failed-ink)',
     meter:  'var(--status-failed)',
     meaning: 'The same tests failed on every observed run in the window: a deterministic regression, not a flake. Re-running will not fix it; bisect against the last green commit.',
   },
@@ -330,7 +330,7 @@ const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
     banner: 'warn',
     pillBg: 'color-mix(in srgb, var(--status-broken) 12%, transparent)',
     pillBd: 'color-mix(in srgb, var(--status-broken) 30%, transparent)',
-    pillFg: 'var(--status-broken)',
+    pillFg: 'var(--status-broken-ink)',
     meter:  'var(--status-broken)',
     meaning: 'Tests show pass/fail oscillation on the same SHA. Re-runs may pass without fixing the underlying race or fixture issue.',
   },
@@ -339,7 +339,7 @@ const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
     banner: 'warn',
     pillBg: 'color-mix(in srgb, var(--status-broken) 12%, transparent)',
     pillBd: 'color-mix(in srgb, var(--status-broken) 30%, transparent)',
-    pillFg: 'var(--status-broken)',
+    pillFg: 'var(--status-broken-ink)',
     meter:  'var(--status-broken)',
     meaning: 'A new failure landed in this window with no prior history. Check the recent merges and the failure category before deciding to gate.',
   },
@@ -348,7 +348,7 @@ const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
     banner: 'ok',
     pillBg: 'color-mix(in srgb, var(--color-accent) 12%, transparent)',
     pillBd: 'color-mix(in srgb, var(--color-accent) 30%, transparent)',
-    pillFg: 'var(--color-accent)',
+    pillFg: 'var(--ui-info-ink)',
     meter:  'var(--color-accent)',
     meaning: 'Previously failing tests have started passing again. Confirm with one more run before declaring resolution.',
   },
@@ -357,7 +357,7 @@ const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
     banner: 'ok',
     pillBg: 'color-mix(in srgb, var(--status-passed) 12%, transparent)',
     pillBd: 'color-mix(in srgb, var(--status-passed) 30%, transparent)',
-    pillFg: 'var(--status-passed)',
+    pillFg: 'var(--status-passed-ink)',
     meter:  'var(--status-passed)',
     meaning: 'Every test in the window passed. No regressions, no flakes: nothing to triage.',
   },
@@ -842,13 +842,27 @@ function classifyQuestion(
   suite: string | null,
 ): ReactNode {
   const window = <>the last {days} day{days === 1 ? '' : 's'}{suite && <> in <code className="font-mono">{suite}</code></>}</>
-  const after = <> The tags also teach the classifier, and they are not undone in one step: each test would have to be corrected by hand.</>
+  const after = <> The tags also teach the classifier. This page offers Undo for an hour afterwards; after that, each test would have to be corrected by hand.</>
   if (pending.count === null) return <>Counting the uncategorised failures in {window}…</>
   if (pending.count === 'unknown') {
     return <>Tag <strong>every uncategorised failure</strong> in {window} as <strong>{pending.label}</strong>?{after}</>
   }
   if (pending.count === 0) return <>No failure in {window} is uncategorised, so there is nothing to tag.</>
   return <>Tag <strong>{formatNumber(pending.count)} uncategorised failure{pending.count === 1 ? '' : 's'}</strong> in {window} as <strong>{pending.label}</strong>?{after}</>
+}
+
+/**
+ * Issue 981: the bulk classification that can still be taken back. `token` is the server's reference to what
+ * that one click tagged (null when the server could not keep it, so there is nothing to undo with);
+ * `expiresAt` is when the server drops it, on this browser's clock.
+ */
+interface ClassifyUndo {
+  token: string | null
+  count: number
+  label: string
+  projectId: string
+  minutes: number
+  expiresAt: number | null
 }
 
 /** The reads that show a failure's category: asked again once a person changed one. */
@@ -1003,7 +1017,7 @@ function TopFailingTable({
       </div>
       {rows.length > TABLE_PAGE_ROWS && (
         <div className="px-4 py-2 text-xs" style={{ borderTop: '1px solid var(--color-border)' }}>
-          <button type="button" onClick={() => setShowAll(v => !v)} className="text-[var(--color-accent)] hover:underline">
+          <button type="button" onClick={() => setShowAll(v => !v)} className="text-[var(--color-accent-ink)] hover:underline">
             {showAll ? `Show the first ${TABLE_PAGE_ROWS}` : `Show all ${rows.length}`}
           </button>
         </div>
@@ -1142,7 +1156,7 @@ function FailingRowEl({
           <Link
             to={testSearchHref(test.test_name)}
             data-failure-find-runs=""
-            className="mt-2 inline-block text-xs font-medium text-[var(--color-accent)] hover:underline"
+            className="mt-2 inline-block text-xs font-medium text-[var(--color-accent-ink)] hover:underline"
           >
             Find this test&apos;s runs
           </Link>
@@ -1179,7 +1193,7 @@ function FailureDetail({ test }: { test: TopFailingItem }) {
           Latest failure{at ? ` ${shortAgo(at)}` : ''}{test.last_failed_build ? ` · build ${test.last_failed_build}` : ''}
         </span>
         {runHref && (
-          <Link to={runHref} data-failure-open-run="" className="whitespace-nowrap font-medium text-[var(--color-accent)] hover:underline">
+          <Link to={runHref} data-failure-open-run="" className="whitespace-nowrap font-medium text-[var(--color-accent-ink)] hover:underline">
             Open in run
           </Link>
         )}
@@ -1301,7 +1315,7 @@ function RowSuspects({
           Commits leading up to this test&apos;s {firstFailure ? 'first' : 'last'} failure, in run{' '}
           <Link
             to={`/runs/${encodeURIComponent(runId)}`}
-            className="font-mono text-[var(--color-accent)] hover:underline"
+            className="font-mono text-[var(--color-accent-ink)] hover:underline"
           >
             {build || runId.slice(0, 8)}
           </Link>
@@ -1397,7 +1411,7 @@ export function SuspectsPanel({
                               href={s.commit_url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="font-mono text-sm font-medium text-[var(--color-accent)] hover:underline"
+                              className="font-mono text-sm font-medium text-[var(--color-accent-ink)] hover:underline"
                             >
                               {(s.sha || '').slice(0, 8)}
                             </a>
@@ -1677,7 +1691,7 @@ function FailureCategoryCard({ categories, totalFailures, uncategorizedPct, onCo
                 <button
                   type="button"
                   onClick={onCorrect}
-                  className="text-[var(--color-accent)] hover:underline"
+                  className="text-[var(--color-accent-ink)] hover:underline"
                 >
                   Correct the classification →
                 </button>
@@ -1689,7 +1703,7 @@ function FailureCategoryCard({ categories, totalFailures, uncategorizedPct, onCo
                   <button
                     type="button"
                     onClick={onClassify}
-                    className="text-[var(--color-accent)] hover:underline"
+                    className="text-[var(--color-accent-ink)] hover:underline"
                   >
                     Classify them so owners can be auto-routed →
                   </button>
@@ -1762,7 +1776,7 @@ function FailureCategoryCard({ categories, totalFailures, uncategorizedPct, onCo
                 </div>
                 <div
                   className={clsx('text-sm font-semibold tabular-nums text-right', empty && 'text-[var(--color-text-muted)]')}
-                  style={empty ? undefined : { color: c.id === 'unknown' ? 'var(--ui-warning)' : 'var(--color-text)' }}
+                  style={empty ? undefined : { color: c.id === 'unknown' ? 'var(--ui-warning-ink)' : 'var(--color-text)' }}
                 >
                   {empty ? '—' : `${pct}%`}
                 </div>
@@ -1794,8 +1808,8 @@ function ComparisonStrip({
   // ``deltaColour`` returns CSS values rather than Tailwind classes so the
   // direction-vs-good logic stays explicit at each call site — a higher
   // failure count is bad, a higher pass rate is good.
-  const RED   = 'var(--status-failed)'
-  const GREEN = 'var(--status-passed)'
+  const RED   = 'var(--status-failed-ink)'
+  const GREEN = 'var(--status-passed-ink)'
   const NEUTRAL = 'var(--color-text-muted)'
   const colourForFailureDelta = (delta: number): string =>
     delta === 0 ? NEUTRAL : (delta > 0 ? RED : GREEN)
@@ -2333,7 +2347,7 @@ export default function FailureAnalysisPage() {
       : !row.test.test_fingerprint
         ? 'Test identity (fingerprint) not available yet — cannot propose a quarantine.'
         : quarantineOn === false
-          ? 'Quarantine is off for this project: the flaky_auto_quarantine flag in Settings › Feature flags is switched off or limited to other projects.'
+          ? 'Quarantine is off for this project: the flaky_auto_quarantine flag in Admin → System → Feature flags is switched off or limited to other projects.'
           : null,
     onCreateJira: (row) => openRowAction(`${row.key}:jira`),
     // Disabled when there's no identity/project, or when the metadata probe
@@ -2499,6 +2513,20 @@ export default function FailureAnalysisPage() {
   // (null while it is read, 'unknown' when it could not be read); the question's confirm button writes.
   const [pendingClassify, setPendingClassify] = useState<{ category: ClassifyCategory; label: string; count: number | 'unknown' | null } | null>(null)
 
+  // Issue 981: Undo for the last bulk classification made from this page. The server decides what it covers
+  // (the token names one classification it kept); the page only hands the token back.
+  const [classifyUndo, setClassifyUndo] = useState<ClassifyUndo | null>(null)
+  const [undoingClassify, setUndoingClassify] = useState(false)
+  // Shown only in the project it was made in: another project's classification is not this view's to offer.
+  const undoOffer = classifyUndo && classifyUndo.projectId === project?.id ? classifyUndo : null
+  const undoExpiresAt = classifyUndo?.expiresAt
+  useEffect(() => {
+    // The offer goes when the server's record does, so the button never outlives what it can do.
+    if (!undoExpiresAt) return
+    const timer = window.setTimeout(() => setClassifyUndo(null), Math.max(0, undoExpiresAt - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [undoExpiresAt])
+
   async function handleAskClassify(category: ClassifyCategory, label: string) {
     if (!project?.id) {
       toast.error('Pick a specific project to classify failures.')
@@ -2543,7 +2571,7 @@ export default function FailureAnalysisPage() {
     if (classifying) return
     setClassifying(true)
     try {
-      type Resp = { updated: number; category: string }
+      type Resp = { updated: number; category: string; undo_token?: string | null; undo_expires_in_seconds?: number | null }
       const resp = await postData<Resp>('/api/v1/analytics/classify-uncategorized', {
         project_id: project.id,
         category,
@@ -2555,6 +2583,23 @@ export default function FailureAnalysisPage() {
           ? `Tagged ${resp.updated} failure${resp.updated === 1 ? '' : 's'} as ${category.replace('_', ' ').toLowerCase()}.`
           : 'No uncategorised failures in this window.',
       )
+      // Issue 981: what this one click tagged can be taken back from the page, while the server keeps it.
+      if (resp.updated > 0) {
+        // A duration, counted on this browser's clock from the answer: no dependence on the server's clock.
+        const seconds = resp.undo_token && typeof resp.undo_expires_in_seconds === 'number' && resp.undo_expires_in_seconds > 0
+          ? resp.undo_expires_in_seconds
+          : null
+        setClassifyUndo({
+          token: resp.undo_token ?? null,
+          count: resp.updated,
+          label: CATEGORY_CHOICES.find((c) => c.id === category)?.label ?? category,
+          projectId: project.id,
+          minutes: seconds ? Math.max(1, Math.round(seconds / 60)) : 60,
+          expiresAt: seconds ? Date.now() + seconds * 1000 : null,
+        })
+      } else {
+        setClassifyUndo(null)
+      }
       setPendingClassify(null)
       closePageSection('classify')
       void refreshCategories()
@@ -2566,6 +2611,34 @@ export default function FailureAnalysisPage() {
       toast.error(detail)
     } finally {
       setClassifying(false)
+    }
+  }
+
+  async function handleUndoClassify() {
+    const offer = undoOffer
+    if (!offer?.token || undoingClassify) return
+    setUndoingClassify(true)
+    try {
+      type Resp = { reverted: number; left_unchanged: number }
+      const resp = await postData<Resp>('/api/v1/analytics/classify-uncategorized/undo', {
+        project_id: offer.projectId,
+        undo_token: offer.token,
+      }, { suppressToast: true })
+      const returned = resp.reverted > 0
+        ? `Returned ${formatNumber(resp.reverted)} failure${resp.reverted === 1 ? '' : 's'} to uncategorised.`
+        : 'Nothing was returned to uncategorised.'
+      const kept = resp.left_unchanged > 0
+        ? ` ${formatNumber(resp.left_unchanged)} ${resp.left_unchanged === 1 ? 'was' : 'were'} changed again since and left as ${resp.left_unchanged === 1 ? 'it is' : 'they are'}.`
+        : ''
+      toast.success(returned + kept)
+      setClassifyUndo(null)
+      void refreshCategories()
+    } catch (err: unknown) {
+      toast.error(serverReason(err) ?? (err as Error)?.message ?? 'Failed to undo the classification')
+      // Gone on the server (used, expired): the offer goes too. Anything else can be tried again.
+      if ((err as { response?: { status?: number } })?.response?.status === 404) setClassifyUndo(null)
+    } finally {
+      setUndoingClassify(false)
     }
   }
 
@@ -2781,6 +2854,41 @@ export default function FailureAnalysisPage() {
           </div>
         </InlineFormSection>
       )}
+      {/* Issue 981: the last bulk classification, with the one step that takes it back. In the page (the
+          toast is gone in seconds); it stays until it is used, dismissed, or the server's record expires. */}
+      {undoOffer && (
+        <div
+          role="status"
+          data-testid="classify-undo"
+          className="flex flex-wrap items-center gap-2 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-3 py-2 text-sm"
+        >
+          <p className="m-0 min-w-0 flex-1">
+            Tagged <strong>{formatNumber(undoOffer.count)} failure{undoOffer.count === 1 ? '' : 's'}</strong> as <strong>{undoOffer.label}</strong>.{' '}
+            {undoOffer.token
+              ? <>You can undo this for the next {undoOffer.minutes} minute{undoOffer.minutes === 1 ? '' : 's'}, while you stay on this page.</>
+              : <>Undo is not available for this one: to change a tag, correct that test by hand.</>}
+          </p>
+          {undoOffer.token && (
+            <button
+              type="button"
+              className="btn-secondary inline-flex items-center gap-1.5 text-xs"
+              onClick={() => void handleUndoClassify()}
+              disabled={undoingClassify}
+            >
+              {undoingClassify && <LoadingSpinner size="sm" />}
+              Undo
+            </button>
+          )}
+          <button
+            type="button"
+            className="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text)] px-2 py-1.5 disabled:opacity-50"
+            onClick={() => setClassifyUndo(null)}
+            disabled={undoingClassify}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* "Failure verdict" stays the page's landmark (the shell and rollout specs wait for it). */}
       <section aria-label="Failure verdict" aria-live="polite">
@@ -2845,7 +2953,7 @@ export default function FailureAnalysisPage() {
                   ? (
                     <span role="alert">
                       {describeLoadError(compareError).message}{' '}
-                      <button type="button" onClick={() => void retryCompare()} className="text-[var(--color-accent)] hover:underline">Retry</button>
+                      <button type="button" onClick={() => void retryCompare()} className="text-[var(--color-accent-ink)] hover:underline">Retry</button>
                     </span>
                   )
                   : 'Not enough trend data to compare against the prior window yet.'}

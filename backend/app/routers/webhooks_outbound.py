@@ -40,6 +40,7 @@ from app.core.deps import (
     require_role,
     resolve_project_scope,
 )
+from app.core.refusal_wording import role_needed_detail
 from app.models.postgres import User, UserRole
 from app.models.schemas import (
     WebhookDeliveryRead,
@@ -98,8 +99,8 @@ def _subscription_response(row, *, can_manage: bool) -> WebhookSubscriptionRead:
 
 @router.get("/events", response_model=WebhookEventCatalogResponse)
 async def list_webhook_events():
-    """Return the supported event types — shown in the Settings UI so
-    users can pick which events to subscribe to."""
+    """Return the supported event types — shown on Admin → Integrations →
+    Outbound webhooks so users can pick which events to subscribe to."""
     return WebhookEventCatalogResponse(
         events=[
             WebhookEventCatalogEntry(event_type=e["event_type"], description=e["description"])
@@ -243,7 +244,7 @@ async def test_webhook_subscription(
             "is_test": True,
             "triggered_by": str(current_user.id),
             "subscription_id": str(row.id),
-            "message": "Synthetic test event from TestLookup Settings UI",
+            "message": "Test event sent from TestLookup (Admin → Integrations → Outbound webhooks)",
         },
     )
     latency_ms = int((time.perf_counter() - start) * 1000)
@@ -285,7 +286,8 @@ async def list_webhook_deliveries(
     event payload and the start of the receiver's response."""
     row = await _load_and_scope(db, current_user, subscription_id)
     if not await holds_role_for_project_write(db, current_user, row.project_id, UserRole.QA_LEAD):
-        raise HTTPException(status_code=403, detail="Managing this project's webhooks requires QA_LEAD.")
+        raise HTTPException(status_code=403, detail=role_needed_detail(UserRole.QA_LEAD, in_project=True, to="manage its webhooks"),
+        )
     return await svc.list_deliveries(db, subscription_id, limit=limit)
 
 

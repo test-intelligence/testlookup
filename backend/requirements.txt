@@ -100,6 +100,11 @@ langgraph==1.3.6
 # chromadb advisories have no fixed release and are in the Python server and
 # its auth providers, which never run here; see CHANGELOG 0.1.0 Security.
 chromadb==1.5.9
+# chromadb says only `tokenizers>=0.13.2`, but its bundled MiniLM embedder calls
+# Tokenizer.enable_truncation / enable_padding, which tokenizers 1.0 removed:
+# every embedding then failed and vector search returned nothing (#1009). Lift
+# the cap when chromadb supports 1.x (tests/regression/test_bundled_embedder_tokenizer.py).
+tokenizers==0.23.3
 
 # ── Background Tasks ─────────────────────────────────────────
 celery[redis]==5.7.0

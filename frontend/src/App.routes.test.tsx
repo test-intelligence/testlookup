@@ -24,6 +24,9 @@ vi.mock('@/hooks/useDocumentTitle', () => ({
 vi.mock('@/pages/ReleasesPage', () => ({
   default: () => <h1>Release detail route</h1>,
 }))
+vi.mock('@/pages/settings/DigestsPage', () => ({
+  default: () => <h1>Digests route</h1>,
+}))
 vi.mock('@/pages/OverviewPage', () => ({
   default: () => <h1>Overview route</h1>,
 }))
@@ -58,7 +61,20 @@ describe('management routes', () => {
     expect(await screen.findByRole('heading', { name: 'Release detail route' })).toBeVisible()
   })
 
-  it.each(['/releases', '/releases/release-1'])('sends a viewer or tester from %s to the overview', async (path) => {
+  it('opens Digests & views for every role: a subscription is a person\'s own (issue 967)', async () => {
+    perms.canAccessManagement = false
+    perms.canReadReleases = false
+    render(
+      <MemoryRouter initialEntries={['/settings/digests']}>
+        <App />
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByRole('heading', { name: 'Digests route' })).toBeVisible()
+  })
+
+  // One release's page sends them to the gate page instead (App.notFound.test.tsx, issue 953).
+  it.each(['/releases'])('sends a viewer or tester from %s to the overview', async (path) => {
     perms.canAccessManagement = false
     perms.canReadReleases = false
     render(

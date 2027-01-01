@@ -408,7 +408,7 @@ export default function StrategyTab({ projectId, followAiTask }: StrategyTabProp
                       <span className="text-xs text-[var(--color-text-muted)] [overflow-wrap:anywhere]" data-testid="strategy-label">Label {strategy.version_label}</span>
                     )}
                     {strategy.ai_generated && (
-                      <span className="text-xs text-[var(--color-purple)] flex items-center gap-1">
+                      <span className="text-xs text-[var(--color-purple-ink)] flex items-center gap-1">
                         <Sparkles className="h-3 w-3" /> AI Generated
                       </span>
                     )}

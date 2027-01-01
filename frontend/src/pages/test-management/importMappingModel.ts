@@ -16,7 +16,7 @@ import type { SavedView } from '@/services/savedViewsService'
 import type { ImportFileValue, ImportMapping, ImportMappingReport } from '@/types/test-library'
 import { formatNumber } from '@/utils/formatters'
 import { PRIORITIES, TEST_TYPES } from './caseEditModel'
-import { FEATURE_TEXT, FEATURE_TEXT_UPSERT, GHERKIN, TESTRAIL_TEXT, TESTRAIL_TEXT_UPSERT, XML } from './importCasesModel'
+import { FEATURE_TEXT, FEATURE_TEXT_UPSERT, GHERKIN, toolText, XML } from './importCasesModel'
 
 export const MAPPING_KIND = 'case_import_mapping'
 /** The server's code for a file whose first row has no Title column. */
@@ -210,23 +210,31 @@ const sameName = (one: string, other: string) => one.trim().replace(/\s+/g, ' ')
 /**
  * The columns that were read as a TestLookup column of another name without anybody mapping them: those of
  * another tool's export ("Read: TestRail ID as External Ref"). A spreadsheet's columns are read by their own names.
+ * Then the priorities of a tool's export that were read as another word the same way ("Read values: Normal as
+ * Medium"): a priority is one of four, so the tool's own word for one is said. A type is kept as the tool names it.
  */
 export function readUnderAnotherName(report: ImportMappingReport | null | undefined): string[] {
   const columns = (report?.columns ?? [])
     .filter((one) => one.state === 'read' && one.reads_as && !sameName(one.name, one.reads_as))
     .map((one) => `${one.name} as ${one.reads_as}`)
-  return columns.length ? [`Read: ${listed(columns)}`] : []
+  const values = (report?.tool ? report.values ?? [] : [])
+    .filter((one) => one.column === 'Priority' && !one.mapped && one.reads_as && !sameName(one.value, one.reads_as))
+    .map((one) => `${one.value} as ${valueLabel(one.reads_as as string)}`)
+  return [
+    ...(columns.length ? [`Read: ${listed(columns)}`] : []),
+    ...(values.length ? [`Read values: ${listed(values)}`] : []),
+  ]
 }
 
 /**
- * What the preview says before the rows: how feature files or a TestRail export are read (and what becomes of
+ * What the preview says before the rows: how feature files or another tool's export are read (and what becomes of
  * a scenario or a case that has a test case), and what the file's own columns and words were read as.
  */
 export function readAsLines(answer: { format: string; mode?: string; mapping_report?: ImportMappingReport | null }, applied: boolean): string[] {
   if (answer.format === GHERKIN) return applied ? [] : [answer.mode === 'upsert' ? FEATURE_TEXT_UPSERT : FEATURE_TEXT]
   const mapped = mappedLines(answer.mapping_report)
   if (applied) return mapped
-  const tool = answer.format === XML ? [answer.mode === 'upsert' ? TESTRAIL_TEXT_UPSERT : TESTRAIL_TEXT] : []
+  const tool = answer.format === XML ? [toolText(answer.mapping_report?.tool, answer.mode === 'upsert')] : []
   return [...tool, ...readUnderAnotherName(answer.mapping_report), ...mapped]
 }
 

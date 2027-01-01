@@ -62,7 +62,7 @@ export default function WindowPicker({
             style={{
               background: active ? 'color-mix(in srgb, var(--color-accent) 14%, transparent)' : 'transparent',
               borderColor: active ? 'color-mix(in srgb, var(--color-accent) 30%, transparent)' : 'var(--color-border)',
-              color: active ? 'var(--color-accent)' : 'var(--color-text-muted)',
+              color: active ? 'var(--color-accent-ink)' : 'var(--color-text-muted)',
             }}
           >
             {windowLabel(option)}

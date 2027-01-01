@@ -24,6 +24,9 @@ spec:
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
+      # A finished Job goes after three days. A failed one used to stay until
+      # newer failures pushed it out, and its alert with it (issue 1019).
+      ttlSecondsAfterFinished: 259200
       backoffLimit: 1
       activeDeadlineSeconds: 7200
       template:

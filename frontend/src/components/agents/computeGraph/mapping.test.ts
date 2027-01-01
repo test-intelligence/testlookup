@@ -74,6 +74,18 @@ describe('mapPipelineToComputeGraph — unmapped stages are reported', () => {
     expect(g.unmapped).toEqual([])
   })
 
+  // Issue 998: the routing decision and its three branches read in words (they read `analysis_mode`, `llm`,
+  // `parallel`, `rules`); the stored id stays the decision's id.
+  it('issue 998: names the routing decision and its branches in words', () => {
+    const g = mapPipelineToComputeGraph(OFFLINE)
+    expect(g.decision).toMatchObject({ id: 'route_analysis_mode', label: 'Analysis engine', shortLabel: 'engine' })
+    const branches = g.edges.filter(e => e.from === 'route_analysis_mode').map(e => e.label)
+    expect(branches).toEqual(['Model', 'Parallel', 'Rules'])
+    for (const text of [g.decision?.label, g.decision?.shortLabel, ...g.edges.map(e => e.label ?? '')]) {
+      expect(text).not.toMatch(/_|^(llm|ml|rules|parallel|heuristic)$/)
+    }
+  })
+
   it('still renders the offline canvas for an offline pipeline', () => {
     // The reporting must not cost the thing that already worked.
     const g = mapPipelineToComputeGraph(OFFLINE)

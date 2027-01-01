@@ -334,7 +334,7 @@ async def test_a_tracker_switched_off_while_filing_says_so_in_its_own_sentence(c
     )
 
     assert (answer.status_code, answer.json()["detail"]) == (
-        503, "Jira is unavailable: the Jira integration is disabled in Settings › Integrations.",
+        503, "Jira is unavailable: the Jira integration is disabled in Admin → Integrations → Integrations.",
     )
 
 
@@ -485,7 +485,9 @@ async def test_an_engineer_may_merge_a_pair_but_not_retire_the_losing_case(clien
     answer = await client.post(url, headers=world.engineer, json=body)
 
     assert (answer.status_code, answer.json()["detail"]) == (
-        403, "Deprecating a duplicate merge loser requires QA_LEAD or ADMIN",
+        403,
+        "This needs the QA Lead role or higher to deprecate the test case that a merge of duplicates leaves out. "
+        "Ask an administrator to change your role.",
     )
     assert {c.status for c in await _rows(sessions, DuplicateTestCaseCandidate)} == {"open"}
     assert {c.status for c in await _rows(sessions, ManagedTestCase)} == {"active"}

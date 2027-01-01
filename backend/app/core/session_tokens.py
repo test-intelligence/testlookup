@@ -35,6 +35,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import credential_context, token_revocation
+from app.core.refusal_wording import ACCOUNT_DEACTIVATED_DETAIL, SESSION_NOT_ACCEPTED_DETAIL
 from app.core.security import ExpiredSignatureError, JWTError, decode_token
 from app.models.postgres import User
 
@@ -73,7 +74,7 @@ def _count(reason: str) -> None:
 
 def _refused(reason: str = REASON_INVALID_TOKEN, *, metric: str = "invalid_token") -> SessionTokenRefused:
     _count(metric)
-    return SessionTokenRefused(reason, 401, "Could not validate credentials")
+    return SessionTokenRefused(reason, 401, SESSION_NOT_ACCEPTED_DETAIL)
 
 
 def _wrong_type_or_invalid(token: str) -> str:
@@ -141,7 +142,7 @@ async def authenticate_access_token(token: str, db: AsyncSession) -> tuple[User,
         raise _refused(REASON_USER_NOT_FOUND, metric="inactive_user")
     if not found.is_active:
         _count("inactive_user")
-        raise SessionTokenRefused(REASON_INACTIVE_USER, 403, "Inactive user account")
+        raise SessionTokenRefused(REASON_INACTIVE_USER, 403, ACCOUNT_DEACTIVATED_DETAIL)
     if getattr(found, "must_change_password", False):
         # Same rule as deps.refuse_until_password_changed for a JWT. A live
         # stream is never one of the password-change paths.

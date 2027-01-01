@@ -231,7 +231,7 @@ describe('InvestigatorCockpit', () => {
     const btn = screen.getByTestId('investigate-run')
     expect(btn).toBeDisabled()
     expect(screen.getByTestId('policy-disabled-note')).toHaveTextContent(/disabled for this project/i)
-    expect(screen.getByRole('link', { name: /Settings → AI Agents/i })).toHaveAttribute('href', '/settings/ai-agents')
+    expect(screen.getByRole('link', { name: /Admin → AI → AI agents/i })).toHaveAttribute('href', '/settings/ai-agents')
   })
 
   it('starts an investigation and attaches to it', async () => {

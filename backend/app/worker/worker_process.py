@@ -11,11 +11,14 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import sys
+import threading
 
 READY_SENTINEL = "/tmp/celery-worker-ready"
 GENERATION_ENV = "TESTLOOKUP_WORKER_PROCESS_GENERATION"
 _MAX_STATE_BYTES = 2048
+STOPPED_WHILE_STARTING = 128 + signal.SIGTERM
 
 
 class WorkerStartupError(RuntimeError):
@@ -199,6 +202,42 @@ def probe(mode: str, *, pid: int = 1, ready_file: str = READY_SENTINEL) -> bool:
     return mode == "alive" or (mode == "ready" and _read(Path(ready_file)) == owner)
 
 
+def hold_stop_signal() -> None:
+    """Keep a SIGTERM that arrives while the worker starts, instead of losing it.
+
+    Linux discards a signal sent to PID 1 of a container while its action is
+    still the default. That is the case from process start until Celery installs
+    its handlers, some seconds later, and the kubelet sends SIGTERM only once: the
+    worker then ran for its whole grace period, up to 31 minutes (issue 1006).
+    A handler does not survive ``exec``. A blocked signal does: it stays pending
+    until ``accept_stop_signal`` lets it through.
+    """
+    if hasattr(signal, "pthread_sigmask"):
+        signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
+
+
+def stop_signal_waiting() -> bool:
+    return hasattr(signal, "sigpending") and signal.SIGTERM in signal.sigpending()
+
+
+def _stop_while_starting(_signum: int, _frame: object) -> None:
+    # Nothing is consumed yet, so there is nothing to finish or give back.
+    os._exit(STOPPED_WHILE_STARTING)
+
+
+def accept_stop_signal(ready_file: str = READY_SENTINEL) -> bool:
+    """In the launched worker parent only: stop now if asked to, and from here on.
+
+    Celery replaces the handler with its warm shutdown when it is up.
+    """
+    if (not hasattr(signal, "pthread_sigmask") or threading.current_thread() is not threading.main_thread()
+            or not prepared(ready_file) or signal.SIGTERM not in signal.pthread_sigmask(signal.SIG_BLOCK, ())):
+        return False
+    signal.signal(signal.SIGTERM, _stop_while_starting)
+    signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGTERM})
+    return True
+
+
 def main(argv: list[str] | None = None) -> int:
     arguments = list(sys.argv[1:] if argv is None else argv)
     if arguments and arguments[0] == "probe":
@@ -212,7 +251,10 @@ def main(argv: list[str] | None = None) -> int:
         sys.stderr.write("worker_launcher_requires_celery_worker\n")
         return 2
     try:
+        hold_stop_signal()
         prepare_startup(force=True)
+        if stop_signal_waiting():
+            return STOPPED_WHILE_STARTING
         os.execvpe(arguments[0], arguments, os.environ)
     except (OSError, WorkerStartupError) as error:
         sys.stderr.write((str(error) if isinstance(error, WorkerStartupError) else "worker_exec_failed") + "\n")

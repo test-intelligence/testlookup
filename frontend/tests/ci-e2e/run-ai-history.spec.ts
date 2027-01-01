@@ -42,11 +42,11 @@ const params = (page: Page) => new URL(page.url()).searchParams
 
 test('the history lists v1 (rules) and v2 (LLM), v2 shown as the current analysis', async ({ page }) => {
   const { api, errors } = await openRollout(page, ANALYSIS, { handlers: HANDLERS, ready: (p) => p.locator('[data-ai-version-meta]') })
-  await expect(picker(page).locator('[data-ai-version-meta]')).toHaveText(/^v2 · LLM llama3\.1 · about 1 hour ago \(current\)$/)
+  await expect(picker(page).locator('[data-ai-version-meta]')).toHaveText(/^v2 · LLM \(AI Agent\) llama3\.1 · about 1 hour ago \(current\)$/)
   await expect(versionSelect(page).locator('option')).toHaveText([
     'Current',
-    /^v2 · LLM llama3\.1 · /,
-    /^v1 · rules · /,
+    /^v2 · LLM \(AI Agent\) llama3\.1 · /,
+    /^v1 · Rules-Based · /,
   ])
   // The live analysis is under it.
   await expect(page.locator('[data-primary]')).toHaveAttribute('aria-label', 'What failed')
@@ -63,7 +63,7 @@ test('pick v1: its stored snapshot replaces the live sections; "Back to current"
   await expect(page).toHaveURL(/[?&]ai_version=1/)
   expect(params(page).get('report_version')).toBe('1')
   expect(params(page).get('tab')).toBe('analysis')
-  await expect(snapshot.locator('[data-ai-snapshot-banner]')).toContainText('Viewing v1 (rules')
+  await expect(snapshot.locator('[data-ai-snapshot-banner]')).toContainText('Viewing v1 (Rules-Based')
   await expect(snapshot.locator('[data-ai-snapshot-section="verdict"]')).toContainText('Conditional')
   await expect(snapshot.locator('[data-ai-snapshot-section="summary"]')).toContainText('session store timeouts')
   await expect(snapshot.getByRole('link', { name: 'Open decision report v1' })).toHaveAttribute(
@@ -95,13 +95,13 @@ test('compare v1 with v2: the engine change first, then the verdict change and t
   await expect(diff).toHaveAttribute('data-ai-diff-mode', 'versions')
   const sections = diff.locator('[data-ai-diff-section]')
   await expect(sections.first()).toHaveAttribute('data-ai-diff-section', 'provenance')
-  await expect(sections.first()).toContainText('The analysis engine changed between these versions (rules -> llm).')
+  await expect(sections.first()).toContainText('The analysis engine changed between these versions (Rules-Based → LLM (AI Agent)).')
   await expect(diff.locator('[data-ai-diff-section="verdict"]')).toContainText('Verdict Conditional -> No-Go')
-  await expect(diff.locator('[data-ai-diff-category="PRODUCT_BUG"]')).toHaveText('PRODUCT_BUG +3')
+  await expect(diff.locator('[data-ai-diff-category="PRODUCT_BUG"]')).toHaveText('Product bug +3')
   await expect(diff.locator(`[data-ai-diff-row="test"][data-test-fingerprint]`).first()).toContainText(
     `${TEST_CASE_NAME}`,
   )
-  await expect(diff).toContainText('INFRASTRUCTURE -> PRODUCT_BUG (confidence 40 -> 85)')
+  await expect(diff).toContainText('Infrastructure -> Product bug (confidence 40 -> 85)')
   await networkQuiet(page, api)
   // Oldest first, whatever order the two were picked in.
   expect(requestsTo(api, AI_DIFF_PATH).some((line) => line.includes(`from=${V1_ID}`) && line.includes(`to=${V2_ID}`))).toBe(true)
@@ -119,7 +119,7 @@ test('"vs previous run": #58 on main, verdict GO -> NO_GO, new / resolved / pers
   })
   const previous = card(page)
   await expect(previous.locator('[data-previous-baseline]')).toHaveText(/^Compared with #58 \(Auth, main, \d+ (hours|days?) earlier\)$/)
-  await expect(previous.locator('[data-previous-provenance]')).toContainText('Baseline analysed by rules; current by llm.')
+  await expect(previous.locator('[data-previous-provenance]')).toContainText('Baseline analysed by Rules-Based; current by LLM (AI Agent).')
   await expect(previous.locator('[data-previous-verdict]')).toContainText('Verdict Go -> No-Go')
   await expect(previous.locator('[data-previous-new-causes]')).toContainText('Session token expiry before MFA')
   await expect(previous.locator('[data-previous-resolved]')).toContainText(HOSTILE_NAME)
@@ -132,7 +132,7 @@ test('"vs previous run": #58 on main, verdict GO -> NO_GO, new / resolved / pers
   await expect(previous.getByRole('link', { name: 'Open Run Compare' })).toHaveAttribute('href', /left=44444444-4444-4444-8444-100000000002&right=33333333/)
 
   const changed = previous.locator(`[data-previous-tests-changed] [data-test-fingerprint]`).filter({ hasText: TEST_CASE_NAME })
-  await expect(changed).toContainText('INFRASTRUCTURE -> PRODUCT_BUG (confidence 40 -> 85)')
+  await expect(changed).toContainText('Infrastructure -> Product bug (confidence 40 -> 85)')
   await changed.click()
   await expect(page).toHaveURL(new RegExp(`${TEST_CASE_PATH}$`))
   await expect(page.getByRole('heading', { level: 1, name: TEST_CASE_NAME })).toBeVisible()
@@ -163,19 +163,19 @@ test('a VIEWER gets the history, the snapshot and the previous run with no reque
     /^\/api\/v1\/agents\/pipelines\/trigger$/,
   ].map((pattern) => [pattern, ({ path }) => {
     refused.push(path)
-    return respond(403, { detail: 'Requires at least QA_LEAD role' })
+    return respond(403, { detail: 'This needs the QA Lead role or higher. Ask an administrator to change your role.' })
   }] as const)
   const { api, errors } = await openRollout(page, ANALYSIS, {
     handlers: [...forbidden, ...HANDLERS],
     user: viewer,
     ready: (p) => p.locator('[data-previous-run-card][data-previous-run-state="expanded"]'),
   })
-  await expect(picker(page).locator('[data-ai-version-meta]')).toContainText('v2 · LLM llama3.1')
+  await expect(picker(page).locator('[data-ai-version-meta]')).toContainText('v2 · LLM (AI Agent) llama3.1')
   await versionSelect(page).selectOption('1')
   await expect(page.locator('[data-ai-snapshot-version="1"]')).toBeVisible()
   await networkQuiet(page, api)
   expect(refused, 'requests a viewer is refused').toEqual([])
-  await expect(page.getByText(/Requires at least/)).toHaveCount(0)
+  await expect(page.getByText(/This needs the|Requires at least/)).toHaveCount(0)
   expect(requestsTo(api, AI_HISTORY_PATH).length).toBeGreaterThan(0)
   expect(requestsTo(api, PREVIOUS_PATH).length).toBeGreaterThan(0)
   assertHermetic(api, errors)

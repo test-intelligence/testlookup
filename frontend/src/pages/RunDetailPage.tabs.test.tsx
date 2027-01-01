@@ -541,7 +541,7 @@ describe('Run page — one header', () => {
   })
 
   it.each([
-    ['deep investigation is off in Settings › AI', { analysis_mode: 'auto', ai_offline_mode: false, deep_investigation_enabled: false }, 'Deep investigation is turned off in Settings › AI.'],
+    ['deep investigation is off in Settings › AI', { analysis_mode: 'auto', ai_offline_mode: false, deep_investigation_enabled: false }, 'Deep investigation is turned off in Admin → AI → AI configuration.'],
     // D-03 (owner decision 2026-11-21): a Rules-mode row with "needs LLM or Auto mode" used to sit here;
     // Rules mode now keeps the item (next test).
   ])('W04 AIC-01: when %s, the ⋯ menu has no "Deep investigation" and the Analysis tab shows why instead of "Analyze failures"', (_why, mode, note) => {

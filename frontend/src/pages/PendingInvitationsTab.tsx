@@ -104,7 +104,7 @@ export function PendingInvitationsTab() {
   }
 
   if (isLoading) return <div className="flex justify-center py-12"><LoadingSpinner /></div>
-  if (error) return <p className="text-sm text-[var(--ui-danger)]">Could not load invitations.</p>
+  if (error) return <p className="text-sm text-[var(--ui-danger-ink)]">Could not load invitations.</p>
 
   return (
     <div className="bg-[var(--color-bg-secondary)] rounded-lg border border-[var(--color-border)] overflow-hidden">
@@ -168,7 +168,7 @@ function InvitationRow({
         </Td>
         <Td className="px-4 py-3 text-[var(--color-text-secondary)]">{inv.invited_by_name || '—'}</Td>
         <Td className="px-4 py-3">
-          <span className={expired ? 'text-[var(--ui-danger)]' : 'text-[var(--color-text-secondary)]'}>
+          <span className={expired ? 'text-[var(--ui-danger-ink)]' : 'text-[var(--color-text-secondary)]'}>
             {expired ? `Expired ${formatDate(inv.expires_at)}` : formatDate(inv.expires_at)}
           </span>
         </Td>
@@ -181,7 +181,7 @@ function InvitationRow({
               type="button"
               disabled={busy}
               onClick={onRevoke}
-              className="text-xs px-2 py-1 rounded text-[var(--ui-danger)] hover:underline"
+              className="text-xs px-2 py-1 rounded text-[var(--ui-danger-ink)] hover:underline"
             >
               Revoke
             </button>

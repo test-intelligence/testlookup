@@ -65,7 +65,7 @@ describe('calloutModel — no cadence configured', () => {
   it('reads as the plain sentence for someone who cannot configure', () => {
     expect(calloutModel(gap(true), cadenceStatus('none'), false).lines).toEqual([{ kind: 'text', text: NO_CADENCE_PLAIN }])
     expect(NO_CADENCE_CONFIGURE).toBe('No expected cadence configured — Configure')
-    expect(configureLine(false)).toEqual({ kind: 'text', text: 'No expected cadence configured — a QA lead can set one in Settings' })
+    expect(configureLine(false)).toEqual({ kind: 'text', text: 'No expected cadence configured — a QA lead can set one in Admin → Project → Expected runs' })
   })
 
   it('no gap and no cadence → no callout at all', () => {

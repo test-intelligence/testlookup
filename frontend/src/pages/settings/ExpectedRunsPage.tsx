@@ -63,7 +63,7 @@ import { ALL_PROJECTS_ID, useProjectStore } from '@/store/projectStore'
 import type { RunCadence, RunCadenceStatusItem } from '@/types/runCadence'
 
 const HELP_TOPIC = helpTopicParam('/settings/expected-runs')
-const ACTION = 'block text-left text-xs font-medium text-[var(--color-accent)] hover:underline disabled:opacity-50'
+const ACTION = 'block text-left text-xs font-medium text-[var(--color-accent-ink)] hover:underline disabled:opacity-50'
 const PAUSED_PILL = SEVERITY_STYLE.P1
 
 type SlotKey = 'add' | `edit:${string}` | `pause:${string}`

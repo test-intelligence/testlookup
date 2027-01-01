@@ -417,7 +417,7 @@ async def test_the_narrative_reads_only_a_v2_row_and_labels_its_source():
                                   project_id=PROJECT, baseline_id=BASELINE, run_id=RUN, suite_name=None, diff=diff)
     assert (q["status"], q["report_status"], q["label"]) == ("deterministic", "queued", "deterministic summary")
     assert q["ai_changes"] == core.build_ai_changes(diff)
-    assert q["executive_summary"].startswith("Compared with the baseline run: verdict GO -> NO_GO")
+    assert q["executive_summary"].startswith("Compared with the baseline run: verdict Go -> No-Go")
 
 
 @pytest.mark.asyncio
@@ -502,7 +502,7 @@ async def test_the_brief_says_which_side_was_not_analysed_and_carries_the_ai_cha
     brief = await reads.compare_brief(_DB(), None, baseline=_run(BASELINE), run=_run())
     assert brief["available"] is True and brief["left_ref"] == "live" and brief["right_ref"] == "live"
     assert brief["verdict"]["from"] == "GO" and brief["verdict"]["to"] == "NO_GO"
-    assert brief["ai_changes"][0].startswith("Verdict GO -> NO_GO")
+    assert brief["ai_changes"][0].startswith("Verdict Go -> No-Go")
 
 
 # ── compare_runs_ai (R7) ─────────────────────────────────────────────────────
@@ -558,7 +558,7 @@ async def test_live_against_live_compares_and_labels_the_narrative(monkeypatch):
     assert body["current_ref"]["source"] == "live" and body["baseline_ref"]["run_id"] == str(BASELINE)
     assert body["sides"]["current"]["verdict"] == "NO_GO" and body["sides"]["baseline"]["generated_at"] is None
     assert body["diff"]["mode"] == "cross_run" and body["diff"]["verdict"]["direction"] == "worse"
-    assert body["diff"]["provenance"]["note"].startswith("Baseline analysed by rules")
+    assert body["diff"]["provenance"]["note"].startswith("Baseline analysed by Rules-Based; current by LLM (AI Agent).")
     assert body["narrative"]["label"] == "deterministic summary"
     assert body["reason"] is None
 

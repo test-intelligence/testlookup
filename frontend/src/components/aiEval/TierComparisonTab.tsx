@@ -18,6 +18,7 @@ import { runTierComparison } from '@/services/aiEvalService'
 import { ALL_PROJECTS_ID } from '@/store/projectStore'
 import { SHADOW_AGENT_LABELS, TIER_ORDER, type TierComparisonResult } from '@/types/aiEval'
 import { formatDay } from '@/utils/formatters'
+import { agentNameLabel, evalMetricHint, evalMetricLabel, modelTierLabel } from '@/content/labels'
 import ShadowPairLabelling from './ShadowPairLabelling'
 import {
   CHIP_CLASS,
@@ -43,7 +44,8 @@ function TierSelect({ label, value, onChange }: { label: string; value: string; 
     <label className={FIELD}>
       <span>{label}</span>
       <select aria-label={label} className="input text-xs" value={value} onChange={(e) => onChange(e.target.value)}>
-        {TIER_ORDER.map((tier) => <option key={tier} value={tier}>{tier}</option>)}
+        {/* Issue 998: the tier by its label ("Small model"); the option's value stays the stored key. */}
+        {TIER_ORDER.map((tier) => <option key={tier} value={tier}>{modelTierLabel(tier)}</option>)}
       </select>
     </label>
   )
@@ -81,7 +83,7 @@ function ResultCard({ outcome }: { outcome: Outcome }) {
             <col style={{ width: 70 }} />
             <col style={{ width: 70 }} />
             <col style={{ width: 70 }} />
-            <col style={{ width: 40 }} />
+            <col style={{ width: 64 }} />
           </colgroup>
           <thead>
             <tr>
@@ -89,13 +91,16 @@ function ResultCard({ outcome }: { outcome: Outcome }) {
               <Th numeric>Value</Th>
               <Th numeric>95 % low</Th>
               <Th numeric>95 % high</Th>
-              <Th numeric>n</Th>
+              <Th numeric>Samples</Th>
             </tr>
           </thead>
           <tbody>
             {metrics.map((metric) => (
               <Tr key={metric.name} interactive={false} data-tier-metric={metric.name}>
-                <Td className="truncate" title={metric.name}>{METRIC_LABELS[metric.name] ?? metric.name}</Td>
+                {/* Issue 998: the metric by its name; what it measures, then its stored key, in the title. */}
+                <Td className="truncate" title={[evalMetricHint(metric.name), metric.name].filter(Boolean).join(' Stored as ')}>
+                  {METRIC_LABELS[metric.name] ?? evalMetricLabel(metric.name)}
+                </Td>
                 <Td numeric>{metricCell(metric, metric.value)}</Td>
                 <Td numeric>{metricCell(metric, metric.ci_low)}</Td>
                 <Td numeric>{metricCell(metric, metric.ci_high)}</Td>
@@ -222,7 +227,8 @@ function HistoryPanel({ history }: { history: ReturnType<typeof useTierCompariso
             <colgroup>
               <col style={{ width: 94 }} />
               <col style={{ width: 137 }} />
-              <col style={{ width: 70 }} />
+              {/* Issue 998: wide enough for two tier labels ("Large model → Small model"). */}
+              <col style={{ width: 186 }} />
               <col style={{ width: 90 }} />
               <col style={{ width: 60 }} />
             </colgroup>
@@ -237,12 +243,15 @@ function HistoryPanel({ history }: { history: ReturnType<typeof useTierCompariso
             </thead>
             <tbody>
               {rows.map((row) => {
-                const agent = row.agent_id ? SHADOW_AGENT_LABELS[row.agent_id] ?? row.agent_id : '—'
+                const agent = row.agent_id ? SHADOW_AGENT_LABELS[row.agent_id] ?? agentNameLabel(row.agent_id) : '—'
+                const tier = (stored: string | null | undefined) => (stored ? modelTierLabel(stored) : '—')
                 return (
                   <Tr key={row.id} interactive={false} data-tier-run={row.id}>
                     <Td className="truncate">{formatDay(row.evaluated_at)}</Td>
                     <Td className="truncate" title={row.agent_id ?? undefined}>{agent}</Td>
-                    <Td className="truncate">{`${row.baseline_tier ?? '—'} → ${row.candidate_tier ?? '—'}`}</Td>
+                    <Td className="truncate" data-tier-pair="" title={`${row.baseline_tier ?? '—'} → ${row.candidate_tier ?? '—'}`}>
+                      {`${tier(row.baseline_tier)} → ${tier(row.candidate_tier)}`}
+                    </Td>
                     <Td>
                       <span className={clsx(CHIP_CLASS, TONE_CLASS[verdictTone(row.status)])} data-verdict={row.status}>
                         {verdictText(row.status)}

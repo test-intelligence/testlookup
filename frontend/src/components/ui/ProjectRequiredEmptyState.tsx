@@ -107,7 +107,7 @@ export default function ProjectRequiredEmptyState({ description, icon }: Props) 
           {projects.length === 0 && canAccessManagement && (
             <Link
               to="/projects"
-              className="text-xs text-[var(--color-accent)] hover:underline"
+              className="text-xs text-[var(--color-accent-ink)] hover:underline"
             >
               Create a project
             </Link>

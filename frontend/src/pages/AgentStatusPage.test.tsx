@@ -180,6 +180,40 @@ describe('AgentStatusPage', () => {
       expect(screen.getAllByText('Executive Summary').length).toBeGreaterThan(0)
     })
     expect(screen.getAllByText(/DB timeout regression/i).length).toBeGreaterThan(0)
+    // Issue 998: the engine badge uses the configuration page's name for the engine (it read "Auto Mode",
+    // "LLM Mode", "Rules Mode": three more names for the same four engines); the stored mode is in its title.
+    const badge = document.querySelector('[data-analysis-engine-badge]') as HTMLElement
+    expect(badge.textContent).toBe('Engine: Auto')
+    expect(badge).toHaveAttribute('title', 'The analysis engine in use (auto)')
+  })
+
+  it.each([
+    ['llm', 'Engine: LLM (AI Agent)'],
+    ['ml', 'Engine: Machine Learning'],
+    ['rules', 'Engine: Rules-Based'],
+  ])('issue 998: with %s configured the engine badge reads "%s"', async (mode, text) => {
+    const { useAIConfig } = await import('@/hooks/useAIConfig')
+    const { useActiveLiveRuns, usePipelineStages, usePipelineTimeline, usePipelines, useRunSummary } = await import('@/hooks/useAgentRuns')
+    ;(useAIConfig as ReturnType<typeof vi.fn>).mockReturnValue({ data: { analysis_mode: mode, deep_investigation_enabled: true } })
+    ;(useActiveLiveRuns as ReturnType<typeof vi.fn>).mockReturnValue({ data: [] })
+    ;(usePipelines as ReturnType<typeof vi.fn>).mockReturnValue({ data: [], isLoading: false, mutate: vi.fn() })
+    ;(usePipelineStages as ReturnType<typeof vi.fn>).mockReturnValue({ data: [], isLoading: false })
+    ;(usePipelineTimeline as ReturnType<typeof vi.fn>).mockReturnValue({ data: [], isLoading: false })
+    ;(useRunSummary as ReturnType<typeof vi.fn>).mockReturnValue({ data: undefined, isLoading: false, error: undefined })
+    try {
+      render(
+        <MemoryRouter initialEntries={['/agents']}>
+          <Routes>
+            <Route path="/agents" element={<AgentStatusPage />} />
+          </Routes>
+        </MemoryRouter>,
+      )
+      const badge = document.querySelector('[data-analysis-engine-badge]') as HTMLElement
+      expect(badge.textContent).toBe(text)
+      expect(badge).toHaveAttribute('title', `The analysis engine in use (${mode})`)
+    } finally {
+      ;(useAIConfig as ReturnType<typeof vi.fn>).mockReturnValue({ data: { analysis_mode: 'auto', deep_investigation_enabled: true } })
+    }
   })
 
   it('shows the AI report by default (expanded) once a pipeline is selected', async () => {

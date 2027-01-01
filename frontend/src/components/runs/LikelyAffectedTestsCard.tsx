@@ -51,7 +51,7 @@ function StatusTag({ status }: { status: string }) {
   const key = status.toLowerCase()
   const token = resultStatusToken(key) ?? RESULT_STATUS_TOKEN.unknown
   return (
-    <span data-likely-status={key} className="text-xs" style={{ color: token.hue }}>
+    <span data-likely-status={key} className="text-xs" style={{ color: token.ink }}>
       {key}
     </span>
   )
@@ -63,7 +63,7 @@ function FlakyTag() {
       data-likely-flaky=""
       title="Known flaky: its past co-failures add nothing to the score (its flakiness alone explains them)."
       className="eyebrow rounded border px-1 uppercase"
-      style={{ borderColor: RESULT_STATUS_TOKEN.flaky.hue, color: RESULT_STATUS_TOKEN.flaky.hue }}
+      style={{ borderColor: RESULT_STATUS_TOKEN.flaky.hue, color: RESULT_STATUS_TOKEN.flaky.ink }}
     >
       flaky
     </span>
@@ -198,7 +198,7 @@ export default function LikelyAffectedTestsCard({ runId }: { runId: string }) {
         </div>
       )}
       {!isLoading && isError && (
-        <p data-likely-state="error" className="mt-3 text-sm text-[var(--ui-danger)]">
+        <p data-likely-state="error" className="mt-3 text-sm text-[var(--ui-danger-ink)]">
           Could not load the likely affected tests for this run.
         </p>
       )}

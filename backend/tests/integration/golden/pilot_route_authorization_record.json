@@ -296,30 +296,15 @@
         "callers": [
           "key_expired"
         ],
-        "detail": "API key has expired",
+        "detail": "API key has expired. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
         "callers": [
           "key_revoked"
         ],
-        "detail": "API key is inactive",
+        "detail": "API key is inactive. It was revoked or turned off and cannot be used again. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
-      },
-      {
-        "callers": [
-          "viewer",
-          "agent_write"
-        ],
-        "detail": "Requires at least TESTER role",
-        "status": 403
-      },
-      {
-        "callers": [
-          "engineer_viewer_here"
-        ],
-        "detail": "Requires at least TESTER role for this project. Your role in this project is lower; ask a project QA lead or an administrator to raise it.",
-        "status": 403
       },
       {
         "callers": [
@@ -328,7 +313,22 @@
           "agent_read",
           "agent_stream"
         ],
-        "detail": "This API key's scopes do not include 'project:write' (or 'project:admin'), which a write through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "detail": "This API key's scopes do not include 'project:write' (or 'project:admin'), which a write through this endpoint requires. Create an API key that has that scope, or sign in and use your session instead of a key.",
+        "status": 403
+      },
+      {
+        "callers": [
+          "engineer_viewer_here"
+        ],
+        "detail": "This needs the Tester role or higher in this project. Your role in this project is lower; ask a project QA lead or an administrator to raise it.",
+        "status": 403
+      },
+      {
+        "callers": [
+          "viewer",
+          "agent_write"
+        ],
+        "detail": "This needs the Tester role or higher. Ask an administrator to change your role.",
         "status": 403
       },
       {
@@ -358,31 +358,15 @@
         "callers": [
           "key_expired"
         ],
-        "detail": "API key has expired",
+        "detail": "API key has expired. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
         "callers": [
           "key_revoked"
         ],
-        "detail": "API key is inactive",
+        "detail": "API key is inactive. It was revoked or turned off and cannot be used again. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
-      },
-      {
-        "callers": [
-          "tester",
-          "viewer",
-          "agent_write"
-        ],
-        "detail": "Requires at least QA_ENGINEER role",
-        "status": 403
-      },
-      {
-        "callers": [
-          "engineer_viewer_here"
-        ],
-        "detail": "Requires at least QA_ENGINEER role for this project. Your role in this project is lower; ask a project QA lead or an administrator to raise it.",
-        "status": 403
       },
       {
         "callers": [
@@ -398,7 +382,23 @@
           "agent_read",
           "agent_stream"
         ],
-        "detail": "This API key's scopes do not include 'project:write' (or 'project:admin'), which a write through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "detail": "This API key's scopes do not include 'project:write' (or 'project:admin'), which a write through this endpoint requires. Create an API key that has that scope, or sign in and use your session instead of a key.",
+        "status": 403
+      },
+      {
+        "callers": [
+          "engineer_viewer_here"
+        ],
+        "detail": "This needs the QA Engineer role or higher in this project. Your role in this project is lower; ask a project QA lead or an administrator to raise it.",
+        "status": 403
+      },
+      {
+        "callers": [
+          "tester",
+          "viewer",
+          "agent_write"
+        ],
+        "detail": "This needs the QA Engineer role or higher. Ask an administrator to change your role.",
         "status": 403
       },
       {
@@ -431,14 +431,14 @@
         "callers": [
           "key_expired"
         ],
-        "detail": "API key has expired",
+        "detail": "API key has expired. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
         "callers": [
           "key_revoked"
         ],
-        "detail": "API key is inactive",
+        "detail": "API key is inactive. It was revoked or turned off and cannot be used again. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
@@ -448,7 +448,7 @@
           "agent_write",
           "agent_stream"
         ],
-        "detail": "This API key's scopes do not include 'project:read' (or 'project:admin'), which a read through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "detail": "This API key's scopes do not include 'project:read' (or 'project:admin'), which a read through this endpoint requires. Create an API key that has that scope, or sign in and use your session instead of a key.",
         "status": 403
       },
       {
@@ -482,14 +482,14 @@
         "callers": [
           "key_expired"
         ],
-        "detail": "API key has expired",
+        "detail": "API key has expired. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
         "callers": [
           "key_revoked"
         ],
-        "detail": "API key is inactive",
+        "detail": "API key is inactive. It was revoked or turned off and cannot be used again. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
@@ -499,7 +499,7 @@
           "agent_write",
           "agent_stream"
         ],
-        "detail": "This API key's scopes do not include 'project:read' (or 'project:admin'), which a read through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "detail": "This API key's scopes do not include 'project:read' (or 'project:admin'), which a read through this endpoint requires. Create an API key that has that scope, or sign in and use your session instead of a key.",
         "status": 403
       },
       {
@@ -533,14 +533,14 @@
         "callers": [
           "key_expired"
         ],
-        "detail": "API key has expired",
+        "detail": "API key has expired. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
         "callers": [
           "key_revoked"
         ],
-        "detail": "API key is inactive",
+        "detail": "API key is inactive. It was revoked or turned off and cannot be used again. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
@@ -550,7 +550,7 @@
           "agent_write",
           "agent_stream"
         ],
-        "detail": "This API key's scopes do not include 'project:read' (or 'project:admin'), which a read through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "detail": "This API key's scopes do not include 'project:read' (or 'project:admin'), which a read through this endpoint requires. Create an API key that has that scope, or sign in and use your session instead of a key.",
         "status": 403
       },
       {
@@ -584,14 +584,14 @@
         "callers": [
           "key_expired"
         ],
-        "detail": "API key has expired",
+        "detail": "API key has expired. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
         "callers": [
           "key_revoked"
         ],
-        "detail": "API key is inactive",
+        "detail": "API key is inactive. It was revoked or turned off and cannot be used again. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
@@ -601,7 +601,7 @@
           "agent_write",
           "agent_stream"
         ],
-        "detail": "This API key's scopes do not include 'project:read' (or 'project:admin'), which a read through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "detail": "This API key's scopes do not include 'project:read' (or 'project:admin'), which a read through this endpoint requires. Create an API key that has that scope, or sign in and use your session instead of a key.",
         "status": 403
       },
       {
@@ -631,31 +631,15 @@
         "callers": [
           "key_expired"
         ],
-        "detail": "API key has expired",
+        "detail": "API key has expired. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
         "callers": [
           "key_revoked"
         ],
-        "detail": "API key is inactive",
+        "detail": "API key is inactive. It was revoked or turned off and cannot be used again. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
-      },
-      {
-        "callers": [
-          "tester",
-          "viewer",
-          "agent_write"
-        ],
-        "detail": "Requires at least QA_ENGINEER role",
-        "status": 403
-      },
-      {
-        "callers": [
-          "engineer_viewer_here"
-        ],
-        "detail": "Requires at least QA_ENGINEER role for this project. Your role in this project is lower; ask a project QA lead or an administrator to raise it.",
-        "status": 403
       },
       {
         "callers": [
@@ -664,7 +648,23 @@
           "agent_read",
           "agent_stream"
         ],
-        "detail": "This API key's scopes do not include 'project:write' (or 'project:admin'), which a write through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "detail": "This API key's scopes do not include 'project:write' (or 'project:admin'), which a write through this endpoint requires. Create an API key that has that scope, or sign in and use your session instead of a key.",
+        "status": 403
+      },
+      {
+        "callers": [
+          "engineer_viewer_here"
+        ],
+        "detail": "This needs the QA Engineer role or higher in this project. Your role in this project is lower; ask a project QA lead or an administrator to raise it.",
+        "status": 403
+      },
+      {
+        "callers": [
+          "tester",
+          "viewer",
+          "agent_write"
+        ],
+        "detail": "This needs the QA Engineer role or higher. Ask an administrator to change your role.",
         "status": 403
       },
       {
@@ -694,31 +694,15 @@
         "callers": [
           "key_expired"
         ],
-        "detail": "API key has expired",
+        "detail": "API key has expired. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
         "callers": [
           "key_revoked"
         ],
-        "detail": "API key is inactive",
+        "detail": "API key is inactive. It was revoked or turned off and cannot be used again. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
-      },
-      {
-        "callers": [
-          "tester",
-          "viewer",
-          "agent_write"
-        ],
-        "detail": "Correcting an AI analysis requires at least QA_ENGINEER role",
-        "status": 403
-      },
-      {
-        "callers": [
-          "engineer_viewer_here"
-        ],
-        "detail": "Correcting an AI analysis requires at least QA_ENGINEER role in this project",
-        "status": 403
       },
       {
         "callers": [
@@ -727,7 +711,23 @@
           "agent_read",
           "agent_stream"
         ],
-        "detail": "This API key's scopes do not include 'project:write' (or 'project:admin'), which a write through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "detail": "This API key's scopes do not include 'project:write' (or 'project:admin'), which a write through this endpoint requires. Create an API key that has that scope, or sign in and use your session instead of a key.",
+        "status": 403
+      },
+      {
+        "callers": [
+          "engineer_viewer_here"
+        ],
+        "detail": "This needs the QA Engineer role or higher in this project to correct an AI analysis. Your role in this project is lower; ask a project QA lead or an administrator to raise it.",
+        "status": 403
+      },
+      {
+        "callers": [
+          "tester",
+          "viewer",
+          "agent_write"
+        ],
+        "detail": "This needs the QA Engineer role or higher to correct an AI analysis. Ask an administrator to change your role.",
         "status": 403
       },
       {
@@ -761,14 +761,14 @@
         "callers": [
           "key_expired"
         ],
-        "detail": "API key has expired",
+        "detail": "API key has expired. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
         "callers": [
           "key_revoked"
         ],
-        "detail": "API key is inactive",
+        "detail": "API key is inactive. It was revoked or turned off and cannot be used again. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
@@ -778,7 +778,7 @@
           "agent_read",
           "agent_stream"
         ],
-        "detail": "This API key's scopes do not include 'project:write' (or 'project:admin'), which a write through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "detail": "This API key's scopes do not include 'project:write' (or 'project:admin'), which a write through this endpoint requires. Create an API key that has that scope, or sign in and use your session instead of a key.",
         "status": 403
       },
       {
@@ -812,14 +812,14 @@
         "callers": [
           "key_expired"
         ],
-        "detail": "API key has expired",
+        "detail": "API key has expired. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
         "callers": [
           "key_revoked"
         ],
-        "detail": "API key is inactive",
+        "detail": "API key is inactive. It was revoked or turned off and cannot be used again. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
@@ -836,7 +836,7 @@
           "agent_write",
           "agent_stream"
         ],
-        "detail": "This API key's scopes do not include 'project:read' (or 'project:admin'), which a read through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "detail": "This API key's scopes do not include 'project:read' (or 'project:admin'), which a read through this endpoint requires. Create an API key that has that scope, or sign in and use your session instead of a key.",
         "status": 403
       },
       {
@@ -861,15 +861,25 @@
         "callers": [
           "key_expired"
         ],
-        "detail": "API key has expired",
+        "detail": "API key has expired. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
         "callers": [
           "key_revoked"
         ],
-        "detail": "API key is inactive",
+        "detail": "API key is inactive. It was revoked or turned off and cannot be used again. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
+      },
+      {
+        "callers": [
+          "key_read",
+          "key_stream",
+          "agent_read",
+          "agent_stream"
+        ],
+        "detail": "This API key's scopes do not include 'project:write' (or 'project:admin'), which a write through this endpoint requires. Create an API key that has that scope, or sign in and use your session instead of a key.",
+        "status": 403
       },
       {
         "callers": [
@@ -885,17 +895,7 @@
           "key_of_removed_member",
           "agent_write"
         ],
-        "detail": "Requires at least QA_LEAD role",
-        "status": 403
-      },
-      {
-        "callers": [
-          "key_read",
-          "key_stream",
-          "agent_read",
-          "agent_stream"
-        ],
-        "detail": "This API key's scopes do not include 'project:write' (or 'project:admin'), which a write through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "detail": "This needs the QA Lead role or higher. Ask an administrator to change your role.",
         "status": 403
       }
     ],
@@ -920,14 +920,14 @@
         "callers": [
           "key_expired"
         ],
-        "detail": "API key has expired",
+        "detail": "API key has expired. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
         "callers": [
           "key_revoked"
         ],
-        "detail": "API key is inactive",
+        "detail": "API key is inactive. It was revoked or turned off and cannot be used again. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
@@ -944,7 +944,7 @@
           "agent_write",
           "agent_stream"
         ],
-        "detail": "This API key's scopes do not include 'project:read' (or 'project:admin'), which a read through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "detail": "This API key's scopes do not include 'project:read' (or 'project:admin'), which a read through this endpoint requires. Create an API key that has that scope, or sign in and use your session instead of a key.",
         "status": 403
       },
       {
@@ -974,21 +974,35 @@
         "callers": [
           "key_expired"
         ],
-        "detail": "API key has expired",
+        "detail": "API key has expired. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
         "callers": [
           "key_revoked"
         ],
-        "detail": "API key is inactive",
+        "detail": "API key is inactive. It was revoked or turned off and cannot be used again. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
+      },
+      {
+        "callers": [
+          "key_read"
+        ],
+        "detail": "This API key cannot submit test results: it holds none of the scopes 'stream:write', 'project:write' or 'project:admin'. Create an API key with 'stream:write' for a pipeline.",
+        "status": 403
+      },
+      {
+        "callers": [
+          "key_bound_elsewhere"
+        ],
+        "detail": "This API key is restricted to a different project",
+        "status": 403
       },
       {
         "callers": [
           "engineer_viewer_here"
         ],
-        "detail": "Requires at least QA_ENGINEER role in this project to submit test results",
+        "detail": "This needs the QA Engineer role or higher in this project to submit test results. Your role in this project is lower; ask a project QA lead or an administrator to raise it.",
         "status": 403
       },
       {
@@ -999,21 +1013,7 @@
           "agent_write",
           "agent_stream"
         ],
-        "detail": "Requires at least QA_ENGINEER role to submit test results",
-        "status": 403
-      },
-      {
-        "callers": [
-          "key_read"
-        ],
-        "detail": "This API key cannot submit test results: it holds none of the scopes 'stream:write', 'project:write' or 'project:admin'. Mint a key with 'stream:write' for a pipeline.",
-        "status": 403
-      },
-      {
-        "callers": [
-          "key_bound_elsewhere"
-        ],
-        "detail": "This API key is restricted to a different project",
+        "detail": "This needs the QA Engineer role or higher to submit test results. Ask an administrator to change your role.",
         "status": 403
       },
       {
@@ -1042,31 +1042,15 @@
         "callers": [
           "key_expired"
         ],
-        "detail": "API key has expired",
+        "detail": "API key has expired. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
         "callers": [
           "key_revoked"
         ],
-        "detail": "API key is inactive",
+        "detail": "API key is inactive. It was revoked or turned off and cannot be used again. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
-      },
-      {
-        "callers": [
-          "tester",
-          "viewer",
-          "agent_write"
-        ],
-        "detail": "Requires at least QA_ENGINEER role",
-        "status": 403
-      },
-      {
-        "callers": [
-          "engineer_viewer_here"
-        ],
-        "detail": "Requires at least QA_ENGINEER role for this project. Your role in this project is lower; ask a project QA lead or an administrator to raise it.",
-        "status": 403
       },
       {
         "callers": [
@@ -1075,7 +1059,23 @@
           "agent_read",
           "agent_stream"
         ],
-        "detail": "This API key's scopes do not include 'project:write' (or 'project:admin'), which a write through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "detail": "This API key's scopes do not include 'project:write' (or 'project:admin'), which a write through this endpoint requires. Create an API key that has that scope, or sign in and use your session instead of a key.",
+        "status": 403
+      },
+      {
+        "callers": [
+          "engineer_viewer_here"
+        ],
+        "detail": "This needs the QA Engineer role or higher in this project. Your role in this project is lower; ask a project QA lead or an administrator to raise it.",
+        "status": 403
+      },
+      {
+        "callers": [
+          "tester",
+          "viewer",
+          "agent_write"
+        ],
+        "detail": "This needs the QA Engineer role or higher. Ask an administrator to change your role.",
         "status": 403
       },
       {
@@ -1105,31 +1105,15 @@
         "callers": [
           "key_expired"
         ],
-        "detail": "API key has expired",
+        "detail": "API key has expired. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
         "callers": [
           "key_revoked"
         ],
-        "detail": "API key is inactive",
+        "detail": "API key is inactive. It was revoked or turned off and cannot be used again. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
-      },
-      {
-        "callers": [
-          "tester",
-          "viewer",
-          "agent_write"
-        ],
-        "detail": "Requires at least QA_ENGINEER role",
-        "status": 403
-      },
-      {
-        "callers": [
-          "engineer_viewer_here"
-        ],
-        "detail": "Requires at least QA_ENGINEER role for this project. Your role in this project is lower; ask a project QA lead or an administrator to raise it.",
-        "status": 403
       },
       {
         "callers": [
@@ -1138,7 +1122,23 @@
           "agent_read",
           "agent_stream"
         ],
-        "detail": "This API key's scopes do not include 'project:write' (or 'project:admin'), which a write through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "detail": "This API key's scopes do not include 'project:write' (or 'project:admin'), which a write through this endpoint requires. Create an API key that has that scope, or sign in and use your session instead of a key.",
+        "status": 403
+      },
+      {
+        "callers": [
+          "engineer_viewer_here"
+        ],
+        "detail": "This needs the QA Engineer role or higher in this project. Your role in this project is lower; ask a project QA lead or an administrator to raise it.",
+        "status": 403
+      },
+      {
+        "callers": [
+          "tester",
+          "viewer",
+          "agent_write"
+        ],
+        "detail": "This needs the QA Engineer role or higher. Ask an administrator to change your role.",
         "status": 403
       },
       {
@@ -1172,14 +1172,14 @@
         "callers": [
           "key_expired"
         ],
-        "detail": "API key has expired",
+        "detail": "API key has expired. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
         "callers": [
           "key_revoked"
         ],
-        "detail": "API key is inactive",
+        "detail": "API key is inactive. It was revoked or turned off and cannot be used again. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
@@ -1189,7 +1189,7 @@
           "agent_write",
           "agent_stream"
         ],
-        "detail": "This API key's scopes do not include 'project:read' (or 'project:admin'), which a read through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "detail": "This API key's scopes do not include 'project:read' (or 'project:admin'), which a read through this endpoint requires. Create an API key that has that scope, or sign in and use your session instead of a key.",
         "status": 403
       },
       {
@@ -1219,24 +1219,15 @@
         "callers": [
           "key_expired"
         ],
-        "detail": "API key has expired",
+        "detail": "API key has expired. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
         "callers": [
           "key_revoked"
         ],
-        "detail": "API key is inactive",
+        "detail": "API key is inactive. It was revoked or turned off and cannot be used again. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
-      },
-      {
-        "callers": [
-          "tester",
-          "viewer",
-          "agent_write"
-        ],
-        "detail": "Requires at least QA_ENGINEER role",
-        "status": 403
       },
       {
         "callers": [
@@ -1245,7 +1236,16 @@
           "agent_read",
           "agent_stream"
         ],
-        "detail": "This API key's scopes do not include 'project:write' (or 'project:admin'), which a write through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "detail": "This API key's scopes do not include 'project:write' (or 'project:admin'), which a write through this endpoint requires. Create an API key that has that scope, or sign in and use your session instead of a key.",
+        "status": 403
+      },
+      {
+        "callers": [
+          "tester",
+          "viewer",
+          "agent_write"
+        ],
+        "detail": "This needs the QA Engineer role or higher. Ask an administrator to change your role.",
         "status": 403
       },
       {
@@ -1280,14 +1280,14 @@
         "callers": [
           "key_expired"
         ],
-        "detail": "API key has expired",
+        "detail": "API key has expired. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
         "callers": [
           "key_revoked"
         ],
-        "detail": "API key is inactive",
+        "detail": "API key is inactive. It was revoked or turned off and cannot be used again. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
@@ -1297,7 +1297,7 @@
           "agent_write",
           "agent_stream"
         ],
-        "detail": "This API key's scopes do not include 'project:read' (or 'project:admin'), which a read through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "detail": "This API key's scopes do not include 'project:read' (or 'project:admin'), which a read through this endpoint requires. Create an API key that has that scope, or sign in and use your session instead of a key.",
         "status": 403
       },
       {
@@ -1327,31 +1327,15 @@
         "callers": [
           "key_expired"
         ],
-        "detail": "API key has expired",
+        "detail": "API key has expired. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
         "callers": [
           "key_revoked"
         ],
-        "detail": "API key is inactive",
+        "detail": "API key is inactive. It was revoked or turned off and cannot be used again. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
-      },
-      {
-        "callers": [
-          "tester",
-          "viewer",
-          "agent_write"
-        ],
-        "detail": "Requires at least QA_ENGINEER role",
-        "status": 403
-      },
-      {
-        "callers": [
-          "engineer_viewer_here"
-        ],
-        "detail": "Requires at least QA_ENGINEER role for this project. Your role in this project is lower; ask a project QA lead or an administrator to raise it.",
-        "status": 403
       },
       {
         "callers": [
@@ -1367,7 +1351,23 @@
           "agent_read",
           "agent_stream"
         ],
-        "detail": "This API key's scopes do not include 'project:write' (or 'project:admin'), which a write through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "detail": "This API key's scopes do not include 'project:write' (or 'project:admin'), which a write through this endpoint requires. Create an API key that has that scope, or sign in and use your session instead of a key.",
+        "status": 403
+      },
+      {
+        "callers": [
+          "engineer_viewer_here"
+        ],
+        "detail": "This needs the QA Engineer role or higher in this project. Your role in this project is lower; ask a project QA lead or an administrator to raise it.",
+        "status": 403
+      },
+      {
+        "callers": [
+          "tester",
+          "viewer",
+          "agent_write"
+        ],
+        "detail": "This needs the QA Engineer role or higher. Ask an administrator to change your role.",
         "status": 403
       },
       {
@@ -1400,14 +1400,14 @@
         "callers": [
           "key_expired"
         ],
-        "detail": "API key has expired",
+        "detail": "API key has expired. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
         "callers": [
           "key_revoked"
         ],
-        "detail": "API key is inactive",
+        "detail": "API key is inactive. It was revoked or turned off and cannot be used again. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
@@ -1424,7 +1424,7 @@
           "agent_write",
           "agent_stream"
         ],
-        "detail": "This API key's scopes do not include 'project:read' (or 'project:admin'), which a read through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "detail": "This API key's scopes do not include 'project:read' (or 'project:admin'), which a read through this endpoint requires. Create an API key that has that scope, or sign in and use your session instead of a key.",
         "status": 403
       },
       {
@@ -1441,14 +1441,14 @@
         "callers": [
           "key_expired"
         ],
-        "detail": "API key has expired",
+        "detail": "API key has expired. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
         "callers": [
           "key_revoked"
         ],
-        "detail": "API key is inactive",
+        "detail": "API key is inactive. It was revoked or turned off and cannot be used again. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
@@ -1504,31 +1504,15 @@
         "callers": [
           "key_expired"
         ],
-        "detail": "API key has expired",
+        "detail": "API key has expired. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
         "callers": [
           "key_revoked"
         ],
-        "detail": "API key is inactive",
+        "detail": "API key is inactive. It was revoked or turned off and cannot be used again. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
-      },
-      {
-        "callers": [
-          "tester",
-          "viewer",
-          "agent_read"
-        ],
-        "detail": "Requires at least QA_ENGINEER role",
-        "status": 403
-      },
-      {
-        "callers": [
-          "engineer_viewer_here"
-        ],
-        "detail": "Requires at least QA_ENGINEER role for this project. Your role in this project is lower; ask a project QA lead or an administrator to raise it.",
-        "status": 403
       },
       {
         "callers": [
@@ -1544,7 +1528,23 @@
           "agent_write",
           "agent_stream"
         ],
-        "detail": "This API key's scopes do not include 'project:read' (or 'project:admin'), which a read through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "detail": "This API key's scopes do not include 'project:read' (or 'project:admin'), which a read through this endpoint requires. Create an API key that has that scope, or sign in and use your session instead of a key.",
+        "status": 403
+      },
+      {
+        "callers": [
+          "engineer_viewer_here"
+        ],
+        "detail": "This needs the QA Engineer role or higher in this project. Your role in this project is lower; ask a project QA lead or an administrator to raise it.",
+        "status": 403
+      },
+      {
+        "callers": [
+          "tester",
+          "viewer",
+          "agent_read"
+        ],
+        "detail": "This needs the QA Engineer role or higher. Ask an administrator to change your role.",
         "status": 403
       },
       {
@@ -1581,14 +1581,14 @@
         "callers": [
           "key_expired"
         ],
-        "detail": "API key has expired",
+        "detail": "API key has expired. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {
         "callers": [
           "key_revoked"
         ],
-        "detail": "API key is inactive",
+        "detail": "API key is inactive. It was revoked or turned off and cannot be used again. Create a new key under Admin \u2192 Account \u2192 My API keys, or ask whoever gave you this one for a new key.",
         "status": 401
       },
       {

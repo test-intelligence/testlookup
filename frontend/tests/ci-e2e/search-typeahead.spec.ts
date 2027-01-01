@@ -39,7 +39,7 @@ const P = PROJECT_ID
 const PLACEHOLDER = 'Search tests, runs, defects… (Enter)'
 /** The input's attributes before W12 (`TopBar.tsx`): the typeahead adds none while the list is closed. */
 const CLOSED_INPUT_ATTRIBUTES = ['class', 'placeholder', 'type', 'value']
-const LABELS: Record<string, string> = { test_case: 'Tests', test_run: 'Runs', suite: 'Suites', defect: 'Defects', flaky_test: 'Flaky', release: 'Releases' }
+const LABELS: Record<string, string> = { test_case: 'Tests', test_run: 'Runs', suite: 'Suites', defect: 'Defects', flaky_test: 'Flaky tests', release: 'Releases' }
 
 const input = (p: Page) => p.getByPlaceholder(PLACEHOLDER)
 const list = (p: Page) => p.getByRole('listbox', { name: 'Matches' })
@@ -96,15 +96,17 @@ test('two characters and 250 ms: one global read of 15, no record; five distinct
   await expect(listbox).toBeVisible()
   for (const row of GLOBAL_ROWS.slice(0, 5)) {
     await expect(listbox.getByText(row.title, { exact: true }), row.title).toHaveCount(1)
-    await expect(listbox.getByText(row.subtitle, { exact: true })).toHaveCount(1)
+    // Issue 998: the second line is drawn in words; the stored line stays in the element's title.
+    await expect(listbox.getByTitle(row.subtitle, { exact: true }), row.subtitle).toHaveCount(1)
     await expect(listbox.getByText(LABELS[row.entity_type], { exact: true })).toHaveCount(1)
   }
+  await expect(listbox.getByTitle(GLOBAL_ROWS[0].subtitle, { exact: true }), 'a stored status reads as its label').toHaveText('Suite Checkout · Failed')
   await expect(listbox.getByText(GLOBAL_ROWS[5].title, { exact: true }), 'five distinct rows at most').toHaveCount(0)
   await expect(listbox.getByRole('option'), 'five rows + the footer').toHaveCount(6)
   // The test's three runs are ONE row: its first run's subtitle, then " · 3 runs"; the other runs' subtitles are not rows.
   await expect(option(page, GLOBAL_ROWS[0].title, 'Tests').locator('[data-typeahead-count]')).toHaveText('· 3 runs')
   await expect(listbox.locator('[data-typeahead-count]'), 'only the collapsed row carries a count').toHaveCount(1)
-  await expect(listbox.getByText('Checkout · PASSED', { exact: true }), 'a collapsed run is not a row').toHaveCount(0)
+  await expect(listbox.getByText('Suite Checkout · Passed', { exact: true }), 'a collapsed run is not a row').toHaveCount(0)
   await expect(listbox.getByText(/^Search everything for “check”/)).toHaveCount(1)
   await expectNoOverlay(page)
 
@@ -132,7 +134,8 @@ test('the same test in five runs is ONE row (" · 5 runs") that opens its first 
   await expect(suite, 'another kind with the same title is not merged').toHaveCount(1)
   await expect(list(page).getByRole('option'), 'test · suite · run + the footer').toHaveCount(4)
   await expect(test.locator('[data-typeahead-count]')).toHaveText('· 5 runs')
-  await expect(test).toContainText('Checkout · FAILED')
+  // Issue 998: the second line in words (the server sends `Checkout · FAILED`).
+  await expect(test).toContainText('Suite Checkout · Failed')
   await expect(suite.locator('[data-typeahead-count]'), 'a single match carries no count').toHaveCount(0)
   await networkQuiet(page, api)
   expect(typeaheadAsks(api).map((q) => Object.fromEntries(q.entries()))).toEqual([{ q: 'test_check', size: '15', project_id: P }])

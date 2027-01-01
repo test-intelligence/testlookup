@@ -25,6 +25,9 @@ spec:
   concurrencyPolicy: Forbid
   jobTemplate:
     spec:
+      # A finished Job goes after three days. A failed one used to stay until
+      # newer failures pushed it out, and its alert with it (issue 1019).
+      ttlSecondsAfterFinished: 259200
       backoffLimit: 0
       activeDeadlineSeconds: 14400
       template:

@@ -274,6 +274,18 @@ def test_surefire_still_parses_after_the_native_branch_was_added():
     }
 
 
+@pytest.mark.parametrize("fmt", ["junit", "testng"])
+def test_a_report_that_declares_entities_is_not_called_damaged(fmt):
+    """The file is whole; it is refused for safety, and the library's own text stays out (issue 1017)."""
+    from app.services.upload_limits import UnreadableReport, refuse_unreadable
+
+    whole = '<?xml version="1.0"?><!DOCTYPE t [<!ENTITY x "y">]><testsuite><testcase name="&x;"/></testsuite>'
+    with pytest.raises(UnreadableReport) as refused:
+        refuse_unreadable(whole, fmt)
+    assert "declares XML entities" in str(refused.value) and "Remove the DOCTYPE" in str(refused.value)
+    assert "damaged" not in str(refused.value) and "EntitiesForbidden" not in str(refused.value)
+
+
 def test_malformed_xml_is_reported_as_unreadable_not_as_a_report_without_tests():
     """The worker ends such an upload as ``parse_error``; it used to say that the file holds no tests."""
     from app.services.upload_limits import UnreadableReport

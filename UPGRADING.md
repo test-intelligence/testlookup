@@ -67,6 +67,24 @@ Migration `0322` lets `test_case_imports.format` also be `xml`. No row is rewrit
 - **Update the CLI with the server.** `testlookup cases import export.xml` needs this version of the server. An older server answers the `400`.
 - Nothing is installed: the reader uses `defusedxml`, which the backend already has.
 
+### Test case imports read a Zephyr Scale XML export
+
+No migration: `test_case_imports.format` already allows `xml`.
+
+- **Restart the workers with the API.** A worker of the version before answers a Zephyr Scale export in the background with "This XML file is not a TestRail export of test cases…".
+- **Two sentences changed**, for a client that compares them. The `400` for a file of no kind that is read: "Upload a .csv, .xlsx or .feature file, an .xml export of TestRail or Zephyr Scale, or a .zip of feature files." The `422` for an XML file that is no export the import reads: "This XML file is not an export of test cases that the import reads. Of XML files, it reads the ones that Export to XML writes in TestRail and in Zephyr Scale."
+- **An `.xml` file whose outermost element is `<project>` is no longer refused at its first bytes** by the background route (`POST /api/v1/test-management/case-imports`), because a Zephyr Scale export starts that way. A Maven project that names no namespace is therefore stored, and its check ends as `failed` with the `422` sentence above; the stored file is removed with the failed check. The direct route answers the `422` as before.
+- **`mapping_report` has a new key, `tool`**, for an import of a tool's export: `TestRail` or `Zephyr Scale`. It is absent for every other file and in the stored report of an import made before this version; the page then says "Each case of the export is one row…" without a tool's name.
+- **Update the CLI with the server.** `testlookup cases import` against an older server gets the refusal for a Zephyr Scale export. A newer CLI with an older server prints no line about the tool.
+- Nothing is installed: the reader uses `defusedxml` and Python's own HTML parser.
+
+### A key limited to one project can export that project's version history
+
+Nothing to migrate. `GET /api/v1/test-management/cases/history/export` and `POST /api/v1/test-management/case-exports/history` used to answer `403` to every API key bound to one project. They now serve such a key for its own project, when its owner is a QA lead, by the role of the account and in that project (or is an administrator), and the key has no scope list or holds `project:admin`.
+
+- **A pipeline key that should not read the version history** needs a scope list without `project:admin`, for example `project:read`. Such a key is refused as before.
+- The key is refused every other project (`403`), and each download is recorded in the settings audit log under the key's owner.
+
 ### Defaults, names and addresses that changed (issues 981 to 1000)
 
 Nothing here needs a migration. Each item is a default or a name that a script, a bookmark or an assistant's configuration may rely on.
@@ -78,6 +96,29 @@ Nothing here needs a migration. Each item is a default or a name that a script, 
 - **CLI: an upload in CI sends the branch and the commit.** When `--branch` or `--commit` is absent, `upload` reads `TESTLOOKUP_BRANCH` / `TESTLOOKUP_COMMIT`, then the CI system's own variables, then git. A project with pull-request checks or comments configured can therefore start to receive them. `--no-commit-range` stops the git lookups.
 - **Web: the selected project and time window are in the address** (`?project=<id>`, `?window=<days>`), beside `?release=`. Old links open as before, in the reader's own stored project and window. A script or a test that compares a whole address after choosing a project has to allow for the two parameters.
 - **Web: page names.** The sidebar item **Release gate** is **Run gate** (the address `/release-gate` is unchanged), and about 36 pages have the title of the menu item that leads to them (**Home**, **Runs**, **Failures**, **Root cause**, **Test cases**, **Admin** and others). The browser tab titles follow. A test or a script that finds a page by its heading or tab title has to use the new name.
+- **API: the sentences of shared refusals changed, and an unexpected error answers JSON** (issue 983). A role that is too low reads "This needs the QA Lead role or higher. Ask an administrator to change your role." where it read "Requires at least QA_LEAD role", and a refusal that carried only its status phrase ("Forbidden", "Not Found", "Not authenticated") is one plain sentence per status. A `500` answers `{"detail": "<sentence>", "request_id": "<id>"}` where it answered the plain text `Internal Server Error`. Status codes, headers and the `X-Request-ID` header are unchanged, and SCIM answers are unchanged. A script that compares these sentences, or reads the body of a 500 as text, has to change.
+- **API: the library health tag uses the bands of every other health score** (issue 992). The `tag` of the test library health answer is `Healthy` from 66, `At risk` from 33 and `Blocked` below. It was `Healthy` from 85, `Needs attention` from 70 and `At risk` below, so `Needs attention` is no longer sent and `At risk` now names the middle band.
+- **Web: Pipeline runs is in the sidebar** (issue 991), as a tab of **Ask AI**, or as its own item where Ask AI cannot run. It was under **Admin → AI**. The address `/agents` is unchanged.
+
+### Sentences and stored texts that changed (issue 1075)
+
+- **API key and scope refusals.** Clients that compare the whole `detail` of a 401 for an API key, of a scope 403, or of a role refusal must compare the new text or, better, the status code. The three key refusals keep their opening words, so a prefix match on "Invalid API key", "API key is inactive" or "API key has expired" still works. The `blocked_reason` of a test case's switched-off action changed from "Requires QA_LEAD or ADMIN" and "Insufficient permissions" to "Needs the QA Lead role or higher in this project" and "Your role in this project does not allow this action".
+- **Run comparison sentences.** The sentences in `diff.provenance.note`, `narrative.executive_summary` and `ai_changes` (run AI history diff, AI compare, run compare report) name engines, verdicts and categories by their labels ("Rules-Based", "No-Go", "Product bug") for comparisons made after the upgrade. A script that reads a stored value out of those sentences should read the structured fields beside them (`provenance.engine`, `verdict.from` and `verdict.to`, each test's `category`), which are unchanged. Reports stored before the upgrade keep their text.
+- **Migration `0324`** rewrites three stored texts and no data: the descriptions of the feature flags `suite_membership_legacy_writes` and `agent_principals`, and the hint of the audit protection's refusal, now "An administrator can turn the protection off under Admin > Security & access > Audit dashboard." A description an administrator changed is kept. If a script matches the old hint text ("Settings > Audit"), update it.
+- **CLI tables.** Scripts that parse the table output of `testlookup ai-history` or `compare-ai` should read `-o json`, where the engine keys are unchanged.
+
+### Smaller changes to check
+
+- **Migration `0325`** adds the empty column `dismissed_at` to the table of follow-up work. No row is rewritten, and the downgrade drops the column.
+- **Alerts for old failures end when you dismiss the failure.** A dead letter or failed follow-up work from before the upgrade keeps its alert until an administrator retries it or dismisses it with a reason: `POST /api/v1/admin/dlq/{entry_id}/dismiss`, `POST /api/v1/admin/maintenance/outbox/dismiss`. The web UI has no button for it.
+- **`POST /ws/events/{run_id}` refuses what it does not know.** A client that sends another event type or status, or a `test_result` without a status, now gets 422 where it got 202 and lost the result.
+- **Audit records are kept 2,557 days by default** (2,555 before), as compliance packs are. A number you saved yourself does not change.
+- **`GOVERNANCE_REQUIRES_INTERACTIVE_SESSION` and `QUARANTINE_APPROVER_MUST_DIFFER` now cover defects.** If either is on, an API key can no longer approve or reject a defect, or the person who raised a defect can no longer approve it. Defects raised before the upgrade have no recorded person.
+- **Finished backup and restore Jobs are removed after three days** on Kubernetes. Read their logs before then.
+
+### Kubernetes: the API asks for more memory
+
+Each API pod now requests 1600Mi (512Mi before) with a limit of 3Gi (2Gi before). That is what four idle API processes use; with the old request a node was filled with pods that did not fit. Check that your nodes have the room, or patch the value in your overlay together with `workers` in `backend/gunicorn_conf.py`. The autoscalers now follow CPU only, so an idle install goes down to its lowest replica count. Disruption budgets use `maxUnavailable: 1`; with one replica, a node drain now takes that pod down while its replacement starts.
 
 ## 0.2.0
 

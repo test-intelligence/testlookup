@@ -70,9 +70,9 @@ describe('deepInvestigationAvailability', () => {
   it('is off with the toggle off, whatever the mode', () => {
     for (const mode of ['auto', 'llm', 'ml', 'rules'] as const) {
       expect(deepInvestigationAvailability({ analysis_mode: mode, ai_offline_mode: true, deep_investigation_enabled: false }))
-        .toEqual({ available: false, reason: 'disabled', message: 'Deep investigation is turned off in Settings › AI.' })
+        .toEqual({ available: false, reason: 'disabled', message: 'Deep investigation is turned off in Admin → AI → AI configuration.' })
     }
-    expect(DEEP_DISABLED_MESSAGE).toBe('Deep investigation is turned off in Settings › AI.')
+    expect(DEEP_DISABLED_MESSAGE).toBe('Deep investigation is turned off in Admin → AI → AI configuration.')
   })
 
   // D-03 (owner decision 2026-11-21): this test used to pin the Rules-mode refusal

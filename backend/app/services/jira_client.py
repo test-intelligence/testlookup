@@ -25,8 +25,8 @@ logger = logging.getLogger(__name__)
 
 LEGACY_JIRA_REASON_TEXT = {
     "offline_mode": "Jira is unavailable: AI_OFFLINE_MODE is enabled, so outbound calls are blocked.",
-    "disabled": "Jira is unavailable: the Jira integration is disabled in Settings › Integrations.",
-    "not_configured": "Jira is unavailable: set the domain, email and API token in Settings › Integrations.",
+    "disabled": "Jira is unavailable: the Jira integration is disabled in Admin → Integrations → Integrations.",
+    "not_configured": "Jira is unavailable: set the domain, email and API token in Admin → Integrations → Integrations.",
     "target_not_allowed": "Jira is unavailable: Target host is not allowed.",
 }
 

@@ -28,6 +28,18 @@ from app.core.agent_principals import (
     is_agent,
     load_agent_scope,
 )
+from app.core.refusal_wording import (
+    ACCOUNT_DEACTIVATED_DETAIL,
+    API_KEY_EXPIRED_DETAIL,
+    API_KEY_INACTIVE_DETAIL,
+    API_KEY_INVALID_DETAIL,
+    API_KEY_OWNER_DEACTIVATED_DETAIL,
+    ROLE_NOT_RECOGNISED_DETAIL,
+    SCOPE_NEXT_STEP,
+    SCOPE_NEXT_STEP_ONE_OF,
+    SESSION_NOT_ACCEPTED_DETAIL,
+    role_needed_detail,
+)
 from app.core.permissions import (
     LADDER,
     Permission,
@@ -154,7 +166,7 @@ PROJECT_ADMIN_SCOPE = "project:admin"
 #: What a scoped key without :data:`PROJECT_ADMIN_SCOPE` is told on such a route.
 PROJECT_ADMIN_SCOPE_DETAIL = (
     f"This API key's scopes do not include {PROJECT_ADMIN_SCOPE!r}, which this "
-    "endpoint requires. Mint a key with that scope (or use a signed-in session)."
+    f"endpoint requires. {SCOPE_NEXT_STEP}"
 )
 
 #: Lets a scoped key WRITE (any method but GET/HEAD/OPTIONS) on a route gated
@@ -166,7 +178,7 @@ PROJECT_WRITE_SCOPE = "project:write"
 PROJECT_WRITE_SCOPE_DETAIL = (
     f"This API key's scopes do not include {PROJECT_WRITE_SCOPE!r} (or "
     f"{PROJECT_ADMIN_SCOPE!r}), which a write through this endpoint requires. "
-    "Mint a key with that scope (or use a signed-in session)."
+    + SCOPE_NEXT_STEP
 )
 
 #: Lets a key use the streaming ingest endpoints (``/api/v1/stream/*``).
@@ -180,7 +192,7 @@ PROJECT_READ_SCOPE = "project:read"
 PROJECT_READ_SCOPE_DETAIL = (
     f"This API key's scopes do not include {PROJECT_READ_SCOPE!r} (or "
     f"{PROJECT_ADMIN_SCOPE!r}), which a read through this endpoint requires. "
-    "Mint a key with that scope (or use a signed-in session)."
+    + SCOPE_NEXT_STEP
 )
 
 #: Lets a key use the routes that send a question or a generation request to a
@@ -193,7 +205,7 @@ AI_SCOPE = "ai"
 #: What a scoped key without :data:`AI_SCOPE` is told where it is required.
 AI_SCOPE_DETAIL = (
     f"This API key's scopes do not include {AI_SCOPE!r}, which this endpoint "
-    "requires. Mint a key with that scope (or use a signed-in session)."
+    f"requires. {SCOPE_NEXT_STEP}"
 )
 
 #: The two test-management scopes (TM-8 W3). Each lets a scoped key use the
@@ -362,6 +374,14 @@ def ensure_ingest_status_read_scope(
     _refuse_scoped_key_without_read_scope(user)
 
 
+def narrow_write_scope_detail(narrow: str) -> str:
+    """What a scoped key is told on a write whose route also takes the narrower scope ``narrow``."""
+    return (
+        f"This API key's scopes do not include {narrow!r}, {PROJECT_WRITE_SCOPE!r} or "
+        f"{PROJECT_ADMIN_SCOPE!r}, one of which this endpoint requires. {SCOPE_NEXT_STEP_ONE_OF}"
+    )
+
+
 def _refuse_scoped_key_without_write_scope(user: User, request=None) -> None:
     """403 when the request's API key is scoped and holds neither
     ``project:write`` nor ``project:admin`` (re-audit N32).
@@ -373,11 +393,7 @@ def _refuse_scoped_key_without_write_scope(user: User, request=None) -> None:
         narrow = _route_narrow_scope(request)
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=PROJECT_WRITE_SCOPE_DETAIL if narrow is None else (
-                f"This API key's scopes do not include {narrow!r}, {PROJECT_WRITE_SCOPE!r} or "
-                f"{PROJECT_ADMIN_SCOPE!r}, one of which this endpoint requires. "
-                "Mint a key with one of them (or use a signed-in session)."
-            ),
+            detail=PROJECT_WRITE_SCOPE_DETAIL if narrow is None else narrow_write_scope_detail(narrow),
         )
 
 
@@ -670,10 +686,7 @@ def _project_role_refusal(floor: UserRole) -> HTTPException:
     _count_auth_failure("insufficient_role")
     return HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,
-        detail=(
-            f"Requires at least {floor.value} role for this project. Your role in this "
-            "project is lower; ask a project QA lead or an administrator to raise it."
-        ),
+        detail=role_needed_detail(floor, in_project=True),
     )
 
 
@@ -944,7 +957,7 @@ async def get_current_user(
     """
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Could not validate credentials",
+        detail=SESSION_NOT_ACCEPTED_DETAIL,
         headers={"WWW-Authenticate": "Bearer"},
     )
 
@@ -1083,20 +1096,20 @@ async def _validate_api_key(db: AsyncSession, raw_key: str) -> ApiKeyContext:
 
     if not api_key:
         _count_auth_failure("invalid_token")
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="Invalid API key")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=API_KEY_INVALID_DETAIL)
     if not api_key.is_active:
         _count_auth_failure("inactive_user")
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="API key is inactive")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=API_KEY_INACTIVE_DETAIL)
     if api_key.expires_at and api_key.expires_at < datetime.now(timezone.utc):
         _count_auth_failure("expired_token")
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="API key has expired")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=API_KEY_EXPIRED_DETAIL)
 
     # Load the owning user
     user_result = await db.execute(select(User).where(User.id == api_key.user_id))
     user = user_result.scalar_one_or_none()
     if not user or not user.is_active:
         _count_auth_failure("inactive_user")
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="API key owner account is inactive")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=API_KEY_OWNER_DEACTIVATED_DETAIL)
     if is_agent(user):
         await _bind_usable_agent_scope(db, user, api_key)
 
@@ -1159,7 +1172,7 @@ async def _validate_oauth_token(db: AsyncSession, presented: str, request: Optio
         logger.info("OAuth access token refused: %s", exc.why)
         raise HTTPException(
             status.HTTP_401_UNAUTHORIZED,
-            detail="Could not validate credentials",
+            detail=SESSION_NOT_ACCEPTED_DETAIL,
             headers={"WWW-Authenticate": 'Bearer error="invalid_token"'},
         ) from None
     path = routed_path(request) if request is not None else ""
@@ -1356,7 +1369,7 @@ async def get_current_active_user(
         _count_auth_failure("inactive_user")
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Inactive user account",
+            detail=ACCOUNT_DEACTIVATED_DETAIL,
         )
     refuse_until_password_changed(current_user, routed_path(request))
     if is_agent(current_user):
@@ -1453,13 +1466,13 @@ async def _authenticate_streaming_api_key(
     ).scalar_one_or_none()
     if not api_key:
         _count_auth_failure("invalid_token")
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="Invalid API key")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=API_KEY_INVALID_DETAIL)
     if not api_key.is_active:
         _count_auth_failure("inactive_user")
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="API key is inactive")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=API_KEY_INACTIVE_DETAIL)
     if api_key.expires_at and api_key.expires_at < datetime.now(timezone.utc):
         _count_auth_failure("expired_token")
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="API key has expired")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=API_KEY_EXPIRED_DETAIL)
     if api_key.project_id is None:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
@@ -1479,7 +1492,7 @@ async def _authenticate_streaming_api_key(
     if not user or not user.is_active:
         raise HTTPException(
             status.HTTP_401_UNAUTHORIZED,
-            detail="API key owner account is inactive",
+            detail=API_KEY_OWNER_DEACTIVATED_DETAIL,
         )
     if is_agent(user):
         await _bind_usable_agent_scope(db, user, api_key)
@@ -1553,7 +1566,7 @@ async def get_api_key_context(
                 _count_auth_failure("inactive_user")
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Inactive user account",
+                    detail=ACCOUNT_DEACTIVATED_DETAIL,
                 )
             # Ingest and live runs are never on the password-change list.
             refuse_until_password_changed(user, None)
@@ -1677,7 +1690,7 @@ def require_role(
             _count_auth_failure("insufficient_role")
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Insufficient permissions",
+                detail=ROLE_NOT_RECOGNISED_DETAIL,
             )
         if user_idx < min_idx:
             if permission is not None:
@@ -1689,7 +1702,7 @@ def require_role(
                 _count_auth_failure("insufficient_role")
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
-                    detail=f"Requires at least {min_role.value} role",
+                    detail=role_needed_detail(min_role),
                 )
         if refuse_project_key and _api_key_bound_project(current_user) is not None:
             # Counted like any other role shortfall: a leaked CI key probing
@@ -1761,15 +1774,13 @@ def ensure_ingest_role(user: User) -> None:
         _count_auth_failure("insufficient_role")
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Requires at least {INGEST_MIN_ROLE.value} role to submit test results",
+            detail=role_needed_detail(INGEST_MIN_ROLE, to="submit test results"),
         )
     ensure_ingest_scope(user)
 
 
 #: What a caller whose role in the project is too low is told by an ingest route.
-INGEST_PROJECT_ROLE_DETAIL = (
-    f"Requires at least {INGEST_MIN_ROLE.value} role in this project to submit test results"
-)
+INGEST_PROJECT_ROLE_DETAIL = role_needed_detail(INGEST_MIN_ROLE, in_project=True, to="submit test results")
 
 
 async def ensure_ingest_role_in_project(db: AsyncSession, user: User, project_id: uuid.UUID | None) -> None:
@@ -1789,7 +1800,7 @@ async def ensure_ingest_role_in_project(db: AsyncSession, user: User, project_id
 #: What a scoped key that holds no write scope is told by an ingest route.
 INGEST_SCOPE_REQUIRED_DETAIL = (
     f"This API key cannot submit test results: it holds none of the scopes {STREAM_WRITE_SCOPE!r}, "
-    f"{PROJECT_WRITE_SCOPE!r} or {PROJECT_ADMIN_SCOPE!r}. Mint a key with {STREAM_WRITE_SCOPE!r} for a pipeline."
+    f"{PROJECT_WRITE_SCOPE!r} or {PROJECT_ADMIN_SCOPE!r}. Create an API key with {STREAM_WRITE_SCOPE!r} for a pipeline."
 )
 
 
@@ -1921,7 +1932,7 @@ def require_project_role(
         try:
             user_idx = rank_index(effective_role)
         except ValueError:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient permissions")
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ROLE_NOT_RECOGNISED_DETAIL)
 
         if user_idx < min_idx:
             if permission is not None:
@@ -1933,7 +1944,7 @@ def require_project_role(
                 return current_user
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Requires at least {min_role.value} role for this project",
+                detail=role_needed_detail(min_role, in_project=True),
             )
         return current_user
 

@@ -412,7 +412,7 @@ function ValueViewSwitch({ view, onChange }: { view: ValueView; onChange: (view:
             style={{
               background: active ? 'color-mix(in srgb, var(--color-accent) 14%, transparent)' : 'transparent',
               borderColor: active ? 'color-mix(in srgb, var(--color-accent) 30%, transparent)' : 'var(--color-border)',
-              color: active ? 'var(--color-accent)' : 'var(--color-text-muted)',
+              color: active ? 'var(--color-accent-ink)' : 'var(--color-text-muted)',
             }}
           >
             {option.label}
@@ -587,7 +587,7 @@ export default function ValueMetricsPage() {
           <button
             type="button"
             onClick={() => setShowMethodology(true)}
-            className="text-sm text-[var(--color-accent)] hover:underline inline-flex items-center gap-1"
+            className="text-sm text-[var(--color-accent-ink)] hover:underline inline-flex items-center gap-1"
           >
             <HelpCircle className="h-3.5 w-3.5" aria-hidden /> How is this calculated?
           </button>

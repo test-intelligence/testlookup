@@ -1,4 +1,4 @@
-"""Tests for scripts/check_doc_menu_paths.py: good and bad menu paths, and the tracked docs."""
+"""Tests for scripts/check_doc_menu_paths.py: good and bad menu paths, the tracked docs and the product text."""
 
 from __future__ import annotations
 
@@ -223,6 +223,171 @@ class BadPathTests(unittest.TestCase):
         self.assertEqual([(f.line, f.written) for f in findings], [(3, "Settings → Projects")])
 
 
+def product_problems(source: str, suffix: str = ".tsx") -> list[str]:
+    return [f.problem for f in checker.scan_product_text(source, MENU, suffix) if f.problem]
+
+
+def product_paths(source: str, suffix: str = ".tsx") -> list[tuple[int, str]]:
+    return [(f.line, f.written) for f in checker.scan_product_text(source, MENU, suffix)]
+
+
+class ProductTextTests(unittest.TestCase):
+    """Issue 991: what the product itself says names a page as the screen does."""
+
+    def test_a_python_message_with_a_settings_path_fails(self):
+        source = 'DETAIL = "Deep investigation is disabled in Settings › AI. Ask an administrator."\n'
+        found = product_problems(source, ".py")
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("starts at Settings", found[0])
+
+    def test_a_python_message_with_the_path_on_screen_passes(self):
+        source = 'DETAIL = "Create a key under Admin → Account → My API keys."\n'
+        self.assertEqual(product_paths(source, ".py"), [(1, "Admin → Account → My API keys")])
+        self.assertEqual(product_problems(source, ".py"), [])
+
+    def test_a_path_split_over_two_literals_or_two_lines_is_one_path(self):
+        joined = 'raise ValueError(\n    "Set it in Settings "\n    "> Project data."\n)\n'
+        self.assertEqual(product_paths(joined, ".py"), [(2, "Settings > Project data")])
+        docstring = 'def f():\n    """The relay saved in Settings ›\n    Project data must be enabled."""\n'
+        self.assertEqual(product_paths(docstring, ".py"), [(2, "Settings › Project data")])
+        f_string = 'def f(x):\n    return f"agent {x} is disabled (Settings › Projects)"\n'
+        self.assertEqual(product_paths(f_string, ".py"), [(2, "Settings › Projects")])
+
+    def test_a_python_comment_is_not_product_text(self):
+        source = "x = 1  # the Settings > AI value in force\n# Settings › Projects\n"
+        self.assertEqual(product_paths(source, ".py"), [])
+
+    def test_a_python_source_that_cannot_be_tokenised_is_still_read(self):
+        source = 'MESSAGE = "Enable it in Settings > Projects."\nbroken = """never closed\n'
+        self.assertIn((1, "Settings > Projects"), product_paths(source, ".py"))
+
+    def test_jsx_text_and_a_string_literal_fail(self):
+        self.assertEqual(len(product_problems("<p>configure in Settings → Project data</p>\n")), 1)
+        self.assertEqual(len(product_problems("export const OFF = 'An admin can turn them on in Settings › Projects.'\n", ".ts")), 1)
+
+    def test_jsx_text_right_after_a_tag_fails(self):
+        # The `>` that closes a tag is not a separator of an earlier chain.
+        for source in (
+            '<Link to="/settings/ai"><Settings className="h-3 w-3" />Settings &gt; Projects</Link>\n',
+            "Add one under <strong>Settings → Projects</strong> and try again.\n",
+            '          className="underline">Settings › Projects\n',
+        ):
+            with self.subTest(source=source):
+                found = product_problems(source)
+                self.assertEqual(len(found), 1, found)
+                self.assertIn("starts at Settings", found[0])
+
+    def test_jsx_text_that_wraps_is_one_path(self):
+        source = "<p>\n  An administrator creates one under Admin → Project →\n  Streaming API keys, with the project selected.\n</p>\n"
+        self.assertEqual(product_paths(source), [(2, "Admin → Project → Streaming API keys")])
+        stale = "<p>\n  the flag in Settings ›\n  Projects is off\n</p>\n"
+        self.assertEqual(product_paths(stale), [(2, "Settings › Projects")])
+
+    def test_typescript_comments_are_not_product_text(self):
+        source = (
+            "/** Settings › Project › Expected runs (the page). */\n"
+            "// Settings > Projects\n"
+            "const url = 'https://example.com/a' // Settings › Projects\n"
+            "{/* Settings → Projects */}\n"
+        )
+        self.assertEqual(product_paths(source), [])
+
+    def test_a_double_slash_inside_a_string_does_not_hide_the_rest_of_the_line(self):
+        source = "const hint = 'See https://example.com, then Settings › Projects'\n"
+        self.assertEqual(product_paths(source, ".ts"), [(1, "Settings › Projects")])
+
+    def test_code_is_not_a_sentence(self):
+        source = (
+            "import { Bot, Search, Settings, Sparkles } from 'lucide-react'\n"
+            "const [value, setValue] = useState<Settings>(initial)\n"
+            "if (config.Settings > limit) return null\n"
+            "const icons = [Package, Settings, Shield]\n"
+            '<Settings className="h-3 w-3" />\n'
+        )
+        self.assertEqual(product_paths(source), [])
+
+    def test_the_menu_named_with_no_page_fails(self):
+        for sentence in (
+            "a QA lead can set one in Settings",
+            "should run through the Settings UI",
+            "without opening the Settings UI",
+            "Open Settings to change it",
+        ):
+            with self.subTest(sentence=sentence):
+                found = product_problems(f"export const TEXT = `{sentence}`\n", ".ts")
+                self.assertEqual(len(found), 1, found)
+                self.assertIn("names Settings", found[0])
+                self.assertIn("no page", found[0])
+
+    def test_the_settings_class_and_another_products_settings_are_left_alone(self):
+        self.assertEqual(product_paths('"""Thresholds are read from ``Settings`` (the environment)."""\n', ".py"), [])
+        self.assertEqual(product_paths("<p>Open Settings, Developer in Claude Desktop and read the log.</p>\n"), [])
+        self.assertEqual(product_paths("<p>Notification settings are in your profile.</p>\n"), [])
+
+    def test_the_docs_keep_their_own_rules(self):
+        # "in Settings" alone is refused in product text only; the docs half is unchanged.
+        self.assertEqual(paths("The value is kept in Settings for the session."), [])
+
+    def test_an_entry_filled_in_when_the_code_runs_is_not_compared(self):
+        self.assertEqual(product_problems("<p>Connect a repository in Admin → Project → {providerLabel(host)} and enable it.</p>\n"), [])
+        self.assertEqual(len(product_problems("<p>Connect a repository in Settings → {providerLabel(host)}.</p>\n")), 1)
+
+    def test_a_wrong_item_under_admin_fails_in_product_text_too(self):
+        found = product_problems("export const TEXT = 'Turn it on under Admin → Project → Webhooks.'\n", ".ts")
+        self.assertEqual(len(found), 1, found)
+        self.assertIn('"Webhooks", which is not an item of Project', found[0])
+
+    def test_html_entities_and_escapes_are_read_as_the_reader_sees_them(self):
+        source = 'HTML = "Manage your subscriptions in Admin &rarr; Security &amp; access &rarr; Audit dashboard."\n'
+        self.assertEqual(product_paths(source, ".py"), [(1, "Admin → Security & access → Audit dashboard")])
+        self.assertEqual(product_problems(source, ".py"), [])
+        self.assertEqual(len(product_problems('title="enabled via Settings &gt; Projects."\n')), 1)
+        self.assertEqual(len(product_problems("const T = 'Settings \\u203a Projects'\n", ".ts")), 1)
+
+
+class ProductFileTests(unittest.TestCase):
+    def test_tests_and_the_guide_are_not_product_text(self):
+        for name in (
+            "frontend/src/pages/RunsPage.test.tsx",
+            "frontend/src/test/fixedWords.test.ts",
+            "frontend/src/content/guide/administration.md",
+            "frontend/src/content/guide/index.ts",
+            "backend/app/tests/test_x.py",
+            "cli/tests/test_auth_error_messages.py",
+            "mcp/tests/conftest.py",
+            "client/go/reporter_test.go",
+            "client/java/src/test/java/io/testlookup/ReporterTest.java",
+            "cli/README.md",
+        ):
+            self.assertFalse(checker.is_product_text(name), name)
+
+    def test_the_sources_of_every_interface_are_product_text(self):
+        for name in (
+            "frontend/src/pages/RunsPage.tsx",
+            "frontend/src/hooks/useAIConfig.ts",
+            "backend/app/routers/reports.py",
+            "backend/app/services/jira_client.py",
+            "cli/testlookup_cli/errors.py",
+            "mcp/backend_errors.py",
+            "client/testlookup_reporter.py",
+            "client/js/src/testlookup-reporter.ts",
+            "client/java/src/main/java/io/testlookup/TestLookupReporter.java",
+        ):
+            self.assertTrue(checker.is_product_text(name), name)
+
+    def test_the_tracked_product_files_cover_every_interface(self):
+        names = {p.relative_to(checker.ROOT).as_posix() for p in checker.tracked_product_files()}
+        for name in (
+            "frontend/src/hooks/useAIConfig.ts",
+            "backend/app/services/deep_investigation_gate.py",
+            "cli/testlookup_cli/errors.py",
+            "mcp/backend_errors.py",
+            "client/testlookup_reporter.py",
+        ):
+            self.assertIn(name, names)
+        self.assertFalse([n for n in names if ".test." in n or "/tests/" in n or n.startswith("frontend/src/content/guide/")])
+
+
 class CommandTests(unittest.TestCase):
     def run_main(self, *argv: str) -> tuple[int, str]:
         output = io.StringIO()
@@ -248,8 +413,32 @@ class CommandTests(unittest.TestCase):
         self.assertIn("all on screen", output)
 
     def test_the_tracked_docs_pass(self):
+        code, output = self.run_main("--docs")
+        self.assertEqual(code, 0, output)
+        self.assertNotIn("product text", output)
+
+    def test_the_product_text_passes(self):
+        """The acceptance check of issue 991: no product sentence names a menu path that is not on screen."""
+        code, output = self.run_main("--product")
+        self.assertEqual(code, 0, output)
+        self.assertIn("of product text", output)
+
+    def test_with_no_argument_the_docs_and_the_product_text_are_both_checked(self):
         code, output = self.run_main()
         self.assertEqual(code, 0, output)
+        self.assertRegex(output, r"\(\d+ of documentation, \d+ of product text\)")
+
+    def test_a_stale_sentence_in_a_product_file_fails_and_names_file_and_line(self):
+        with tempfile.TemporaryDirectory() as folder:
+            page = Path(folder) / "Card.tsx"
+            page.write_text("// a card\n<p>no budget set — configure in Settings → Billing</p>\n", encoding="utf-8")
+            message = Path(folder) / "gate.py"
+            message.write_text('MESSAGE = "Deep investigation is disabled in Settings › AI."\n', encoding="utf-8")
+            code, output = self.run_main(str(page), str(message))
+        self.assertEqual(code, 1)
+        self.assertIn("Card.tsx:2:", output)
+        self.assertIn("gate.py:1:", output)
+        self.assertIn("2 of 2 menu paths", output)
 
     def test_the_tracked_docs_include_every_place_a_reader_meets_a_path(self):
         names = {p.relative_to(checker.ROOT).as_posix() for p in checker.tracked_docs()}

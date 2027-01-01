@@ -26,6 +26,7 @@ import { ExtraRolesPicker } from '@/components/roles/ExtraRolesPicker'
 import { jobRolesIn } from '@/lib/roles'
 import { PERSON_ROLE_OPTIONS, ROLE_INFO } from '@/content/roles'
 import { ALL_PROJECTS_ID, useProjectStore } from '@/store/projectStore'
+import { useAuthStore } from '@/store/authStore'
 
 /** Project roles a person may hold (enterprise roles E00): the five ranks, then the four job roles. */
 const ROLES: UserRole[] = PERSON_ROLE_OPTIONS.map((option) => option.value)
@@ -44,11 +45,11 @@ const ROLE_COLORS: Record<UserRole, string> = {
   AGENT: 'bg-[var(--color-bg-secondary)] text-[var(--color-text-muted)]',
 }
 
-/** The project roles this person may hand out: an administrator all; anyone else not the manager roles (D-17).
+/** The project roles this person may hand out: an administrator all; a QA lead not Admin or the manager roles (D-17).
  *  A role the member already holds stays in the list, so their row still shows it. */
 function grantableRoles(isAdmin: boolean, current?: string): UserRole[] {
   if (isAdmin) return ROLES
-  return ROLES.filter((r) => !(ADMIN_ONLY_GRANTS as readonly string[]).includes(r) || r === current)
+  return ROLES.filter((r) => (r !== 'ADMIN' && !(ADMIN_ONLY_GRANTS as readonly string[]).includes(r)) || r === current)
 }
 
 function extrasText(extras: readonly string[] | undefined): string {
@@ -56,8 +57,11 @@ function extrasText(extras: readonly string[] | undefined): string {
   return held.length ? `+ ${held.map((r) => ROLE_INFO[r].label).join(', ')}` : ''
 }
 
-export function ProjectMembersTab({ isAdmin, canManageUsers }: { isAdmin: boolean; canManageUsers: boolean }) {
+export function ProjectMembersTab({ isAdmin, canManageMembers }: { isAdmin: boolean; canManageMembers: boolean }) {
   const activeProjectId = useProjectStore(s => s.activeProjectId)
+  const ownId = useAuthStore(s => s.user?.id)
+  // The server refuses a change of one's own membership to anyone but an administrator.
+  const mayChange = (m: ProjectMember) => canManageMembers && (isAdmin || m.user_id !== ownId)
   const [projects, setProjects] = useState<Project[]>([])
   const [projectsError, setProjectsError] = useState<unknown>(null)
   const [selectedProjectId, setSelectedProjectId] = useState<string>(() =>
@@ -257,7 +261,7 @@ export function ProjectMembersTab({ isAdmin, canManageUsers }: { isAdmin: boolea
           <option value="">— Pick a project —</option>
           {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
-        {selectedProjectId && canManageUsers && !membersUnread && (
+        {selectedProjectId && canManageMembers && !membersUnread && (
           <button
             onClick={() => addSlot.open('add')}
             className="btn-primary flex items-center gap-1.5"
@@ -426,7 +430,7 @@ export function ProjectMembersTab({ isAdmin, canManageUsers }: { isAdmin: boolea
       ) : members.length === 0 ? (
         <div className="text-center py-16 text-[var(--color-text-muted)] text-sm">
           No members assigned to <span className="text-[var(--color-text-secondary)]">{selectedProject?.name}</span> yet.
-          {canManageUsers && (
+          {canManageMembers && (
             <button onClick={() => addSlot.open('add')} className="ml-2 text-[var(--color-text)] hover:text-[var(--color-text-secondary)] underline">
               Add the first member
             </button>
@@ -458,7 +462,7 @@ export function ProjectMembersTab({ isAdmin, canManageUsers }: { isAdmin: boolea
                   </td>
                   <td className="px-4 py-3 text-[var(--color-text-muted)]">{m.email}</td>
                   <td className="px-4 py-3">
-                    {canManageUsers ? (
+                    {mayChange(m) ? (
                       <select
                         value={m.role}
                         onChange={e => handleRoleChange(m.user_id, e.target.value as UserRole)}
@@ -475,7 +479,7 @@ export function ProjectMembersTab({ isAdmin, canManageUsers }: { isAdmin: boolea
                         {extrasText(m.additional_roles)}
                       </div>
                     )}
-                    {canManageUsers && m.role !== 'AGENT' && editingExtrasFor !== m.user_id && (
+                    {mayChange(m) && m.role !== 'AGENT' && editingExtrasFor !== m.user_id && (
                       <button
                         type="button"
                         data-edit-extra-roles=""

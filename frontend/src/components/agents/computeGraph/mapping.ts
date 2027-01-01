@@ -207,7 +207,9 @@ export function mapPipelineToComputeGraph(
   const decision: ComputeDecision | null = analysisSrc
     ? {
         id: 'route_analysis_mode',
-        label: 'route_analysis_mode',
+        // Issue 998: the decision in words; the id above is the stored key.
+        label: 'Analysis engine',
+        shortLabel: 'engine',
         chosen,
         alternatives: ['llm', 'ml', 'rules', 'heuristic'],
         at: analysisSrc.started_at ?? null,
@@ -225,17 +227,17 @@ export function mapPipelineToComputeGraph(
     {
       from: 'route_analysis_mode', to: 'rca',
       kind: decisionChosenIsLlm ? 'chosen' : 'notchosen',
-      label: 'llm',
+      label: 'Model',
     },
     {
       from: 'route_analysis_mode', to: 'cluster',
       kind: decisionChosenIsLlm ? 'chosen' : 'notchosen',
-      label: 'parallel',
+      label: 'Parallel',
     },
     {
       from: 'route_analysis_mode', to: 'triage',
       kind: decisionChosenIsHeuristic ? 'chosen' : 'notchosen',
-      label: 'heuristic',
+      label: 'Rules',
     },
     { from: 'rca',     to: 'summary', kind: 'dashed' },
     { from: 'cluster', to: 'flaky',   kind: 'default' },

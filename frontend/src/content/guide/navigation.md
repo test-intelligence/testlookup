@@ -4,7 +4,7 @@ Where everything lives in the app: the sidebar, the top bar, the Help menu, the 
 
 ## The sidebar
 
-The sidebar is grouped into sections. What you see depends on your role: a viewer or tester sees ten items, and **Ask AI** when it is available; a QA engineer also sees **Releases**; a QA lead or administrator also sees **Admin**. Someone whose role is a job role (release manager, project manager, product manager, developer) sees what a viewer sees.
+The sidebar is grouped into sections. What you see depends on your role: a viewer or tester sees eleven items; a QA engineer also sees **Releases**; a QA lead or administrator also sees **Admin**. Someone whose role is a job role (release manager, project manager, product manager, developer) sees what a viewer sees.
 
 | Item | Opens | Tabs on the page | Who sees it |
 |---|---|---|---|
@@ -19,14 +19,15 @@ The sidebar is grouped into sections. What you see depends on your role: a viewe
 | **Reports** | `/reports/summary` | Summary, Value | Everyone |
 | **Run gate** | `/release-gate` | | Everyone |
 | **Releases** | `/releases` | Releases, Gate policies (QA lead and administrator) | QA engineer and above |
-| **Ask AI** | `/chat` | | Everyone, when Ask AI is available (see below) |
+| **Ask AI** | `/chat` | Ask AI, Pipeline runs | Everyone, when Ask AI is available (see below) |
+| **Pipeline runs** | `/agents` | | Everyone, when Ask AI is not available |
 | **Admin** | `/settings` | | QA lead and administrator |
 
-The section labels above the items are **INVESTIGATE** (Runs, Failures, Flaky tests), **QUALITY** (Trends, Suites, Test cases, Reports), **RELEASE** (Run gate, Releases) and **ASSIST** (Ask AI). Each page is titled as its sidebar item or tab is.
+The section labels above the items are **INVESTIGATE** (Runs, Failures, Flaky tests), **QUALITY** (Trends, Suites, Test cases, Reports), **RELEASE** (Run gate, Releases) and **ASSIST** (Ask AI, or Pipeline runs). Each page is titled as its sidebar item or tab is.
 
 Two items carry a live badge: **Inbox** shows how many failures are assigned to you, and **Runs** shows how many runs are streaming right now.
 
-**Ask AI** appears only when the `ask_ai_chat` feature flag is on (it is on by default) and analysis runs in **Auto** or **LLM** mode. See [Ask AI](/docs/ask-ai#when-ask-ai-is-available).
+The last item is where you use the AI features; their settings are under **Admin**, in the **AI** group. **Ask AI** appears only when the `ask_ai_chat` feature flag is on (it is on by default) and analysis runs in **Auto** or **LLM** mode; [Pipeline runs](/docs/ai-agents#pipeline-runs) is then a tab beside it. Otherwise the item is **Pipeline runs** itself. See [Ask AI](/docs/ask-ai#when-ask-ai-is-available).
 
 ## The top bar
 

@@ -50,8 +50,8 @@ export type CandidateTier = (typeof CANDIDATE_TIERS)[number]
 
 /** The server's `EvalVerdict` values and the words the page shows for them. */
 export const EVAL_VERDICT_LABELS: Record<string, string> = {
-  'pass': 'PASS',
-  'fail': 'FAIL',
+  'pass': 'Pass',
+  'fail': 'Fail',
   'insufficient_samples': 'Not enough evidence',
 }
 

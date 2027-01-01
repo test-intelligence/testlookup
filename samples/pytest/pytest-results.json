@@ -1,0 +1,175 @@
+{
+  "created": 1791972012.5,
+  "duration": 2.91,
+  "exitcode": 1,
+  "root": "/app",
+  "environment": {
+    "Python": "3.13.2",
+    "Platform": "Linux"
+  },
+  "summary": {
+    "passed": 3,
+    "failed": 1,
+    "error": 1,
+    "skipped": 1,
+    "xfailed": 1,
+    "total": 7,
+    "collected": 7
+  },
+  "collectors": [],
+  "tests": [
+    {
+      "nodeid": "tests/test_inventory.py::test_reserve_reduces_available_stock",
+      "lineno": 12,
+      "outcome": "passed",
+      "keywords": [
+        "test_reserve_reduces_available_stock",
+        "test_inventory.py"
+      ],
+      "setup": {
+        "duration": 0.041,
+        "outcome": "passed"
+      },
+      "call": {
+        "duration": 0.118,
+        "outcome": "passed"
+      },
+      "teardown": {
+        "duration": 0.002,
+        "outcome": "passed"
+      }
+    },
+    {
+      "nodeid": "tests/test_inventory.py::test_release_returns_reserved_stock",
+      "lineno": 21,
+      "outcome": "passed",
+      "keywords": [
+        "test_release_returns_reserved_stock",
+        "test_inventory.py"
+      ],
+      "setup": {
+        "duration": 0.038,
+        "outcome": "passed"
+      },
+      "call": {
+        "duration": 0.094,
+        "outcome": "passed"
+      },
+      "teardown": {
+        "duration": 0.002,
+        "outcome": "passed"
+      }
+    },
+    {
+      "nodeid": "tests/test_inventory.py::test_cannot_reserve_more_than_available",
+      "lineno": 30,
+      "outcome": "passed",
+      "keywords": [
+        "test_cannot_reserve_more_than_available",
+        "test_inventory.py"
+      ],
+      "setup": {
+        "duration": 0.037,
+        "outcome": "passed"
+      },
+      "call": {
+        "duration": 0.061,
+        "outcome": "passed"
+      },
+      "teardown": {
+        "duration": 0.002,
+        "outcome": "passed"
+      }
+    },
+    {
+      "nodeid": "tests/test_inventory.py::test_concurrent_reservations_do_not_oversell",
+      "lineno": 41,
+      "outcome": "failed",
+      "keywords": [
+        "test_concurrent_reservations_do_not_oversell",
+        "test_inventory.py"
+      ],
+      "setup": {
+        "duration": 0.052,
+        "outcome": "passed"
+      },
+      "call": {
+        "duration": 1.284,
+        "outcome": "failed",
+        "crash": {
+          "path": "/app/tests/test_inventory.py",
+          "lineno": 49,
+          "message": "AssertionError: assert 6 == 5"
+        },
+        "longrepr": "tests/test_inventory.py:49: in test_concurrent_reservations_do_not_oversell\n    assert sum(results) == 5\nE   AssertionError: assert 6 == 5"
+      },
+      "teardown": {
+        "duration": 0.002,
+        "outcome": "passed"
+      }
+    },
+    {
+      "nodeid": "tests/test_warehouse_sync.py::test_sync_updates_stock",
+      "lineno": 9,
+      "outcome": "error",
+      "keywords": [
+        "test_sync_updates_stock",
+        "test_warehouse_sync.py"
+      ],
+      "setup": {
+        "duration": 0.733,
+        "outcome": "failed",
+        "crash": {
+          "path": "/app/tests/conftest.py",
+          "lineno": 18,
+          "message": "ConnectionRefusedError: warehouse stub is not running"
+        },
+        "longrepr": "tests/conftest.py:18: in warehouse\n    stub.connect()\nE   ConnectionRefusedError: warehouse stub is not running"
+      },
+      "teardown": {
+        "duration": 0.002,
+        "outcome": "passed"
+      }
+    },
+    {
+      "nodeid": "tests/test_warehouse_sync.py::test_sync_large_catalog",
+      "lineno": 22,
+      "outcome": "skipped",
+      "keywords": [
+        "test_sync_large_catalog",
+        "test_warehouse_sync.py"
+      ],
+      "setup": {
+        "duration": 0.0003,
+        "outcome": "skipped",
+        "longrepr": "('/app/tests/test_warehouse_sync.py', 22, 'Skipped: needs the large catalog fixture')"
+      },
+      "teardown": {
+        "duration": 0.002,
+        "outcome": "passed"
+      }
+    },
+    {
+      "nodeid": "tests/test_warehouse_sync.py::test_sync_removed_items",
+      "lineno": 31,
+      "outcome": "xfailed",
+      "keywords": [
+        "test_sync_removed_items",
+        "test_warehouse_sync.py"
+      ],
+      "setup": {
+        "duration": 0.036,
+        "outcome": "passed"
+      },
+      "call": {
+        "duration": 0.082,
+        "outcome": "skipped",
+        "longrepr": "known gap: removed items are kept"
+      },
+      "teardown": {
+        "duration": 0.002,
+        "outcome": "passed"
+      }
+    }
+  ]
+}

@@ -30,9 +30,10 @@
  * Several feature files, or a folder of them, are packed into one `.zip` here
  * (`featureArchive`) and go the same way; their rows say which file and line they are from.
  *
- * TM-1 I5: a TestRail `.xml` export is read by the server as a sheet whose rows are the export's cases. The
- * preview says what TestRail's columns were read as and which were not imported; those can be mapped like any
- * column. An update finds a case by its TestRail ID, so the ID and Version help is not shown for it.
+ * TM-1 I5: the `.xml` export of TestRail or Zephyr Scale is read by the server as a sheet whose rows are the
+ * export's cases. The preview says whose export it is, what the tool's columns were read as and which were not
+ * imported; those can be mapped like any column. An update finds a case by its ID in that tool, so the ID and
+ * Version help is not shown for it.
  *
  * TM-1 I7: under the form, the project's earlier imports with their report and
  * **Undo** (`EarlierImports`).

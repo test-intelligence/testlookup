@@ -13,8 +13,10 @@ pins the two equal: ``LIFECYCLE_STATES`` (``TestCaseLifecycleState``),
 ``RETIRED_STATES`` / ``RUNNABLE_STATES`` (``test_case_lifecycle_service``),
 ``FLAKY_SCORE_FLOOR`` / ``FLAKY_WEAK_CONFIDENCES``
 (``failure_attribution_service``: one "flaky" bar in the product),
-``FORMULA_PREFIXES`` (``test_management_exports._excel_text``) and
-``IMPORT_MAX_CELL_CHARS`` (``schemas.MAX_LONG_TEXT``).
+``FORMULA_PREFIXES`` (``test_management_exports._excel_text``),
+``IMPORT_MAX_CELL_CHARS`` (``schemas.MAX_LONG_TEXT``) and
+``HEALTH_TAGS`` / ``HEALTH_TAG_THRESHOLDS`` (``core.score_scale``: one set of
+bands for every health score).
 
 Nothing here logs; no function takes or returns anything but the text it is
 given to render.
@@ -113,9 +115,13 @@ HEALTH_COMPONENT_LABELS: dict[str, str] = {
 HEALTH_WEIGHTS: dict[str, float] = {
     "automation": 0.35, "stale_drafts": 0.20, "review_freshness": 0.20, "retired_in_open_plans": 0.25,
 }
-#: score >= 85 / >= 70 / else (today's thresholds).
-HEALTH_TAGS: tuple[str, ...] = ("Healthy", "Needs attention", "At risk")
-HEALTH_TAG_THRESHOLDS: tuple[int, ...] = (85, 70)
+#: Issue 992: the bands and the words of every health score (``core/score_scale``), best band
+#: first: score >= 66 "Healthy" / >= 33 "At risk" / else "Blocked". Library health had its
+#: own edges (85 / 70) and its own words ("Needs attention", and "At risk" for the LOW band,
+#: which is the middle band's name on every other page).
+#: MIRRORED from ``core.score_scale`` (this module imports nothing from ``app``); the vocab test pins them equal.
+HEALTH_TAGS: tuple[str, ...] = ("Healthy", "At risk", "Blocked")
+HEALTH_TAG_THRESHOLDS: tuple[int, ...] = (66, 33)
 #: D-65: below this many non-retired cases the library is too small to rate:
 #: the score is kept, the tag is this fourth state instead of a verdict.
 HEALTH_MIN_CASES = 10
@@ -263,7 +269,11 @@ CASE_SEVERITIES: tuple[str, ...] = ("blocker", "critical", "major", "minor", "tr
 AUTOMATION_STATUSES: tuple[str, ...] = ("not_automated", "in_progress", "automated", "broken")
 #: = ``test_management_exports._excel_text``'s prefixes (pinned).
 FORMULA_PREFIXES: tuple[str, ...] = ("=", "+", "-", "@", "\t", "\r")
-IMPORT_NOT_A_FILE = "Upload a .csv, .xlsx or .feature file, a TestRail .xml export, or a .zip of feature files."
+#: TM-1 I5: the tools whose XML export of test cases the import reads, as a sentence names them.
+IMPORT_XML_TOOLS: tuple[str, ...] = ("TestRail", "Zephyr Scale")
+IMPORT_NOT_A_FILE = (
+    "Upload a .csv, .xlsx or .feature file, an .xml export of TestRail or Zephyr Scale, or a .zip of feature files."
+)
 #: TM-1 I3: the refusal of a file that only the background import takes: ``{"code": ..., "message": ...}``.
 IMPORT_TOO_LARGE_CODE = "import_too_large"
 IMPORT_IN_BACKGROUND = (
@@ -291,12 +301,13 @@ IMPORT_XLSX_TOO_BIG = f"The workbook expands to more than 50 MB. {IMPORT_IN_BACK
 #: TM-1 I5: an ``.xml`` file is the export of another tool.
 IMPORT_XML_UNREADABLE = "The file could not be read as XML."
 IMPORT_XML_UNKNOWN = (
-    "This XML file is not a TestRail export of test cases. Of XML files, the import reads the one that "
-    "TestRail's Export to XML writes."
+    "This XML file is not an export of test cases that the import reads. Of XML files, it reads the ones that "
+    "Export to XML writes in TestRail and in Zephyr Scale."
 )
 IMPORT_XML_NO_CASE = "The file has no test case."
 IMPORT_TOOL_NO_STEP_TEXT = "A step with an expected result and no text of its own was left out."
 IMPORT_TOOL_STEPS_TWICE = "The case has its steps as separate steps and as one text: the text was left out."
+IMPORT_TOOL_PICTURE = "A picture in the text of the case was left out: the file has only its address."
 #: Mirrored in ``frontend/src/pages/test-management/importCasesModel.ts`` (G-E),
 #: pinned by ``tests/test_import_template_parity.py``.
 IMPORT_TEMPLATE_HEADERS: tuple[str, ...] = (

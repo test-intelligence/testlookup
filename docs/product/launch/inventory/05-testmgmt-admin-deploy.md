@@ -85,7 +85,7 @@ Conventions used below:
 
 ### 1.7 Test library health and Insights
 
-- **What it does.** A server-computed score (0-100) over a project's whole authored catalogue (deprecated and archived cases excluded), shown as a banner (**HEALTHY**, **NEEDS ATTENTION**, **AT RISK**, or **Getting started** below 10 non-retired cases) and explained on **Insights**.
+- **What it does.** A server-computed score (0-100) over a project's whole authored catalogue (deprecated and archived cases excluded), shown as a banner (**HEALTHY** from 66, **AT RISK** from 33, **BLOCKED** below, or **Getting started** below 10 non-retired cases) and explained on **Insights**.
 - **Exact weights.** `automation` 0.35, `stale_drafts` 0.20, `review_freshness` 0.20, `retired_in_open_plans` 0.25. Tags: >= 85 healthy, >= 70 needs attention, else at risk. Review freshness uses a 14-day scale. Automation target default **60 %** per project (`projects.automation_target_pct`), changed with **Change target** (`QA_LEAD`).
 - **Insights cards.** **Library health**, **Review queue · N**, **Strategy gaps** (Deprecated cases in active plans; Aging reviews over SLA; Automation below target; Stale drafts >= 30d; Flaky and active; No owner), **Recent activity**, **Automation coverage**, and (with the traceability flag) **Requirement coverage**.
 - **Where.** **Test cases -> Cases** banner and **Insights**; API `GET /api/v1/test-management/health?project_id=` (a project is required), `GET /api/v1/test-management/cases/evidence-gaps`.
@@ -359,7 +359,7 @@ Evidence for the table: `backend/app/core/config.py:584,609-615,718-764`; `backe
 ### 5.7 Retention and purge
 
 - **What it does.** Per-project retention with four clocks. **Off by default**: nothing is purged until a policy is enabled.
-- **Exact defaults (days) and bounds.** Raw events 90 (7-3650); Runs 365 (30-3650); Artifacts 180 (7-3650); Audit 2555 (365-3650).
+- **Exact defaults (days) and bounds.** Raw events 90 (7-3650); Runs 365 (30-3650); Artifacts 180 (7-3650); Audit 2557 (365-3650).
 - **Also.** Keep-last floor: the newest `keep_last_runs` runs are kept (default 10, 0-1000). Purge window default 02:00 UTC, checked hourly. Pause 1-90 days (default 7). **Retention holds** on a project, release, run or compliance pack stop every purge and deletion until an administrator releases them. **Export before delete**: tiers `summary`, `evidence`, `full`; targets `collect`, `retain`; 512 MiB cap; 72-hour collection window. Preview before purge.
 - **Where.** **Admin → Project → Retention & purge** (`/settings/retention`); API `/api/v1/projects/{id}/retention-policy` (+ `/preview`, `/purge`), `/retention-holds`, `/api/v1/settings/retention-defaults`.
 - **Who.** Policy changes and purge: `ADMIN`. Place a hold: `QA_LEAD`; release a hold: `ADMIN`.

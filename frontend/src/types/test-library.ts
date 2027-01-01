@@ -198,6 +198,8 @@ export interface ImportMappingReport {
   /** The columns this import reads, the project's own fields included. */
   targets: string[]
   values: ImportFileValue[]
+  /** TM-1 I5: whose export an XML file is ("TestRail", "Zephyr Scale"); absent for any other file. */
+  tool?: string | null
 }
 
 /** TM-1 I4: what the file's own columns and words are read as; a column that maps to null is left out. */

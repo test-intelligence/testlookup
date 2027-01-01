@@ -22,15 +22,29 @@ export const FEATURE_TEXT =
   'Each scenario is a test case. A scenario that was imported before is left as it is: choose Update existing cases to update its test case.'
 export const FEATURE_TEXT_UPSERT =
   'Each scenario is a test case. A scenario that was imported before updates its test case: its title, feature, rule, background, description, steps, examples and tags become what the file says. The rest of the test case stays.'
-/** TM-1 I5: the format of another tool's XML export. Which tool is read from the file; TestRail's is the one that is read. */
+/**
+ * TM-1 I5: the format of another tool's XML export. Which tool is read from the file, and the answer says whose
+ * it is (`mapping_report.tool`): TestRail's and Zephyr Scale's are the ones that are read.
+ */
 export const XML = 'xml'
-/** What a check of a TestRail export says under its summary: when cases are only added, and when they are also updated. */
-export const TESTRAIL_TEXT =
-  'Each case of the TestRail export is one row, in the order of the file. A case that was imported before is left as it is: choose Update existing cases to update its test case.'
-export const TESTRAIL_TEXT_UPSERT =
-  'Each case of the TestRail export is one row, in the order of the file. A case that was imported before updates its test case, found by its TestRail ID, in the columns the file has. The rest of the test case stays.'
+/** What a case's ID is called in the tool that exported it. */
+const TOOL_CASE_IDS: Record<string, string> = { TestRail: 'TestRail ID', 'Zephyr Scale': 'Zephyr Scale key' }
+/**
+ * What a check of another tool's export says under its summary: when cases are only added, and (`upsert`) when
+ * they are also updated. Without a tool's name (an answer from before the server gave one) it names none.
+ */
+export function toolText(tool: string | null | undefined, upsert: boolean): string {
+  const rows = `Each case of the ${tool ? `${tool} ` : ''}export is one row, in the order of the file.`
+  if (!upsert) return `${rows} A case that was imported before is left as it is: choose Update existing cases to update its test case.`
+  const id = (tool && TOOL_CASE_IDS[tool]) || 'ID in the tool that exported it'
+  return `${rows} A case that was imported before updates its test case, found by its ${id}, in the columns the file has. The rest of the test case stays.`
+}
+export const TESTRAIL_TEXT = toolText('TestRail', false)
+export const TESTRAIL_TEXT_UPSERT = toolText('TestRail', true)
+export const ZEPHYR_SCALE_TEXT = toolText('Zephyr Scale', false)
+export const ZEPHYR_SCALE_TEXT_UPSERT = toolText('Zephyr Scale', true)
 const IMPORT_LIMITS =
-  'CSV (UTF-8), Excel or a TestRail XML export, up to 50 MB and 50,000 rows, or Gherkin feature files: one, several, a folder or a .zip, up to 5 MB a file and 20 MB together. A large file is imported in the background.'
+  'CSV (UTF-8), Excel or an XML export of TestRail or Zephyr Scale, up to 50 MB and 50,000 rows, or Gherkin feature files: one, several, a folder or a .zip, up to 5 MB a file and 20 MB together. A large file is imported in the background.'
 export const IMPORT_LIMITS_TEXT = `${IMPORT_LIMITS} Every case is imported as a Draft.`
 /** In `upsert` mode the last sentence differs: an updated case is not made a Draft again. */
 export const IMPORT_LIMITS_TEXT_UPSERT = `${IMPORT_LIMITS} A new case is imported as a Draft; an updated case keeps its status.`
@@ -54,7 +68,7 @@ export const IMPORT_APPLY_FAILED = 'The cases could not be imported. Try again.'
 export const IMPORT_MODE_LEGEND = 'What the file does'
 export const IMPORT_MODE_OPTIONS: readonly { id: ImportMode; label: string; hint: string }[] = [
   { id: 'create', label: 'Add new cases', hint: 'Every row becomes a new case.' },
-  { id: 'upsert', label: 'Update existing cases', hint: 'A row with an ID updates that case, and so does a scenario or a TestRail case that was imported before. Any other is added as a new case.' },
+  { id: 'upsert', label: 'Update existing cases', hint: "A row with an ID updates that case, and so does a scenario or another tool's case that was imported before. Any other is added as a new case." },
 ]
 export const IMPORT_UPSERT_TEXT =
   'To update cases, export them with all fields (Excel or CSV), edit that file and choose it here. Keep the ID and Version columns as exported: a case that changed after the export is reported as a conflict and is not overwritten.'
@@ -214,7 +228,7 @@ export function changedFieldsLine(fields: readonly string[] | null | undefined):
 
 /**
  * The header report: "Ignored columns: Status, Version" / "Unknown columns: Reviewer" (null when there are none);
- * "Not imported: Comments" of a feature file. Of a TestRail export, what the file holds beside its columns
+ * "Not imported: Comments" of a feature file. Of another tool's export, what the file holds beside its columns
  * ("Not imported: Section descriptions") and its own columns that nothing was read from ("Columns not imported: Estimate").
  */
 export function headerReportLines(headers: ImportHeaderReport | undefined, format?: string): { ignored: string | null; unknown: string | null } {

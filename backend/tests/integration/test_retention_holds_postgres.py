@@ -330,7 +330,7 @@ async def test_role_gates_and_the_bound_key_on_the_real_app(world):
     body = {"entity_type": "release", "entity_id": str(w.rel), "reason": "Audit Q4 sentinel"}
 
     resp = await w.http.post(url, json=body, headers=w.auth["tester"])
-    assert resp.status_code == 403 and resp.json()["detail"] == "Requires at least QA_LEAD role"
+    assert resp.status_code == 403 and resp.json()["detail"] == "This needs the QA Lead role or higher. Ask an administrator to change your role."
     resp = await w.http.post(url, json=body, headers=w.key)
     assert resp.status_code == 403, "a project-bound key can never place a hold"
     foreign = {**body, "entity_id": str(w.q_rel)}
@@ -360,7 +360,7 @@ async def test_role_gates_and_the_bound_key_on_the_real_app(world):
     resp = await w.http.post(release_url, json={"reason": "Audit closed"}, headers=w.key)
     assert resp.status_code == 403, "a project-bound key can never release a hold"
     resp = await w.http.post(release_url, json={"reason": "Audit closed"}, headers=w.auth["lead"])
-    assert resp.status_code == 403 and resp.json()["detail"] == "Requires at least ADMIN role"
+    assert resp.status_code == 403 and resp.json()["detail"] == "This needs the Admin role. Ask an administrator to change your role."
     other = f"/api/v1/projects/{w.Q}/retention-holds/{hold['id']}/release"
     resp = await w.http.post(other, json={"reason": "Audit closed"}, headers=w.auth["admin"])
     assert resp.status_code == 404 and resp.json()["detail"]["code"] == "hold_not_found"

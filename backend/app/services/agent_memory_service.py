@@ -128,8 +128,13 @@ async def _query_similar_vectors(
     project_id: str,
     entity_type: Optional[str],
     limit: int,
+    raise_on_provider_error: bool = False,
 ) -> list[dict]:
-    """Query ChromaDB for similar memory signatures, project-scoped."""
+    """Query ChromaDB for similar memory signatures, project-scoped.
+
+    A failed query reads as "nothing similar" unless ``raise_on_provider_error``
+    is set, for a caller that tells its reader the difference (#1009).
+    """
     try:
         collection = await _get_or_create_collection()
         normalized_signature = _normalize_memory_signature(signature)
@@ -165,6 +170,8 @@ async def _query_similar_vectors(
     except Exception as exc:
         # The type only: the error can quote the failure text that was searched for.
         logger.warning("Memory vector query failed: %s", type(exc).__name__)
+        if raise_on_provider_error:
+            raise
         return []
 
 
@@ -1378,12 +1385,14 @@ async def recall_similar(
     error_signature: str,
     entity_type: Optional[str] = None,
     limit: int = 10,
+    raise_on_provider_error: bool = False,
 ) -> list[dict]:
     """
     Semantic similarity recall: find historically similar failures in the same project.
 
     Returns a list of {memory: AgentMemoryEntry, similarity: float} dicts,
     ranked by descending similarity with deterministic tie-breaks and retrieval audit.
+    A failed vector query returns an empty list, or raises with ``raise_on_provider_error``.
     """
     limit = max(1, min(int(limit or 10), 50))
     normalized_signature = _normalize_memory_signature(error_signature)
@@ -1398,6 +1407,7 @@ async def recall_similar(
         project_id=str(project_id),
         entity_type=entity_type,
         limit=limit,
+        raise_on_provider_error=raise_on_provider_error,
     )
 
     if not matches:

@@ -141,7 +141,7 @@ async def test_the_read_names_who_enabled_it_and_the_effective_values():
     out = await inst_svc.instance_policy_read(db)
     assert out["enabled"] is True and out["runs_days"] == 180 and out["audit_days"] is None
     assert out["enabled_by_name"] == "Ada Sentinel"
-    assert out["effective"]["runs_days"] == 180 and out["effective"]["audit_days"] == 2555
+    assert out["effective"]["runs_days"] == 180 and out["effective"]["audit_days"] == 2557
     assert out["code_defaults"]["purge_window_start_utc"] == 2
     assert db.added == [] and db.flushes == 0
 
@@ -327,7 +327,7 @@ async def test_a_bad_clear_is_refused(values, clear, code):
 
 
 async def test_the_merged_audit_window_must_cover_the_runs_window():
-    # runs 3000 with the audit left at its code default (2555): refused with
+    # runs 3000 with the audit left at its code default (2557): refused with
     # the project policy's own sentence.
     db = _InstDB(instance=_instance())
     with pytest.raises(RetentionValidationError, match="audit_days must be >= runs_days"):

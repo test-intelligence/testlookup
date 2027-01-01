@@ -44,8 +44,8 @@ test('a QA lead labels a live pair and runs G2 with the live labels', async ({ p
   expect(requestsTo(api, AI_EVAL_PATHS.shadowPairs), 'the badge and the queue share ONE read').toHaveLength(1)
 
   const first = pairCard(page, SHADOW_PAIR_IDS[0])
-  await expect(first.getByText('Incumbent · llm')).toBeVisible()
-  await expect(first.getByText('Candidate · slm')).toBeVisible()
+  await expect(first.getByText('Incumbent · Large model')).toBeVisible()
+  await expect(first.getByText('Candidate · Small model')).toBeVisible()
   await expect(first.locator('pre[data-pair-output]').first()).toContainText('The order total ignores the coupon discount.')
   await expect(first.locator('pre[data-pair-output]').nth(1)).toContainText('The fixture prices are stale.')
   const link = first.getByRole('link', { name: 'Run #128' })

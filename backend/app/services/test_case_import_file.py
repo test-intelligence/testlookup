@@ -165,6 +165,8 @@ class ParsedImport:
     places: dict[int, Place] = field(default_factory=dict)        # row -> where it is from (an archive)
     notes: dict[int, list[str]] = field(default_factory=dict)     # row -> what the reader has to say about it
     unread: dict[int, str] = field(default_factory=dict)          # row -> why this file of an archive is not imported
+    #: TM-1 I5: the tool whose export the file is, as it is called; ``None`` for a file that is no tool's export
+    tool: Optional[str] = None
 
     @property
     def by_reference(self) -> bool:
@@ -179,28 +181,34 @@ class ParsedImport:
     def mapping_report(self) -> Optional[dict[str, Any]]:
         """The columns of the file, what they can be read as, and the priorities and types found in the rows read so far.
 
-        ``None`` for a feature file, which has no columns to map."""
+        ``None`` for a feature file, which has no columns to map. Of another tool's export it also says whose
+        (``tool``)."""
         if self.format == GHERKIN:
             return None
         return {
             "columns": self.columns[:MAX_COLUMNS],
             "targets": self.targets,
             "values": [found for one in self.values for found in one.report()],
+            **({"tool": self.tool} if self.tool else {}),
         }
 
 
 class _Values:
     """The different values of the file's Priority or Type column, and what the mapping makes of them."""
 
-    def __init__(self, column: str, mapping: ImportMapping, *, tool: bool = False) -> None:
+    def __init__(self, column: str, mapping: ImportMapping, *, tool: bool = False,
+                 words: Mapping[str, str] = MappingProxyType({})) -> None:
         self.column, self.mapped = column, mapping.values_by_key(column)
         self.reads = read_priority if column == "Priority" else read_type
         #: Another tool's name for a type is made into one that can be kept (a priority is not guessed).
         self.like = tools.type_like if tool and column == "Type" else None
+        #: What the tool's own words in this column are read as (``Normal`` of Zephyr Scale as ``medium``).
+        self.words = words
         self.found: dict[str, list[Any]] = {}              # key -> [as first written, how many rows]
 
     def _reads(self, text: str) -> Optional[str]:
-        return self.reads(text) or (self.like(text) if self.like is not None else None)
+        return (self.reads(text) or self.words.get(header_key(text))
+                or (self.like(text) if self.like is not None else None))
 
     def read(self, cell: str) -> str:
         """The cell to import in place of this one; the same cell when the mapping does not name its value."""
@@ -213,9 +221,11 @@ class _Values:
                 self.found[key] = [text, 1]
         if key in self.mapped:
             return self.mapped[key]
-        if self.like is None or self.reads(text) is not None:
+        if self.reads(text) is not None:
             return cell
-        return self.like(text) or cell
+        if key in self.words:
+            return self.words[key]
+        return (self.like(text) if self.like is not None else None) or cell
 
     def report(self) -> list[dict[str, Any]]:
         return [
@@ -452,6 +462,7 @@ def read_rows(parsed: ParsedImport, content: bytes, *, limits: Limits = DIRECT, 
         return
     # Another tool's export is a sheet too: its adapter gives the header and a row for each case.
     sheet = tools.open_sheet(content) if parsed.format == XML else None
+    parsed.tool = (sheet.label or None) if sheet is not None else None
     cells_of: Any = (sheet.rows if sheet is not None
                      else _csv_rows(content) if parsed.format == "csv" else _xlsx_rows(content, limits))
     columns: Optional[dict[int, str]] = None
@@ -468,8 +479,9 @@ def read_rows(parsed: ParsedImport, content: bytes, *, limits: Limits = DIRECT, 
                 parsed.targets += [FIELD_PREFIX + own.name for own in custom]
                 columns = _columns(cells, parsed, targets, mapping=mapping, apply_status=apply_status,
                                    reads=sheet.reads if sheet is not None else {})
-                values = {fills: _Values(name, mapping, tool=sheet is not None) for name, fills in VALUE_COLUMNS.items()
-                          if fills in parsed.fields}
+                words = sheet.words if sheet is not None else {}
+                values = {fills: _Values(name, mapping, tool=sheet is not None, words=words.get(name, {}))
+                          for name, fills in VALUE_COLUMNS.items() if fills in parsed.fields}
                 parsed.values = list(values.values())
                 if sheet is not None:
                     parsed.ignored += sheet.left_out

@@ -406,7 +406,7 @@ describe('FlakyTestsPage — Detected', () => {
     await screen.findByText('test_flaky_3')
     expect(screen.queryByRole('button', { name: 'Propose quarantine' })).toBeNull()
     expect(document.querySelector('[data-quarantine-off]')).toHaveTextContent(
-      'Quarantine is off for this project, so no test can be proposed for it. Its flag, flaky_auto_quarantine in Settings › Feature flags, is switched off or limited to other projects.',
+      'Quarantine is off for this project, so no test can be proposed for it. Its flag, flaky_auto_quarantine in Admin → System → Feature flags, is switched off or limited to other projects.',
     )
     expect(document.querySelector('[data-quarantine-off] code')).toHaveTextContent('flaky_auto_quarantine')
   })

@@ -57,7 +57,7 @@ Each of these is open to every signed-in member of a project.
 - **Export test cases.** On **Test cases**, **Export** offers **Excel**, **Excel, all fields**, **CSV, all fields** and **JSON**. The file holds what the list's filters show.
 - **Export the summary report.** On **Reports**, **Summary**, use **Export PDF** or **Export Excel**. The menu also has **Export PDF in background** and **Export Excel in background**.
 - **Export a run.** A run's menu has **Export PDF**, **Download evidence bundle**, **Export analysis history** and **Compare to previous run**.
-- **Refresh a run's analysis.** A run's menu has **Refresh analysis**. It discards the run's stored analysis summary and builds it again from stored data.
+- **Refresh a run's analysis.** A run's menu has **Refresh analysis**. It discards the run's stored analysis summary and builds it again from stored data. You can do this up to 10 times a minute.
 - **Set your own notifications.** Open **My notifications** from the account menu. The page sets where TestLookup alerts you about test results, and about what.
 - **Edit your profile.** **My profile** lets you change your display name, avatar and password.
 - **Turn on two-factor authentication.** On **My profile**, under **Two-Factor Authentication**, select **Enable two-factor authentication**. You are asked for your password.
@@ -79,7 +79,7 @@ Each of these is open to every signed-in member of a project.
 | Propose, approve or reject a quarantine | QA Lead | |
 | Accept or reject a run report in **Inbox**, **Approvals** | QA Lead | |
 | **Reassign** a failure | QA Lead | |
-| Create a share link for a run | QA Lead | **Share report** is on the **Run gate** page, but creating a link is refused |
+| Create a share link for a run | QA Lead | **Share report** on the **Run gate** page is disabled |
 | Open **Gate policies** or **Admin** | QA Lead | The items are hidden. Their addresses send you to **Home** |
 
 If you need one of these, ask a QA Lead or an administrator of your project to raise your role.

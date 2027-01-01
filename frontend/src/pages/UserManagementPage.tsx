@@ -159,7 +159,7 @@ const ADMIN_TAB_ITEMS: readonly TabItem<UsersPageTab>[] = [
 
 export default function UserManagementPage() {
   const [tab, setTab] = useTabParam(TAB_IDS, 'users')
-  const { canManageUsers, isAdmin } = usePermissions()
+  const { canManageUsers, canManageProjectMembers, isAdmin } = usePermissions()
   const { search } = useLocation()
   // The old My API keys tab: its links (docs, bookmarks) land on the new page.
   if (new URLSearchParams(search).get('tab') === 'api-keys') return <Navigate to="/settings/my-api-keys" replace />
@@ -175,7 +175,7 @@ export default function UserManagementPage() {
       />
 
       {tab === 'users' && <UsersTab canManageUsers={canManageUsers} isAdmin={isAdmin} />}
-      {tab === 'project-members' && <ProjectMembersTab isAdmin={isAdmin} canManageUsers={canManageUsers} />}
+      {tab === 'project-members' && <ProjectMembersTab isAdmin={isAdmin} canManageMembers={canManageProjectMembers} />}
       {tab === 'invitations' && (isAdmin ? <PendingInvitationsTab /> : <UsersTab canManageUsers={canManageUsers} isAdmin={isAdmin} />)}
       {tab === 'erasure-requests' && (isAdmin ? <ErasureRequestsTab /> : <UsersTab canManageUsers={canManageUsers} isAdmin={isAdmin} />)}
     </div>
@@ -548,7 +548,7 @@ function refusalMessage(err: unknown, fallback: string): string {
 function FormError({ message }: { message: string | null }) {
   if (!message) return null
   return (
-    <p role="alert" data-user-form-error="" className="text-sm text-[var(--ui-danger)] break-words">
+    <p role="alert" data-user-form-error="" className="text-sm text-[var(--ui-danger-ink)] break-words">
       {message}
     </p>
   )
@@ -573,7 +573,7 @@ function ReadFailed({ what, error, onRetry }: { what: string; error: unknown; on
   return (
     <p role="alert" className="text-xs text-[var(--color-text-muted)] mb-3">
       {what} could not be read. {describeLoadError(error).message}{' '}
-      <button type="button" onClick={onRetry} className="text-[var(--color-accent)] hover:underline">Retry</button>
+      <button type="button" onClick={onRetry} className="text-[var(--color-accent-ink)] hover:underline">Retry</button>
     </p>
   )
 }

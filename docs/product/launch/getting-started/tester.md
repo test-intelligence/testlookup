@@ -125,7 +125,7 @@ One result can have several defects, and one defect can be on several results. Y
 
 **You can also**, in test plans:
 
-- Create and clone a test plan, change its status, add test cases to it (**New Plan**, **Link Suite**), and restore an earlier version in **History**. The API also lets a Tester take a test case out of a plan; the page has no button for that.
+- Create and clone a test plan, change its status, add test cases to it (**New Plan**, **Link Suite**), and restore an earlier version in **History**. **Remove** on a test case's row takes it out of the plan.
 - Create, clone and edit test cases (**New test case**).
 - Start a run, edit an open run, close it, and delete a run that has no results.
 - Record results, attach files, and raise or link defects, as described above.
@@ -149,7 +149,7 @@ One result can have several defects, and one defect can be on several results. Y
 | Propose or approve a quarantine | QA Lead |
 | Turn a feature flag on or off | Admin |
 
-In **Inbox**, **Approvals**, you do not see the defect you raised. The **Defects** list there is shown to QA leads only. Your defect is listed on **Failures**, **Defects** as an open defect while it waits. That page does not mark it as waiting.
+In **Inbox**, **Approvals**, you do not see the defect you raised. The **Defects** list there is shown to QA leads only. Your defect is listed on **Failures**, **Defects** as an open defect while it waits. Its row says **Waiting for approval**, and a tab of that name lists only such defects.
 
 ## If test plan runs are off
 
@@ -164,7 +164,7 @@ With the flag off:
 
 - **Inbox** has no **My executions** tab.
 - An open plan on **Test cases**, **Plans** has two views, **Test cases** and **History**. There is no **Runs** view and no **Start a run**.
-- Opening a link to a run shows "Test plan runs are off for this project" and `An admin can turn them on in Settings › Feature flags.` (that is **Admin → System → Feature flags**)
+- Opening a link to a run shows "Test plan runs are off for this project" and `An admin can turn them on in Admin → System → Feature flags.`
 - In the plan's **Test cases** list, each row still has three buttons for a Tester: **passed**, **failed** and **blocked**. One click records a result for the whole case. There are no steps, no note, no skipped status, no files and no defect form there. The plan shows one result for each case, the latest.
 
 Only an Admin can change a feature flag. Ask yours to turn on `test_plan_runs`. The [feature flags reference](../../../operations/feature-flags.md) has the details.

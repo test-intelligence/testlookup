@@ -215,7 +215,7 @@ def test_a_worker_with_too_many_metric_files_stops_itself_after_the_last_scrape(
     monkeypatch.setenv("WORKER_METRICS_MAX_FILES", "4")
     monkeypatch.setenv("WORKER_METRICS_FINAL_SCRAPE_GRACE_SECONDS", "65")
     monkeypatch.setattr(worker, "_reap_dead_child_metric_gauges", lambda _folder: None)
-    monkeypatch.setattr(os, "kill", lambda pid, sent: steps.append((pid, sent)))
+    monkeypatch.setattr(os, "kill", lambda pid, sent: steps.append((pid, sent)) if sent else None)
     monkeypatch.setattr(threading, "Event", lambda: SimpleNamespace(wait=wait))
     monkeypatch.setattr(threading, "Thread", lambda *, target, **_kw: SimpleNamespace(start=target))
     worker._start_metrics_file_guard()

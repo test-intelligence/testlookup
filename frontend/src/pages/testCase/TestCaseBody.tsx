@@ -141,7 +141,7 @@ export default function TestCaseBody({ runId, testId, compact = false }: TestCas
       {storedAttachments > 0 ? (
         <p data-test-case-attachments="" className="text-xs text-[var(--color-text-muted)]">
           📎 {storedAttachments} attachment{storedAttachments === 1 ? '' : 's'},{' '}
-          <button type="button" onClick={() => setTab('steps')} className="text-[var(--color-accent)] hover:underline">
+          <button type="button" onClick={() => setTab('steps')} className="text-[var(--color-accent-ink)] hover:underline">
             in the Steps tab
           </button>
         </p>
@@ -271,7 +271,7 @@ function ThisResult({
 }: { tc: TestCaseDetailResponse; runId: string; failureCategory: string | null }) {
   const rows: { label: string; value: React.ReactNode }[] = [
     { label: 'Result ID', value: <span className="font-mono">{tc.id}</span> },
-    { label: 'Run', value: <Link to={`/runs/${runId}`} className="font-mono text-[var(--color-accent)] hover:underline">{runId}</Link> },
+    { label: 'Run', value: <Link to={`/runs/${runId}`} className="font-mono text-[var(--color-accent-ink)] hover:underline">{runId}</Link> },
     { label: 'Ran at', value: tc.created_at ? formatDateTime(tc.created_at) : null },
     { label: 'Severity', value: tc.severity },
     { label: 'Feature', value: tc.feature },

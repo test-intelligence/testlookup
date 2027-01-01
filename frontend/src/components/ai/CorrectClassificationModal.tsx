@@ -127,7 +127,7 @@ export default function CorrectClassificationModal({
             Looking up the analysis…
           </p>
         ) : isError && !skipLookup ? (
-          <p className="mt-4 text-sm" style={{ color: 'var(--gate-no-go)' }}>
+          <p className="mt-4 text-sm" style={{ color: 'var(--ui-danger-ink)' }}>
             Could not look up the analysis — try again in a moment.
           </p>
         ) : !analysisId ? (

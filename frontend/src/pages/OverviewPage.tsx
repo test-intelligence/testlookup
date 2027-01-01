@@ -14,6 +14,7 @@ import { SectionErrorBoundary } from '@/components/ui/SectionErrorBoundary'
 import PageHeader from '@/components/ui/PageHeader'
 import WindowPicker from '@/components/ui/WindowPicker'
 import StatusBanner, { type BannerState } from '@/components/ui/StatusBanner'
+import { DECISION_LABEL } from '@/components/ui/statusVocabulary'
 import KpiStrip from '@/components/ui/KpiStrip'
 import MetricCard from '@/components/ui/MetricCard'
 import Disclosure from '@/components/ui/Disclosure'
@@ -79,10 +80,15 @@ type Verdict = 'GO' | 'WATCH' | 'CONDITIONAL' | 'NO_GO' | 'PENDING'
  * The verdict as the page template's one-line banner (UX redesign P3): its
  * pill, and the words after it. WATCH is a GO (the pill says so) whose words
  * flag the caution zone.
+ *
+ * Issue 992: the verdict word is the pill's, from the one vocabulary (Go /
+ * Conditional / No-Go, and Pending while nothing is decided). The yellow band
+ * is a Go with one more fact, said as a plain phrase; "go with watch" read as
+ * a fourth verdict.
  */
 const VERDICT_BANNER: Record<Verdict, { state: BannerState; headline: string; meterTone: GaugeTone }> = {
   GO: { state: 'go', headline: 'release cleared', meterTone: 'good' },
-  WATCH: { state: 'go', headline: 'go with watch', meterTone: 'watch' },
+  WATCH: { state: 'go', headline: 'release cleared, pass rate one band below the top', meterTone: 'watch' },
   CONDITIONAL: { state: 'conditional', headline: 'review before release', meterTone: 'warn' },
   NO_GO: { state: 'no_go', headline: 'release blocked by unresolved failures', meterTone: 'bad' },
   PENDING: { state: 'pending', headline: 'awaiting evidence', meterTone: 'neutral' },
@@ -261,16 +267,17 @@ function VerdictDetails({
     <>No test executions in {period}. The readiness band is graded once results land in this window.</>
   ) : verdict === 'NO_GO' ? (
     newFailures24h > 0 ? (
-      <>{newFailures24h} new failure{newFailures24h === 1 ? '' : 's'} in the last 24 h. The readiness band for {period} reads No-Go: resolve the failures before release.</>
+      <>{newFailures24h} new failure{newFailures24h === 1 ? '' : 's'} in the last 24 h. The readiness band for {period} reads {DECISION_LABEL.no_go}: resolve the failures before release.</>
     ) : (
-      <>No new failures in the last 24 h, but the readiness band for {period} still reads No-Go: the pass rate, open defects or flaky tests hold it there. Resolve them before release.</>
+      <>No new failures in the last 24 h, but the readiness band for {period} still reads {DECISION_LABEL.no_go}: the pass rate, open defects or flaky tests hold it there. Resolve them before release.</>
     )
   ) : verdict === 'CONDITIONAL' ? (
-    <>The readiness band for {period} reads Conditional: check the pass rate, open defects and flaky tests before release.</>
+    <>The readiness band for {period} reads {DECISION_LABEL.conditional}: check the pass rate, open defects and flaky tests before release.</>
   ) : verdict === 'WATCH' ? (
-    <>The readiness band for {period} reads Go with watch across {sample}: the pass rate sits one band below the top.</>
+    // Issue 992: the verdict is Go; the yellow band's extra fact is its own sentence, never a fourth verdict word.
+    <>The readiness band for {period} reads {DECISION_LABEL.go} across {sample}. <span data-verdict-note="">The pass rate sits one band below the top.</span></>
   ) : (
-    <>The readiness band for {period} reads Go across {sample}. Nothing it measures blocks a release.</>
+    <>The readiness band for {period} reads {DECISION_LABEL.go} across {sample}. Nothing it measures blocks a release.</>
   )
   return (
     <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between" data-testid="verdict-details">
@@ -281,7 +288,7 @@ function VerdictDetails({
         {verdict !== 'PENDING' && policy !== undefined && (
           <p data-verdict-policy="" className="m-0 max-w-[72ch] text-sm text-[var(--color-text-secondary)]">
             <span>{decidedBy(readinessBands(policy))}</span>{' '}
-            <Link to={policy ? `/policies/${policy.id}` : '/policies'} className="font-medium text-[var(--color-accent)] hover:underline">
+            <Link to={policy ? `/policies/${policy.id}` : '/policies'} className="font-medium text-[var(--color-accent-ink)] hover:underline">
               Open policies
             </Link>
           </p>
@@ -726,13 +733,13 @@ export default function OverviewPage() {
         >
           <Clock className="h-4 w-4 flex-shrink-0" style={{ color: 'var(--gate-conditional)' }} />
           {emptyWindow.kind === 'no-runs-at-all' ? (
-            <p className="text-sm m-0" style={{ color: 'var(--gate-conditional)' }}>
+            <p className="text-sm m-0" style={{ color: 'var(--ui-warning-ink)' }}>
               <strong>No test runs yet</strong> for {scopeLabel}. Ingest a run and the
               dashboard fills in — widening the time window will not help.
             </p>
           ) : (
             <>
-              <p className="text-sm m-0" style={{ color: 'var(--gate-conditional)' }}>
+              <p className="text-sm m-0" style={{ color: 'var(--ui-warning-ink)' }}>
                 <strong>No runs in the last {days === 1 ? '24 hours' : `${days} days`}</strong> for{' '}
                 {scopeLabel}. The most recent run was received{' '}
                 <strong>{formatAgeDays(emptyWindow.ageDays)}</strong>
@@ -745,7 +752,7 @@ export default function OverviewPage() {
                   type="button"
                   onClick={() => setDays(emptyWindow.suggestedDays as number)}
                   className="px-2.5 py-1 text-sm font-medium rounded-md border transition-colors"
-                  style={{ borderColor: 'var(--gate-conditional-border)', color: 'var(--gate-conditional)' }}
+                  style={{ borderColor: 'var(--gate-conditional-border)', color: 'var(--ui-warning-ink)' }}
                 >
                   Show last {emptyWindow.suggestedDays} days
                 </button>

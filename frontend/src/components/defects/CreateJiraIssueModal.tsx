@@ -38,8 +38,8 @@ function jiraOutcomeUnknownDetail(err: unknown): JiraOutcomeUnknownDetail | null
 const REASON_COPY: Record<string, string> = {
   // D-48: plain words, no setting name; and what still works.
   offline_mode: 'Offline mode is on, so nothing is sent to Jira. A defect can still be kept in TestLookup without a Jira issue.',
-  disabled: 'The Jira integration is disabled in Settings → Integrations.',
-  not_configured: 'Jira credentials are not configured in Settings → Integrations.',
+  disabled: 'The Jira integration is disabled in Admin → Integrations → Integrations.',
+  not_configured: 'Jira credentials are not configured in Admin → Integrations → Integrations.',
   unreachable: 'Jira could not be reached — check the domain and credentials.',
 }
 
@@ -220,7 +220,7 @@ export default function CreateJiraIssueModal({
             Assembling the pre-filled payload…
           </p>
         ) : previewError || !preview ? (
-          <p className="mt-4 text-sm" style={{ color: 'var(--ui-danger)' }}>
+          <p className="mt-4 text-sm" style={{ color: 'var(--ui-danger-ink)' }}>
             Could not assemble the defect payload — the failure may not have
             per-test rows yet. Try again in a moment.
           </p>

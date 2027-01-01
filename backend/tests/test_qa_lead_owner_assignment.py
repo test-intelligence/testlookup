@@ -137,7 +137,10 @@ async def test_assert_qa_engineer_member_rejected():
     with pytest.raises(HTTPException) as exc:
         await assert_user_is_qa_lead_on_project(db, user_id, project_id)
     assert exc.value.status_code == 400
-    assert "QA_LEAD" in exc.value.detail
+    assert exc.value.detail == (
+        f"A suite owner must be a QA Lead of the project, and this person is not one in project {project_id}. "
+        "Add them to the project as a QA Lead first, or choose someone else."
+    )
 
 
 @pytest.mark.asyncio

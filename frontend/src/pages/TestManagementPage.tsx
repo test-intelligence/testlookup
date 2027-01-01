@@ -420,12 +420,12 @@ function CaseDetailPanel({
           <span className="text-xs text-[var(--color-text-muted)]">{caseItem.test_type}</span>
           <span
             data-testid="tm-case-source"
-            className="eyebrow uppercase text-[var(--color-accent)]"
+            className="eyebrow uppercase text-[var(--color-accent-ink)]"
           >
             {isAutomation ? 'From automation' : 'Authored'}
           </span>
           {caseItem.ai_generated && (
-            <span className="text-xs text-[var(--color-purple)] flex items-center gap-0.5"><Sparkles className="h-3 w-3" /> AI</span>
+            <span className="text-xs text-[var(--color-purple-ink)] flex items-center gap-0.5"><Sparkles className="h-3 w-3" /> AI</span>
           )}
           {editedAfterApproval && (
             <span data-edited-after-approval-mark="" className="text-xs text-[var(--color-text-muted)]">edited after approval</span>
@@ -771,7 +771,7 @@ function CaseDetailPanel({
           {activeTab === 'ai_review' && (
             <div className="space-y-4">
               <div className="flex items-center justify-between">
-                <p className="text-sm text-[var(--color-text-secondary)]">Run AI analysis to score this test case and get improvement suggestions.</p>
+                <p className="text-sm text-[var(--color-text-secondary)]">Run an AI review to score this test case and get improvement suggestions.</p>
                 {canWrite ? (
                   <button onClick={handleAiReview} disabled={runningAiReview} className="btn-primary flex items-center gap-2 text-sm flex-shrink-0">
                     {runningAiReview ? <LoadingSpinner size="sm" /> : <Sparkles className="h-4 w-4" />}
@@ -1727,7 +1727,7 @@ export function TestCasesTab({
                       type="button"
                       onClick={() => topSlot.open('import')}
                       className="btn-secondary btn-sm inline-flex items-center gap-1.5"
-                      title="Import test cases from CSV, Excel, Gherkin feature files or a TestRail export"
+                      title="Import test cases from CSV, Excel, Gherkin feature files or an export of TestRail or Zephyr Scale"
                       aria-label="Import"
                     >
                       <Upload className="h-3.5 w-3.5" />{!activeCase && ' Import'}
@@ -2225,7 +2225,7 @@ function CaseRow({
             <span
               title="Discovered via an automation run — not authored in the test catalog"
               className="inline-flex items-center px-1.5 py-0 rounded-full eyebrow uppercase flex-shrink-0"
-              style={{ background: 'color-mix(in srgb, var(--color-accent) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--color-accent) 30%, transparent)', color: 'var(--color-accent)' }}
+              style={{ background: 'color-mix(in srgb, var(--color-accent) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--color-accent) 30%, transparent)', color: 'var(--color-accent-ink)' }}
             >
               Auto
             </span>
@@ -2303,16 +2303,16 @@ function CaseRow({
 
 function CaseStatusPill({ status }: { status: string }) {
   const map: Record<string, { bg: string; bd: string; fg: string; label: string; lt?: boolean }> = {
-    active:           { bg: 'color-mix(in srgb, var(--status-passed) 10%, transparent)',  bd: 'color-mix(in srgb, var(--status-passed) 30%, transparent)',  fg: 'var(--status-passed)', label: 'Active' },
-    approved:         { bg: 'color-mix(in srgb, var(--color-accent) 10%, transparent)', bd: 'color-mix(in srgb, var(--color-accent) 30%, transparent)', fg: 'var(--color-accent)', label: 'Approved' },
-    review_requested: { bg: 'color-mix(in srgb, var(--status-broken) 10%, transparent)', bd: 'color-mix(in srgb, var(--status-broken) 30%, transparent)', fg: 'var(--status-broken)', label: 'Review' },
-    under_review:     { bg: 'color-mix(in srgb, var(--status-broken) 10%, transparent)', bd: 'color-mix(in srgb, var(--status-broken) 30%, transparent)', fg: 'var(--status-broken)', label: 'Under review' },
-    needs_update:     { bg: 'color-mix(in srgb, var(--status-broken) 10%, transparent)', bd: 'color-mix(in srgb, var(--status-broken) 30%, transparent)', fg: 'var(--status-broken)', label: 'Needs update' },
+    active:           { bg: 'color-mix(in srgb, var(--status-passed) 10%, transparent)',  bd: 'color-mix(in srgb, var(--status-passed) 30%, transparent)',  fg: 'var(--status-passed-ink)', label: 'Active' },
+    approved:         { bg: 'color-mix(in srgb, var(--color-accent) 10%, transparent)', bd: 'color-mix(in srgb, var(--color-accent) 30%, transparent)', fg: 'var(--color-accent-ink)', label: 'Approved' },
+    review_requested: { bg: 'color-mix(in srgb, var(--status-broken) 10%, transparent)', bd: 'color-mix(in srgb, var(--status-broken) 30%, transparent)', fg: 'var(--status-broken-ink)', label: 'Review' },
+    under_review:     { bg: 'color-mix(in srgb, var(--status-broken) 10%, transparent)', bd: 'color-mix(in srgb, var(--status-broken) 30%, transparent)', fg: 'var(--status-broken-ink)', label: 'Under review' },
+    needs_update:     { bg: 'color-mix(in srgb, var(--status-broken) 10%, transparent)', bd: 'color-mix(in srgb, var(--status-broken) 30%, transparent)', fg: 'var(--status-broken-ink)', label: 'Needs update' },
     draft:            { bg: 'var(--color-bg-secondary)', bd: 'var(--color-border)', fg: 'var(--color-text-muted)', label: 'Draft' },
     // W29a UIX-13: the retired states on theme tokens (were a fixed stone grey).
     deprecated:       { bg: 'color-mix(in srgb, var(--color-text-muted) 12%, transparent)', bd: 'color-mix(in srgb, var(--color-text-muted) 30%, transparent)', fg: 'var(--color-text-secondary)', label: 'Deprecated', lt: true },
     archived:         { bg: 'color-mix(in srgb, var(--color-text-muted) 8%, transparent)', bd: 'color-mix(in srgb, var(--color-text-muted) 22%, transparent)', fg: 'var(--color-text-faint)', label: 'Archived' },
-    rejected:         { bg: 'color-mix(in srgb, var(--status-failed) 10%, transparent)', bd: 'color-mix(in srgb, var(--status-failed) 30%, transparent)', fg: 'var(--status-failed)', label: 'Rejected' },
+    rejected:         { bg: 'color-mix(in srgb, var(--status-failed) 10%, transparent)', bd: 'color-mix(in srgb, var(--status-failed) 30%, transparent)', fg: 'var(--status-failed-ink)', label: 'Rejected' },
   }
   const p = map[status] ?? { bg: 'var(--color-bg-secondary)', bd: 'var(--color-border)', fg: 'var(--color-text-muted)', label: status.replace(/_/g, ' ') }
   return (
@@ -2427,7 +2427,7 @@ function LastRunCell({ status, at }: { status: string | undefined; at: string | 
   }
   // Only a person records this one, in a test plan.
   if (s === 'blocked') {
-    return <span className="text-xs" style={{ color: RESULT_STATUS_TOKEN.broken.hue }}>BLOCKED · {ageLabel}</span>
+    return <span className="text-xs" style={{ color: RESULT_STATUS_TOKEN.broken.ink }}>BLOCKED · {ageLabel}</span>
   }
   return <span className="text-xs text-[var(--color-text-muted)]">{m < 1 ? ageLabel : `${ageLabel} ago`}</span>
 }
@@ -2543,6 +2543,24 @@ function PlanItemsView({ planId, onMutate, projectId = null, canWrite = false, r
       toast.error(errorSentence(err, 'The version could not be updated'))
     } finally {
       setPinning(null)
+    }
+  }
+
+  // Issue 964: which row asks whether to take its case out of the plan.
+  const [removeFor, setRemoveFor] = useState<string | null>(null)
+  const [removing, setRemoving] = useState(false)
+  const removeItem = async (item: TestPlanItem) => {
+    setRemoving(true)
+    try {
+      await testManagementService.removePlanItem(planId, item.id)
+      setRemoveFor(null)
+      await mutate()
+      onMutate()
+      toast.success('Removed from the plan')
+    } catch (err) {
+      toast.error(errorSentence(err, 'The test case could not be removed'))
+    } finally {
+      setRemoving(false)
     }
   }
 
@@ -2700,8 +2718,30 @@ function PlanItemsView({ planId, onMutate, projectId = null, canWrite = false, r
                     Record result
                   </button>
                 )}
+                {canWrite && (
+                  <button
+                    type="button"
+                    className="ml-2 whitespace-nowrap text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+                    aria-label={`Remove ${item.test_case_title || 'this test case'} from the plan`}
+                    onClick={() => setRemoveFor((open) => (open === item.id ? null : item.id))}
+                  >
+                    Remove
+                  </button>
+                )}
               </td>
             </tr>
+            {removeFor === item.id && canWrite && (
+              <InlineRowSection colSpan={6}>
+                <InlineConfirm
+                  message={<>Remove <strong>{item.test_case_title || 'this test case'}</strong> from the plan? The test case itself stays, and so do the results of earlier runs. <strong>History</strong> can bring the plan back.</>}
+                  confirmLabel="Remove"
+                  busy={removing}
+                  onConfirm={() => void removeItem(item)}
+                  onCancel={() => setRemoveFor(null)}
+                  testId="plan-item-remove-confirm"
+                />
+              </InlineRowSection>
+            )}
             {recordFor === item.id && canRecord && !item.record_refusal && (
               <InlineRowSection colSpan={6} dataAttributes={{ 'data-plan-item-record-row': item.id }}>
                 <div role="group" aria-label={`Record a result for ${item.test_case_title || 'this test case'}`} className="flex flex-wrap items-center gap-2 text-sm">
@@ -3363,7 +3403,7 @@ interface TestSuitesTabProps { projectId: string | null }
 const REVIEW_STATE_STYLES: Record<SuiteReviewState, { label: string; cls: string }> = {
   pending:       { label: 'Pending review',  cls: 'bg-[var(--status-broken-bg)] text-[var(--status-broken-ink)]' },
   confirmed:     { label: 'Confirmed',        cls: 'bg-[var(--status-passed-bg)] text-[var(--status-passed-ink)]' },
-  acknowledged:  { label: 'Acknowledged',     cls: 'bg-[var(--color-accent-bg-soft)] text-[var(--color-accent)]' },
+  acknowledged:  { label: 'Acknowledged',     cls: 'bg-[var(--color-accent-bg-soft)] text-[var(--color-accent-ink)]' },
   review_later:  { label: 'Review later',     cls: 'bg-[var(--status-flaky-bg)]/30 text-[var(--status-flaky-ink)]' },
 }
 
@@ -3720,7 +3760,7 @@ function TestSuitesTab({ projectId }: TestSuitesTabProps) {
                     {suitePageId ? (
                       <Link
                         to={`/suites/${encodeURIComponent(suitePageId)}`}
-                        className="hover:text-[var(--color-accent)] hover:underline"
+                        className="hover:text-[var(--color-accent-ink)] hover:underline"
                         onClick={e => e.stopPropagation()}
                       >
                         {suite.suite_name}
@@ -3834,7 +3874,7 @@ function TestSuitesTab({ projectId }: TestSuitesTabProps) {
                   {!isEmpty && suiteIdByName.get(suite.suite_name) && (
                     <Link
                       to={`/suites/${suiteIdByName.get(suite.suite_name)}?tab=charts`}
-                      className="text-[var(--color-accent)] hover:underline text-2xs"
+                      className="text-[var(--color-accent-ink)] hover:underline text-2xs"
                       onClick={e => e.stopPropagation()}
                       title="View per-day trend"
                     >
@@ -3962,7 +4002,7 @@ function TestSuitesTab({ projectId }: TestSuitesTabProps) {
                             {tc.test_run_id ? (
                               <Link
                                 to={`/runs/${tc.test_run_id}/tests/${tc.id}`}
-                                className="hover:text-[var(--color-accent)] hover:underline"
+                                className="hover:text-[var(--color-accent-ink)] hover:underline"
                               >
                                 {tc.test_name}
                               </Link>
@@ -4070,7 +4110,7 @@ function TestSuitesTab({ projectId }: TestSuitesTabProps) {
                           evt.event_type === 'added' ? 'bg-[var(--status-passed-bg)] text-[var(--status-passed-ink)]' :
                           evt.event_type === 'deleted' ? 'bg-[var(--status-failed-bg)] text-[var(--status-failed-ink)]' :
                           evt.event_type === 'modified' ? 'bg-[var(--status-broken-bg)] text-[var(--status-broken-ink)]' :
-                          'bg-[var(--color-accent-bg-soft)] text-[var(--color-accent)]'
+                          'bg-[var(--color-accent-bg-soft)] text-[var(--color-accent-ink)]'
                         )}>{evt.event_type}</span>
                         <span className="text-[var(--color-text-secondary)] truncate">{evt.test_name}</span>
                         {evt.details && <span className="text-[var(--color-text-faint)] truncate ml-auto">{evt.details}</span>}

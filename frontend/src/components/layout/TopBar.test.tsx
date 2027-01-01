@@ -193,7 +193,7 @@ describe('TopBar', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: /Account menu$/ }))
     const signOut = screen.getByRole('menuitem', { name: /Sign out/ })
-    expect(signOut.className).toContain('text-[var(--ui-danger)]')
+    expect(signOut.className).toContain('text-[var(--ui-danger-ink)]')
     expect(signOut.className).not.toContain('--status-failed')
   })
 
@@ -517,7 +517,9 @@ describe('TopBar', () => {
       expect(input().parentElement?.contains(list)).toBe(true)
       expect(list.closest('[role="dialog"]')).toBeNull()
       const option = within(list).getByRole('option', { name: /build-1042/ })
-      expect(option).toHaveTextContent('main · FAILED')
+      // Issue 998: the second line in words (the server sends `main · FAILED`).
+      expect(option).toHaveTextContent('Branch main · Failed')
+      expect(option).not.toHaveTextContent('FAILED')
       expect(option).toHaveTextContent('Runs')
       expect(within(list).getByRole('option', { name: /Search everything for “build”/ })).toBeInTheDocument()
 

@@ -10,6 +10,7 @@ import toast from 'react-hot-toast'
 import SearchPage from './SearchPage'
 import { SCOPE_SWITCH_LINE } from '@/components/search/searchModel'
 import { expectTemplateHeader } from '@/test/expectTemplateHeader'
+import { expectNoStoredValues } from '@/test/storedValues'
 import type { GlobalSearchResponse, GlobalSearchResult, IndexStatus } from '@/types/search'
 import type { SavedView } from '@/services/savedViewsService'
 import { useAuthStore } from '@/store/authStore'
@@ -528,11 +529,74 @@ describe('SearchPage', () => {
     expect(await screen.findByText('order_history_loads')).toBeInTheDocument()
     // Assert after result rows settle so this cannot pass against the
     // pre-response fallback and then regress when `search_type` is applied.
-    // The results header names the retrieval the API reports it ran.
-    expect(screen.getByText('keyword', { exact: true }).tagName).toBe('CODE')
+    // The results header names the retrieval the API reports it ran (issue 998: in words, not the stored mode).
+    expect(document.querySelector('[data-search-answered-by]')).toHaveTextContent(/^Keyword search$/)
+    expect(document.querySelector('[data-search-answered-by]')).toHaveAttribute('title', 'keyword')
+    // Issue 998: the rows' second line reads in words; the server's own line is the title.
+    const line = within(screen.getByText('order_history_loads').closest('button') as HTMLElement)
+      .getByText(/^Test · /)
+    expect(line).toHaveAttribute('data-search-result-line', 'test_case')
+    expect(line).toHaveTextContent(/^Test · Suite orders-ui · Passed/)
+    expect(line).toHaveAttribute('title', 'orders-ui · PASSED')
     expect(mockGlobalSearch).toHaveBeenCalledWith(
       expect.objectContaining({ q: 'loads', page: 1, size: 25 }),
     )
+  })
+
+  // Issue 998 (the place PR 1003 left): a result's second line is written by the server from stored values
+  // (`Checkout · FAILED`, `PRODUCT_BUG · OPEN`, `2.4.0 · active`). The page reads it in words; the stored line
+  // stays in the row's title. One row per kind, each as `global_search_service.py` writes it.
+  it('issue 998: every kind of result reads in words; no stored kind, status or category is printed', async () => {
+    const row = (entity_type: GlobalSearchResult['entity_type'], title: string, subtitle: string, metadata: Record<string, unknown> = {}) =>
+      makeResult({ entity_type, entity_id: `id-${entity_type}-${title}`, title, subtitle, metadata, navigation_url: `/x/${title}` })
+    mockGlobalSearch.mockResolvedValue({
+      ...makeResponse([
+        row('test_case', 'checkout completes', 'Payments · FAILED · 3 runs', { status: 'FAILED', suite_name: 'Payments' }),
+        row('test_case', 'login works', 'No suite · BROKEN', { status: 'BROKEN' }),
+        row('test_case', 'skipped on mobile', 'E2E Suite · SKIPPED', { status: 'SKIPPED' }),
+        row('test_run', 'Build 1042', 'main · IN_PROGRESS · no pass rate yet', { status: 'IN_PROGRESS' }),
+        row('test_run', 'Build 1041', 'no branch · PASSED · 98% pass rate', { status: 'PASSED', pass_rate: 98 }),
+        row('suite', 'Payments', '12 test executions'),
+        row('defect', 'Cart total is wrong', 'PRODUCT_BUG · OPEN'),
+        row('defect', 'Pod evicted', 'INFRASTRUCTURE · IN_PROGRESS'),
+        row('flaky_test', 'retry banner', '45% failure rate over 20 runs'),
+        row('release', 'Autumn release', '2.4.0 · active', { status: 'active' }),
+        row('release', 'Next', 'no version · IN_PROGRESS', { status: 'IN_PROGRESS' }),
+      ]),
+      search_type: 'hybrid',
+      result_status: 'partial',
+      counts_are_exact: false,
+      failed_entity_types: ['flaky_test', 'test_run'],
+    })
+
+    renderAt('/search?q=loads&mode=keyword&scope=all')
+
+    const lines = () => Array.from(document.querySelectorAll('[data-search-result-line]'), (line) => line.textContent)
+    await waitFor(() => expect(lines()).toHaveLength(11))
+    // Positive controls: the lines are there, in words, names kept with their noun.
+    expect(lines()).toEqual([
+      'Test · Suite Payments · Failed · 3 runs · GoogleSearch',
+      'Test · No suite · Broken · GoogleSearch',
+      'Test · E2E Suite · Skipped · GoogleSearch',
+      'Run · Branch main · In progress · No pass rate yet · GoogleSearch',
+      'Run · No branch · Passed · 98% pass rate · GoogleSearch',
+      'Suite · 12 test executions · GoogleSearch',
+      'Defect · Product bug · Open · GoogleSearch',
+      'Defect · Infrastructure · In progress · GoogleSearch',
+      'Flaky test · 45% failure rate over 20 runs · GoogleSearch',
+      'Release · Version 2.4.0 · Active · GoogleSearch',
+      'Release · No version · In progress · GoogleSearch',
+    ])
+    // The stored line is one hover away, and only there.
+    expect(document.querySelector('[data-search-result-line="defect"]')).toHaveAttribute('title', 'PRODUCT_BUG · OPEN')
+    expect(document.querySelector('[data-search-answered-by]')).toHaveTextContent(/^Hybrid search$/)
+    const card = (document.querySelector('[data-search-answered-by]') as HTMLElement).closest('.card') as HTMLElement
+    expect(card.querySelectorAll('[data-search-result-line]')).toHaveLength(11)
+    expectNoStoredValues(card)
+    // The banner names the sources that failed by their labels.
+    const banner = screen.getByRole('status')
+    expect(banner).toHaveTextContent('Some search sources were unavailable: Flaky tests, Runs.')
+    expectNoStoredValues(banner)
   })
 
   it('labels capped or failed search results as lower bounds', async () => {
@@ -547,7 +611,7 @@ describe('SearchPage', () => {
     renderAt('/search?q=loads&scope=all')
 
     expect(await screen.findByRole('status')).toHaveTextContent(
-      'Some search sources were unavailable: defect. Counts shown are lower bounds.',
+      'Some search sources were unavailable: Defects. Counts shown are lower bounds.',
     )
     expect(screen.getByText('50+')).toBeInTheDocument()
     expect(screen.getByText(/of at least 50/)).toBeInTheDocument()

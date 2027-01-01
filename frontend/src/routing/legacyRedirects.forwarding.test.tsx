@@ -9,7 +9,7 @@ import { render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 
-import { IntelligenceRedirect } from './legacyRedirects'
+import { IntelligenceRedirect, UnmatchedPath } from './legacyRedirects'
 
 function Where() {
   const { pathname, search } = useLocation()
@@ -39,5 +39,31 @@ describe('/intelligence forwards its filters to /runs (FAIL-05)', () => {
 
   it('no query: plain /runs', () => {
     expect(landAt('/intelligence')).toBe('/runs')
+  })
+})
+
+describe('the run link of GitHub and GitLab messages already posted (issue 950)', () => {
+  const land = (at: string) => {
+    function Where() {
+      const { pathname, search } = useLocation()
+      return <output>{pathname + search}</output>
+    }
+    const { unmount } = render(
+      <MemoryRouter initialEntries={[at]}>
+        <Routes><Route path="/runs/:id" element={<Where />} /><Route path="*" element={<UnmatchedPath />} /></Routes>
+      </MemoryRouter>,
+    )
+    const text = document.querySelector('output')?.textContent ?? null
+    unmount()
+    return text
+  }
+  const id = '7d3c1e02-8a0f-4c55-9d1b-2f6f0a9b1c3d'
+
+  it('opens the run\'s Analysis tab', () => {
+    expect(land(`/intelligence/${id}`)).toBe(`/runs/${id}?tab=analysis`)
+  })
+
+  it('leaves a path that is no run link to the not-found page', () => {
+    expect(land('/intelligence/reports')).toBeNull()
   })
 })

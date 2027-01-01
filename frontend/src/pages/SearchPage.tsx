@@ -82,6 +82,7 @@ import { ALL_PROJECTS_ID, useProjectStore } from '@/store/projectStore'
 import { useAuthStore } from '@/store/authStore'
 import { searchService } from '@/services/searchService'
 import { formatNumber } from '@/utils/formatters'
+import { searchKindLabel, searchModeLabel, searchSubtitle } from '@/content/labels'
 import type {
   GlobalSearchResult, IndexStatus, RecentSearch, SearchEntityType, SearchParsedFilter, SearchSuggestion,
 } from '@/types/search'
@@ -295,7 +296,7 @@ function Chip({
       style={{
         background: active ? 'color-mix(in srgb, var(--color-accent) 14%, transparent)' : 'transparent',
         borderColor: active ? 'color-mix(in srgb, var(--color-accent) 30%, transparent)' : 'var(--color-border)',
-        color: active ? 'var(--color-accent)' : 'var(--color-text-muted)',
+        color: active ? 'var(--color-accent-ink)' : 'var(--color-text-muted)',
         opacity: disabled ? 0.45 : 1,
         cursor: disabled ? 'not-allowed' : 'pointer',
       }}
@@ -876,7 +877,7 @@ export default function SearchPage() {
           className="mb-3 rounded-md border border-[var(--status-broken-bd)] bg-[var(--status-broken-bg)] px-3 py-2 text-xs text-[var(--ui-warning-ink)]"
         >
           {response.failed_entity_types?.length
-            ? `Some search sources were unavailable: ${response.failed_entity_types.join(', ')}. `
+            ? `Some search sources were unavailable: ${response.failed_entity_types.map((kind) => searchKindLabel(kind, true)).join(', ')}. `
             : 'Search sampled the most relevant matches. '}
           Counts shown are lower bounds.
         </div>
@@ -913,8 +914,9 @@ export default function SearchPage() {
             rightSlot={
               <>
                 {saveButton}
-                <span className="font-mono">
-                  <code className="text-2xs">{response.search_type}</code>
+                {/* Issue 998: how the search was answered, in words (the stored mode stays in the title). */}
+                <span>
+                  <span data-search-answered-by="" title={response.search_type}>{searchModeLabel(response.search_type)} search</span>
                   {' · '}
                   showing {((response.page - 1) * response.size) + 1}–{((response.page - 1) * response.size) + response.items.length} of {response.counts_are_exact === false ? 'at least ' : ''}{response.total}
                 </span>
@@ -1024,6 +1026,9 @@ export default function SearchPage() {
 function ResultRow({ row, onOpen }: { row: GlobalSearchResult; onOpen: () => void }) {
   const Icon = ENTITY_ICON[row.entity_type] ?? SearchIcon
   const palette = ENTITY_PALETTE[row.entity_type] ?? { bg: 'var(--color-bg-secondary)', fg: 'var(--color-text-muted)' }
+  // Issue 998: the second line reads in words ("Test · Suite Checkout · Failed"); what the server sent
+  // ("Checkout · FAILED") stays in the line's title for whoever needs the stored values.
+  const subtitle = searchSubtitle(row)
   return (
     <button
       type="button"
@@ -1036,9 +1041,9 @@ function ResultRow({ row, onOpen }: { row: GlobalSearchResult; onOpen: () => voi
       </span>
       <div className="min-w-0">
         <div className="text-sm text-[var(--color-text)] truncate font-medium">{row.title}</div>
-        <div className="text-2xs text-[var(--color-text-muted)] truncate">
-          {row.entity_type.replace('_', ' ')}
-          {row.subtitle ? <> · {row.subtitle}</> : null}
+        <div className="text-2xs text-[var(--color-text-muted)] truncate" data-search-result-line={row.entity_type} title={row.subtitle || undefined}>
+          {searchKindLabel(row.entity_type)}
+          {subtitle ? <> · {subtitle}</> : null}
           {row.project_name ? <> · {row.project_name}</> : null}
         </div>
       </div>

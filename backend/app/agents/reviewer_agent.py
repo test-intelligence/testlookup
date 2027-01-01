@@ -1,6 +1,7 @@
 """Generic reviewer with deterministic and bounded independent model checks."""
 from __future__ import annotations
 
+import asyncio
 import json
 import math
 import re
@@ -367,7 +368,7 @@ async def _self_consistency_check(
     )
     try:
         llm = await get_llm(endpoint=endpoint)
-        response = await llm.ainvoke(prompt)
+        response = await asyncio.wait_for(llm.ainvoke(prompt), timeout=60.0)
         parsed, error = parse_llm_json(
             _response_text(response),
             expected_keys=["reference_ids", "numeric_facts"],
@@ -430,7 +431,7 @@ async def _second_model_check(
     )
     try:
         llm = await get_llm(endpoint=endpoint)
-        response = await llm.ainvoke(prompt)
+        response = await asyncio.wait_for(llm.ainvoke(prompt), timeout=60.0)
         parsed, error = parse_llm_json(
             _response_text(response),
             expected_keys=[
@@ -689,7 +690,11 @@ class ReviewerAgent(BaseAgent):
                             step, payload, endpoint=endpoint
                         )
                         model_checks.append(check)
-                        second_model = observed_model
+                        if observed_model is not None and (
+                            second_model is None
+                            or observed_model.agreement_score < second_model.agreement_score
+                        ):
+                            second_model = observed_model
                         model_disagreements.extend(observed_disagreements)
             verdict = _verdict_with_model_checks(
                 verdict,

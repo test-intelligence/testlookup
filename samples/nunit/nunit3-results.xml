@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<test-run id="0" runstate="Runnable" testcasecount="6" result="Failed" total="6" passed="3" failed="2" warnings="0" inconclusive="0" skipped="1" asserts="5" engine-version="3.16.3.0" clr-version="8.0.8" start-time="2026-10-14 10:00:00Z" end-time="2026-10-14 10:00:01Z" duration="0.812000">
+  <test-suite type="Assembly" id="0-1100" name="Shipping.Tests.dll" fullname="/src/Shipping.Tests/bin/Shipping.Tests.dll" runstate="Runnable" testcasecount="6" result="Failed" site="Child" start-time="2026-10-14T10:00:00.1000000Z" end-time="2026-10-14T10:00:00.8000000Z" duration="0.700000" total="6" passed="3" failed="2" warnings="0" inconclusive="0" skipped="1" asserts="5">
+    <test-suite type="TestSuite" id="0-1101" name="Shipping" fullname="Shipping" runstate="Runnable" testcasecount="6" result="Failed" site="Child" start-time="2026-10-14T10:00:00.2000000Z" end-time="2026-10-14T10:00:00.7500000Z" duration="0.550000" total="6" passed="3" failed="2" warnings="0" inconclusive="0" skipped="1" asserts="5">
+      <test-suite type="TestFixture" id="0-1102" name="RateTests" fullname="Shipping.Tests.RateTests" classname="Shipping.Tests.RateTests" runstate="Runnable" testcasecount="3" result="Failed" site="Child" start-time="2026-10-14T10:00:00.2500000Z" end-time="2026-10-14T10:00:00.7000000Z" duration="0.200000" total="3" passed="2" failed="1" warnings="0" inconclusive="0" skipped="0" asserts="3">
+        <test-case id="0-1001" name="StandardRateForSmallParcel" fullname="Shipping.Tests.RateTests.StandardRateForSmallParcel" methodname="StandardRateForSmallParcel" classname="Shipping.Tests.RateTests" runstate="Runnable" result="Passed" start-time="2026-10-14T10:00:00.3000000Z" end-time="2026-10-14T10:00:00.3420000Z" duration="0.042000" asserts="1" />
+        <test-case id="0-1002" name="ExpressRateAddsSurcharge" fullname="Shipping.Tests.RateTests.ExpressRateAddsSurcharge" methodname="ExpressRateAddsSurcharge" classname="Shipping.Tests.RateTests" runstate="Runnable" result="Passed" start-time="2026-10-14T10:00:00.3500000Z" end-time="2026-10-14T10:00:00.3880000Z" duration="0.038000" asserts="1" />
+        <test-case id="0-1003" name="FreeShippingAboveThreshold" fullname="Shipping.Tests.RateTests.FreeShippingAboveThreshold" methodname="FreeShippingAboveThreshold" classname="Shipping.Tests.RateTests" runstate="Runnable" result="Failed" start-time="2026-10-14T10:00:00.4000000Z" end-time="2026-10-14T10:00:00.4510000Z" duration="0.051000" asserts="1">
+          <failure>
+            <message><![CDATA[  Expected: 0.00m
+  But was:  4.90m
+]]></message>
+            <stack-trace><![CDATA[   at Shipping.Tests.RateTests.FreeShippingAboveThreshold() in /src/Shipping.Tests/RateTests.cs:line 47
+]]></stack-trace>
+          </failure>
+        </test-case>
+      </test-suite>
+      <test-suite type="TestFixture" id="0-1103" name="LabelTests" fullname="Shipping.Tests.LabelTests" classname="Shipping.Tests.LabelTests" runstate="Runnable" testcasecount="3" result="Failed" site="Child" start-time="2026-10-14T10:00:00.2500000Z" end-time="2026-10-14T10:00:00.7000000Z" duration="0.200000" total="3" passed="1" failed="1" warnings="0" inconclusive="0" skipped="1" asserts="2">
+        <test-case id="0-1004" name="PrintsRecipientAddress" fullname="Shipping.Tests.LabelTests.PrintsRecipientAddress" methodname="PrintsRecipientAddress" classname="Shipping.Tests.LabelTests" runstate="Runnable" result="Passed" start-time="2026-10-14T10:00:00.5000000Z" end-time="2026-10-14T10:00:00.5270000Z" duration="0.027000" asserts="1" />
+        <test-case id="0-1005" name="RejectsUnknownCountry" fullname="Shipping.Tests.LabelTests.RejectsUnknownCountry" methodname="RejectsUnknownCountry" classname="Shipping.Tests.LabelTests" runstate="Runnable" result="Failed" label="Error" start-time="2026-10-14T10:00:00.5500000Z" end-time="2026-10-14T10:00:00.5690000Z" duration="0.019000" asserts="1">
+          <failure>
+            <message><![CDATA[System.NullReferenceException : Object reference not set to an instance of an object.]]></message>
+            <stack-trace><![CDATA[   at Shipping.LabelPrinter.CountryName(String code) in /src/Shipping/LabelPrinter.cs:line 62
+   at Shipping.Tests.LabelTests.RejectsUnknownCountry() in /src/Shipping.Tests/LabelTests.cs:line 33
+]]></stack-trace>
+          </failure>
+        </test-case>
+        <test-case id="0-1006" name="PrintsCustomsForm" fullname="Shipping.Tests.LabelTests.PrintsCustomsForm" methodname="PrintsCustomsForm" classname="Shipping.Tests.LabelTests" runstate="Ignored" result="Skipped" label="Ignored" start-time="2026-10-14T10:00:00.6000000Z" end-time="2026-10-14T10:00:00.6000120Z" duration="0.000012" asserts="0">
+          <reason>
+            <message><![CDATA[Customs forms are not designed yet]]></message>
+          </reason>
+        </test-case>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

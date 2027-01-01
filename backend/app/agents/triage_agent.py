@@ -313,8 +313,8 @@ class DefectTriageAgent(BaseAgent):
         - Otherwise, atomically insert a new one.
         This prevents duplicate defects from concurrent pipeline runs.
 
-        ``jira_cfg`` is the Jira config the stage resolved (Settings >
-        Integrations); ``None`` resolves it here (W10 INT-01).
+        ``jira_cfg`` is the Jira config the stage resolved (Admin →
+        Integrations → Integrations); ``None`` resolves it here (W10 INT-01).
         """
         async with AsyncSessionLocal() as db:
             # Look up test case name
@@ -547,7 +547,7 @@ class DefectTriageAgent(BaseAgent):
         return marked
 
     async def _jira_config(self) -> dict:
-        """The Jira config saved in Settings > Integrations (W10 INT-01).
+        """The Jira config saved in Admin → Integrations → Integrations (W10 INT-01).
 
         Read on a short session that is closed before any Jira call; a failed
         read falls back to the environment (``jira_client.env_jira_config``).

@@ -21,9 +21,16 @@ import { ALL_PROJECTS_ID, useProjectStore } from '@/store/projectStore'
 import { copyTextToClipboard } from '@/utils/clipboard'
 import { formatCompactDateTime } from '@/utils/formatters'
 import type { ApiKey, ApiKeyCreatedResponse } from '@/types/apiKey'
-import { streamIngestCommand } from './apiKeysCurl'
+import { readRunsCommand, streamIngestCommand } from './apiKeysCurl'
 
 const STREAM_WRITE_SCOPE = 'stream:write'
+const READ_SCOPE = 'project:read'
+
+/** What a project key may do, one scope each (issue 955). Every scope is on "My API keys" and in the API. */
+const KEY_ACCESS = [
+  { scope: STREAM_WRITE_SCOPE, label: 'Upload results from CI' },
+  { scope: READ_SCOPE, label: 'Read only' },
+] as const
 
 /**
  * Two API-key surfaces, named apart (UX redesign P5 item 3): this page is the
@@ -81,6 +88,7 @@ function GenerateKeyForm({
 }) {
   const [name, setName] = useState('')
   const [expiresDays, setExpiresDays] = useState<number | ''>(90)
+  const [scope, setScope] = useState<string>(STREAM_WRITE_SCOPE)
   const [submitting, setSubmitting] = useState(false)
 
   const submit = async (e: React.FormEvent) => {
@@ -90,7 +98,7 @@ function GenerateKeyForm({
     try {
       const created = await apiKeyService.create({
         name: name.trim(),
-        scopes: [STREAM_WRITE_SCOPE],
+        scopes: [scope],
         project_id: projectId,
         expires_days: typeof expiresDays === 'number' ? expiresDays : null,
       })
@@ -113,7 +121,7 @@ function GenerateKeyForm({
         <div>
           <h3 className="text-sm font-semibold text-[var(--color-text)]">Generate streaming key</h3>
           <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
-            Project-scoped key with the <code className="px-1 bg-[var(--color-bg-secondary)] rounded">{STREAM_WRITE_SCOPE}</code> scope.
+            Project-scoped key with the <code className="px-1 bg-[var(--color-bg-secondary)] rounded">{scope}</code> scope.
             Bound to <span className="text-[var(--color-text-secondary)]">{projectLabel}</span>.
           </p>
         </div>
@@ -127,7 +135,17 @@ function GenerateKeyForm({
         </button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <label className="space-y-1">
+          <span className="text-xs uppercase tracking-wider text-[var(--color-text-muted)]">Access</span>
+          <select
+            value={scope}
+            onChange={e => setScope(e.target.value)}
+            className="w-full bg-[var(--color-bg-secondary)] border border-[var(--color-border)] text-[var(--color-text)] text-sm rounded px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-[var(--color-ring)]"
+          >
+            {KEY_ACCESS.map(a => <option key={a.scope} value={a.scope}>{a.label}</option>)}
+          </select>
+        </label>
         <label className="space-y-1">
           <span className="text-xs uppercase tracking-wider text-[var(--color-text-muted)]">Name</span>
           <input
@@ -214,9 +232,13 @@ testlookup.launch=Smoke suite
     [created.raw_key, baseUrl, projectLabel],
   )
 
+  // The files and the Python example send results, which a read-only key may not.
+  const uploads = created.scopes.length === 0 || created.scopes.includes(STREAM_WRITE_SCOPE)
   const curlSnippet = useMemo(
-    () => streamIngestCommand(created.raw_key, baseUrl),
-    [created.raw_key, baseUrl],
+    () => (uploads
+      ? streamIngestCommand(created.raw_key, baseUrl)
+      : readRunsCommand(created.raw_key, baseUrl, created.project_id ?? '')),
+    [uploads, created.raw_key, created.project_id, baseUrl],
   )
 
   const pythonSnippet = useMemo(
@@ -247,7 +269,7 @@ asyncio.run(main())`,
       headingLevel={3}
       description={
         <p className="m-0 text-xs">
-          Copy the key now — it won't be shown again. Store it in your CI secret manager.
+          Copy the key now — it won't be shown again. Store it in {uploads ? 'your CI secret manager' : 'a secret manager'}.
         </p>
       }
       onClose={onClose}
@@ -272,7 +294,7 @@ asyncio.run(main())`,
           </div>
         </div>
 
-        <div className="space-y-2">
+        {uploads && <div className="space-y-2">
           <div className="flex items-center justify-between">
             <p className="text-xs uppercase tracking-wider text-[var(--color-text-muted)]">testlookup.properties</p>
             <CopyButton value={propertiesSnippet} label="Copy file" />
@@ -280,7 +302,7 @@ asyncio.run(main())`,
           <pre className="overflow-x-auto rounded border border-[var(--color-border)] bg-[var(--color-bg-secondary)] p-3 text-xs text-[var(--color-text-secondary)]">
             {propertiesSnippet}
           </pre>
-        </div>
+        </div>}
 
         <div className="space-y-2">
           <div className="flex items-center justify-between">
@@ -292,7 +314,7 @@ asyncio.run(main())`,
           </pre>
         </div>
 
-        <div className="space-y-2">
+        {uploads && <div className="space-y-2">
           <div className="flex items-center justify-between">
             <p className="text-xs uppercase tracking-wider text-[var(--color-text-muted)]">Python (testlookup-reporter ≥ 1.1)</p>
             <CopyButton value={pythonSnippet} label="Copy snippet" />
@@ -300,7 +322,7 @@ asyncio.run(main())`,
           <pre className="overflow-x-auto rounded border border-[var(--color-border)] bg-[var(--color-bg-secondary)] p-3 text-xs text-[var(--color-text-secondary)]">
             {pythonSnippet}
           </pre>
-        </div>
+        </div>}
       </div>
     </InlineFormSection>
   )
@@ -394,7 +416,7 @@ function ApiKeysPageContent({ isAdmin }: { isAdmin: boolean }) {
 
       <p data-my-api-keys-pointer="" className="text-xs text-[var(--color-text-muted)]">
         Keys you own yourself, for your own scripts and pipelines, are under{' '}
-        <Link to={MY_API_KEYS_HREF} className="text-[var(--color-accent)] hover:underline">My API keys</Link>.
+        <Link to={MY_API_KEYS_HREF} className="text-[var(--color-accent-ink)] hover:underline">My API keys</Link>.
       </p>
 
       {!isAdmin && (

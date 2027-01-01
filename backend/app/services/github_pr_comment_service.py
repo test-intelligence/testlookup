@@ -314,7 +314,7 @@ def _build_comment_body(
     icon = "✅" if green else "❌"
 
     base_url = (getattr(settings, "PUBLIC_BASE_URL", "") or "").rstrip("/")
-    intel_path = f"/intelligence/{run.id}"
+    intel_path = f"/runs/{run.id}/intelligence"
     deep_link = f"{base_url}{intel_path}" if base_url else None
 
     proj_label = project_name or "TestLookup"

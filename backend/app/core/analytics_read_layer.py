@@ -1032,11 +1032,15 @@ def _rate_limit_key(request: Request) -> str:
     # The path is in the key as well: slowapi derives its storage key from
     # key_func plus the limit STRING, so two routes sharing a limit string
     # would otherwise share one budget.
-    return f"{principal}|{routed_path(request)}"
+    scope = getattr(request.state, "analytics_limit_scope", None) or routed_path(request)
+    return f"{principal}|{scope}"
 
 
-def _limiter_for(route: str, limit: str) -> Any:
+def _limiter_for(route: str, limit: str, one_budget: bool = False) -> Any:
     """One decorated callable per (route, limit), built ONCE.
+
+    slowapi adds the request path to its key as well, unless the limit is a
+    shared one with a scope of its own: ``one_budget`` needs that.
 
     Re-decorating per request appends to slowapi's ``_route_limits`` list for
     that function name, so request N evaluates N limits against one counter --
@@ -1053,7 +1057,10 @@ def _limiter_for(route: str, limit: str) -> Any:
         _limited.__name__ = "analytics_rate_limit_" + re.sub(
             r"[^a-z0-9]+", "_", f"{route}_{limit}".lower()
         ).strip("_")
-        built = limiter.limit(limit, key_func=_rate_limit_key)(_limited)
+        built = (
+            limiter.shared_limit(limit, scope=route, key_func=_rate_limit_key)
+            if one_budget else limiter.limit(limit, key_func=_rate_limit_key)
+        )(_limited)
         _LIMITERS[key] = built
     return built
 
@@ -1067,9 +1074,14 @@ def _retry_after(exc: Any) -> int:
 
 
 async def enforce_rate_limit(
-    request: Request, user: Any, *, route: str, limit: Optional[str]
+    request: Request, user: Any, *, route: str, limit: Optional[str], one_budget: bool = False
 ) -> None:
-    """Raise 429 with ``Retry-After`` when this principal is over the limit."""
+    """Raise 429 with ``Retry-After`` when this principal is over the limit.
+
+    The budget is per request path, so a route with an id in its path counts
+    each id apart. ``one_budget`` counts them together, for a write whose cost
+    does not depend on which id is named.
+    """
     if limit is None:
         # An explicit "no limit on this route" is not overridden by the
         # registry: the decorator is the statement of record for a route that
@@ -1082,7 +1094,8 @@ async def enforce_rate_limit(
 
     try:
         request.state.analytics_principal = principal_of(request, user)
-        limited = _limiter_for(route, resolved)
+        request.state.analytics_limit_scope = route if one_budget else None
+        limited = _limiter_for(route, resolved, one_budget)
         await limited(request)
     except RateLimitExceeded as exc:
         retry = _retry_after(exc)

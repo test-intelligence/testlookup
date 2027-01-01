@@ -51,7 +51,7 @@ class AnalysisMode:
 
 class ConfiguredMode(NamedTuple):
     """The CONFIGURED analysis mode (before ``auto`` is resolved) and where it
-    came from: ``"ai_config"`` (stored on Settings > AI) | ``"env_default"``."""
+    came from: ``"ai_config"`` (stored on Admin → AI → AI configuration) | ``"env_default"``."""
 
     mode: str
     source: str
@@ -301,9 +301,9 @@ async def classify_root_cause_tiered(
         step_budget=step_budget,
     )
     if decision.action != "escalate" or decision.choice.endpoint is None:
-        if trigger != "low_confidence":
-            # The small model was sure: without the large one the test lacks the
-            # fuller explanation, not a verdict.
+        if decision.action == "accept" or trigger != "low_confidence":
+            # Either the escalation policy explicitly accepted the SLM verdict
+            # or the small model was already sure (multi-artifact explanation only).
             classification["_routing"] = {
                 **classifier_routing,
                 "escalation_trigger": trigger,
@@ -422,7 +422,7 @@ async def _probe_ollama_model_async(
 ) -> bool | None:
     """Async, non-blocking probe for Ollama model availability.
 
-    Probes the EFFECTIVE provider/model (Settings > AI over env): the explicit
+    Probes the EFFECTIVE provider/model (Admin → AI → AI configuration over env): the explicit
     arguments, else the module caches refresh_analysis_mode_from_cache() writes,
     else env. Returns True if the model is installed, False if it cannot be
     used, None only when the provider is not Ollama.

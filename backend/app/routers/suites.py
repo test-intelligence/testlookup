@@ -33,6 +33,7 @@ from app.core.deps import (
     refuse_write_to_unknown_project,
     require_role,
 )
+from app.core.refusal_wording import NO_PROJECT_ACCESS_DETAIL
 from app.db.postgres import get_db
 from app.models.postgres import User, UserRole
 from app.models.schemas import (
@@ -78,7 +79,7 @@ async def _enforce_project_access(
     if accessible is None:
         return  # ADMIN — sees everything.
     if project_id not in accessible:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=NO_PROJECT_ACCESS_DETAIL)
 
 
 def _canonical_to_response(
@@ -203,7 +204,7 @@ async def list_suites(
     accessible = await get_accessible_project_ids(db, current_user)
     if project_id is not None:
         if accessible is not None and project_id not in accessible:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=NO_PROJECT_ACCESS_DETAIL)
         project_ids: Optional[list[uuid.UUID]] = [project_id]
     else:
         project_ids = None if accessible is None else list(accessible)
@@ -453,7 +454,7 @@ async def list_canonical_cases(
     accessible = await get_accessible_project_ids(db, current_user)
     if project_id is not None:
         if accessible is not None and project_id not in accessible:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=NO_PROJECT_ACCESS_DETAIL)
         project_ids: Optional[list[uuid.UUID]] = [project_id]
     else:
         project_ids = None if accessible is None else list(accessible)
@@ -491,7 +492,7 @@ async def list_orphaned_canonical_cases(
     accessible = await get_accessible_project_ids(db, current_user)
     if project_id is not None:
         if accessible is not None and project_id not in accessible:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=NO_PROJECT_ACCESS_DETAIL)
         project_ids: Optional[list[uuid.UUID]] = [project_id]
     else:
         project_ids = None if accessible is None else list(accessible)

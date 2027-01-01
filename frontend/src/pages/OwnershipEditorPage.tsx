@@ -271,7 +271,7 @@ function OwnershipEditor({ projectId }: { projectId: string | null }) {
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-2.5 py-1 text-[var(--color-text)]">
             Team: {teamFilter}{' '}
             <span aria-hidden="true" className="text-[var(--color-text-muted)]">·</span>{' '}
-            <button type="button" onClick={clearTeamFilter} className="text-[var(--color-accent)] hover:underline">
+            <button type="button" onClick={clearTeamFilter} className="text-[var(--color-accent-ink)] hover:underline">
               Show all
             </button>
           </span>
@@ -304,7 +304,7 @@ function OwnershipEditor({ projectId }: { projectId: string | null }) {
               <span className="text-[var(--color-text-secondary)] truncate flex items-center gap-1.5">
                 {rule.service_name === CODEOWNERS_SERVICE ? (
                   <span
-                    className="inline-flex items-center px-1.5 py-0.5 rounded text-2xs font-medium bg-[color-mix(in srgb, var(--color-accent) 14%, transparent)] text-[var(--color-accent)] border border-[color-mix(in srgb, var(--color-accent) 30%, transparent)]"
+                    className="inline-flex items-center px-1.5 py-0.5 rounded text-2xs font-medium bg-[color-mix(in srgb, var(--color-accent) 14%, transparent)] text-[var(--color-accent-ink)] border border-[color-mix(in srgb, var(--color-accent) 30%, transparent)]"
                     title="Imported from a CODEOWNERS file"
                   >
                     CODEOWNERS
@@ -349,7 +349,7 @@ function OwnershipEditor({ projectId }: { projectId: string | null }) {
 
       <p data-team-channels-link="" className="text-sm text-[var(--color-text-muted)]">
         To send a team&apos;s alerts to its own Slack, Teams or email channel, use{' '}
-        <ScopedLink to="/settings/team-channels" hintInTitleOnly className="text-[var(--color-accent)] hover:underline">Team channels</ScopedLink>.
+        <ScopedLink to="/settings/team-channels" hintInTitleOnly className="text-[var(--color-accent-ink)] hover:underline">Team channels</ScopedLink>.
       </p>
 
       {/* Help section */}
@@ -462,7 +462,7 @@ function ImportCodeownersDialog({
                 className={clsx(
                   'px-3 py-1.5 text-xs rounded-full border transition-colors',
                   active
-                    ? 'bg-[color-mix(in srgb, var(--color-accent) 14%, transparent)] border-[color-mix(in srgb, var(--color-accent) 30%, transparent)] text-[var(--color-accent)]'
+                    ? 'bg-[color-mix(in srgb, var(--color-accent) 14%, transparent)] border-[color-mix(in srgb, var(--color-accent) 30%, transparent)] text-[var(--color-accent-ink)]'
                     : 'border-[var(--color-border)] text-[var(--color-text-muted)] hover:bg-[var(--color-bg-hover)]',
                 )}
               >

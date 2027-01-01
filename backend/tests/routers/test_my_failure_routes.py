@@ -145,7 +145,11 @@ async def test_a_failure_is_not_handed_on_without_the_role_or_to_just_anyone(cli
     for person in (engineer, outsider):
         assert (await _reassign(client, person, failure.id, engineer)).status_code == 403
         options = await client.get(f"{INBOX}/{failure.id}/reassign-options", headers=auth(person))
-        assert (options.status_code, "requires QA_LEAD" in options.json()["detail"]) == (403, True)
+        assert (options.status_code, options.json()["detail"]) == (
+            403,
+            "This needs the QA Lead role or higher in this project to reassign a failed test. Your role in this "
+            "project is lower; ask a project QA lead or an administrator to raise it.",
+        )
     for person in (outsider, await make_user(sessions, UserRole.QA_LEAD, project)):
         refused = await _reassign(client, lead, failure.id, person)
         assert (refused.status_code, "New assignee must be" in refused.json()["detail"]) == (422, True)

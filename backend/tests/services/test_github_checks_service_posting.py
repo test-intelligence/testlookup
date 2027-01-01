@@ -106,7 +106,7 @@ async def test_a_failed_run_is_posted_to_its_own_projects_repo(maker, online, mo
     assert "1/2 passed (50.0%)" in body["output"]["title"]  # skipped is not executed
     assert "**Newly failed:** 1" in body["output"]["summary"]
     assert "test_b" in body["output"]["text"]
-    assert body["details_url"] == f"https://tl.example/intelligence/{run}"
+    assert body["details_url"] == f"https://tl.example/runs/{run}/intelligence"
     row = await _row(maker, mine)
     assert row.last_posted_at is not None and row.last_error is None
     assert (await _row(maker, other)).last_posted_at is None

@@ -11,6 +11,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import PreviousRunAICard from './PreviousRunAICard'
 import { baselineChipText } from './aiDigestDiff.model'
 import { aiCompare, brief, HOSTILE, identicalDiff, PREV_RUN_ID, previousRun, RUN_ID } from './aiHistory.fixtures'
+import { STORED_VOCABULARIES, findStoredValues } from '@/test/storedValues'
+
+const categoryHits = (root: Element) =>
+  findStoredValues(root).filter((hit) => (STORED_VOCABULARIES.failureCategories as readonly string[]).includes(hit.value))
 
 const state = vi.hoisted(() => ({
   previous: undefined as unknown,
@@ -70,7 +74,7 @@ describe('PreviousRunAICard — expanded', () => {
     expect(card).toHaveAttribute('data-previous-run-state', 'expanded')
     expect(card.querySelector('[data-previous-baseline]')).toHaveTextContent('Compared with #58 (Auth, main, 3 hours earlier)')
     // Provenance first: an engine change explains the category churn.
-    expect(card.querySelector('[data-previous-provenance]')).toHaveTextContent(/^Baseline analysed by rules; current by llm\./)
+    expect(card.querySelector('[data-previous-provenance]')).toHaveTextContent(/^Baseline analysed by Rules-Based; current by LLM \(AI Agent\)\./)
     expect(card.querySelector('[data-previous-verdict]')).toHaveTextContent('Verdict Go -> No-Go')
     expect(card.querySelector('[data-previous-new-causes]')).toHaveTextContent('Timeout in checkout(4 tests)')
     expect(card.querySelector('[data-previous-resolved]')).toHaveTextContent(HOSTILE)
@@ -79,13 +83,44 @@ describe('PreviousRunAICard — expanded', () => {
     const pay = tests.querySelector('[data-test-fingerprint="fp-pay"]') as HTMLElement
     expect(pay).toHaveAttribute('href', `/runs/${RUN_ID}/tests/tc-pay`)
     expect(pay).toHaveTextContent('test_pay')
-    expect(pay).toHaveTextContent('INFRASTRUCTURE -> PRODUCT_BUG (confidence 40 -> 85)')
+    expect(pay).toHaveTextContent('Infrastructure -> Product bug (confidence 40 -> 85)')
     // Root-cause-only rewording is not a "changed conclusion".
     expect(tests.querySelector('[data-test-fingerprint="fp-reworded"]')).toBeNull()
     expect(card.querySelector('[data-previous-narrative-label]')).toHaveTextContent('deterministic summary')
     expect(within(card).getByText('Verdict Go -> No-Go (risk 35 -> 72)')).toBeInTheDocument()
+    // Issue 1075: a summary stored with the verdict as the database holds it reads in the banner's words.
+    expect(within(card).getByText('The verdict went from Go to No-Go; one new suggested root cause.')).toBeInTheDocument()
+    expect(categoryHits(card)).toEqual([])
+    expect(card).not.toHaveTextContent(/NO_GO|\bGO\b/)
     expect(within(card).getByRole('link', { name: 'Open Run Compare' }))
       .toHaveAttribute('href', `/runs/compare?mode=manual&left=${PREV_RUN_ID}&right=${RUN_ID}&suite=Auth`)
+  })
+
+  // Issue 1075: the stored summary said "rules", "llm", "GO", "NO_GO" and "INFRASTRUCTURE" beside a banner that
+  // says "Rules-Based", "LLM (AI Agent)", "Go" and "No-Go". A row stored before the fix is reworded on screen.
+  it('issue 1075: a summary stored with the values as the database holds them reads in the labels', () => {
+    const compare = aiCompare()
+    state.compare = {
+      ...compare,
+      narrative: {
+        ...compare.narrative,
+        executive_summary: 'The AI verdict went from GO to NO_GO: one test changed category.',
+        ai_changes: [
+          'Baseline analysed by rules; current by llm. Category changes may reflect the engine, not the product.',
+          'Verdict GO -> NO_GO (risk 35 -> 72)',
+          'checkout total includes tax: INFRASTRUCTURE -> PRODUCT_BUG (confidence 60 -> 85)',
+        ],
+      },
+    }
+    const { card } = renderCard()
+    const narrative = card.querySelector('[data-previous-narrative]') as HTMLElement
+    expect(within(narrative).getByText('The AI verdict went from Go to No-Go: one test changed category.')).toBeInTheDocument()
+    expect(Array.from(narrative.querySelectorAll('li')).map((li) => li.textContent)).toEqual([
+      'Baseline analysed by Rules-Based; current by LLM (AI Agent). Category changes may reflect the engine, not the product.',
+      'Verdict Go -> No-Go (risk 35 -> 72)',
+      'checkout total includes tax: Infrastructure -> Product bug (confidence 60 -> 85)',
+    ])
+    expect(narrative).not.toHaveTextContent(/NO_GO|\bGO\b|\brules\b|\bllm\b|INFRASTRUCTURE|PRODUCT_BUG/)
   })
 
   it('labels an LLM-written narrative "AI narrative"', () => {

@@ -348,28 +348,41 @@ async def test_bulk_reclassify_versions_after_its_update_and_before_its_commit(m
         sql = _sql(stmt)
         order.append(sql.split(" ")[0] + (" ai_analysis" if "UPDATE ai_analysis" in sql else ""))
         result = MagicMock()
-        result.all.return_value = [(i,) for i in tc_ids]
+        # Issue 981: the read also carries what an undo would put back (the
+        # category, who set it, the analysis and its category).
+        result.all.return_value = [(i, None, None, None, None) for i in tc_ids]
         return result
 
     db = MagicMock()
     db.execute = AsyncMock(side_effect=_execute)
     db.commit = AsyncMock(side_effect=lambda: order.append("commit"))
     staged = []
+    remembered = []
 
     async def fake_bulk(db_arg, ids, *, actor_user_id):
         order.append("stage")
         staged.append((ids, actor_user_id))
         return len(ids)
 
+    async def fake_remember(**batch):
+        order.append("remember")
+        remembered.append(batch)
+        return None
+
     monkeypatch.setattr(route, "get_accessible_project_ids", AsyncMock(return_value=None))
     monkeypatch.setattr("app.services.ai_history_service.stage_bulk_reclassify_versions", fake_bulk)
     monkeypatch.setattr("app.services.cache_service.bump_analytics_epoch", AsyncMock())
+    monkeypatch.setattr("app.services.classify_undo_service.remember", fake_remember)
     user = SimpleNamespace(id=uuid.uuid4())
     payload = ClassifyUncategorizedRequest(project_id=uuid.uuid4(), category=FailureCategory.PRODUCT_BUG)
     response = await route.classify_uncategorized_failures(payload, db=db, current_user=user)
     assert response.updated == 2
     assert staged == [(tc_ids, user.id)]
-    assert order == ["SELECT", "UPDATE", "UPDATE ai_analysis", "stage", "commit"]
+    # The undo record is kept only once the write is committed (issue 981).
+    assert order == ["SELECT", "UPDATE", "UPDATE ai_analysis", "stage", "commit", "remember"]
+    assert [row.test_case_id for row in remembered[0]["rows"]] == tc_ids
+    assert (remembered[0]["actor_user_id"], remembered[0]["category"]) == (user.id, "PRODUCT_BUG")
+    assert (response.undo_token, response.undo_expires_in_seconds) == (None, None)
 
 
 # ── Live: the pipeline twice, through the real BudgetedLLM ───────────────────

@@ -795,7 +795,7 @@ export function aiEvalWorld(opts: AiEvalWorldOptions = {}) {
     if (!option?.available) return refuse(422, 'candidate_tier_unavailable', String(option?.reason ?? 'Unavailable.'))
     if (tier === 'llm' && body.candidate?.model && body.candidate.model !== option.model) {
       return refuse(422, 'candidate_model_not_configured',
-        `Only the configured model (${String(option.model)}) can be evaluated; configure ${body.candidate.model} under Settings › AI first.`)
+        `Only the configured model (${String(option.model)}) can be evaluated; configure ${body.candidate.model} under Admin → AI → AI configuration first.`)
     }
     if (body.candidate?.prompt_version && body.candidate.prompt_version !== options.prompt_version) {
       return refuse(422, 'candidate_prompt_not_current',

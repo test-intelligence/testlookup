@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 import structlog
-from sqlalchemy import func, select
+from sqlalchemy import func, select, true
 
 from app.core.config import settings
 from app.core.metrics import (
@@ -25,9 +25,13 @@ def _age_seconds(value: datetime | None, now: datetime) -> float:
 
 
 async def refresh_agent_operational_metrics(*, now: datetime | None = None) -> bool:
-    """Refresh durable agent state without ever failing the metrics scrape."""
+    """Refresh durable agent state without ever failing the metrics scrape.
+
+    An archived project's work is left out: nobody can open or decide it until
+    the project is restored.
+    """
     from app.db.postgres import AsyncSessionLocal
-    from app.models.postgres import AgentPipelineRun, ReviewRequest
+    from app.models.postgres import AgentPipelineRun, Project, ReviewRequest, TestRun
 
     observed_at = now or datetime.now(timezone.utc)
     db_ok = False
@@ -36,15 +40,22 @@ async def refresh_agent_operational_metrics(*, now: datetime | None = None) -> b
         async with AsyncSessionLocal() as db:
             oldest_run = (
                 await db.execute(
-                    select(func.min(func.coalesce(AgentPipelineRun.started_at, AgentPipelineRun.created_at))).where(
-                        AgentPipelineRun.status.in_(("pending", "running", "retry_wait"))
+                    select(func.min(func.coalesce(AgentPipelineRun.started_at, AgentPipelineRun.created_at)))
+                    .join(TestRun, TestRun.id == AgentPipelineRun.test_run_id)
+                    .join(Project, Project.id == TestRun.project_id)
+                    .where(
+                        AgentPipelineRun.status.in_(("pending", "running", "retry_wait")),
+                        Project.is_active.is_(true()),
                     )
                 )
             ).scalar_one_or_none()
             oldest_review = (
                 await db.execute(
-                    select(func.min(ReviewRequest.created_at)).where(
-                        ReviewRequest.state == "pending_review"
+                    select(func.min(ReviewRequest.created_at))
+                    .join(Project, Project.id == ReviewRequest.project_id)
+                    .where(
+                        ReviewRequest.state == "pending_review",
+                        Project.is_active.is_(true()),
                     )
                 )
             ).scalar_one_or_none()

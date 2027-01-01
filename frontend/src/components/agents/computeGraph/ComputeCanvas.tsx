@@ -145,7 +145,7 @@ export default function ComputeCanvas({
                   top: y,
                   transform: 'translate(-50%, -50%)',
                   color: isChosen
-                    ? 'var(--color-accent)'
+                    ? 'var(--color-accent-ink)'
                     : isNot
                       ? 'var(--fg-faint)'
                       : 'var(--color-text-muted)',

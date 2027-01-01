@@ -156,7 +156,7 @@ async def test_the_summary_refresh_write_gets_a_connection(pool, summary):
     request_db = _Session(pool)
     await _query(request_db)
     await asyncio.wait_for(summary.router.refresh_intelligence(
-        run_id=RUN_ID, response=Response(), db=request_db, _=None,
+        run_id=RUN_ID, request=None, response=Response(), db=request_db, current_user=None,
     ), timeout=5)
     await request_db.close()
     assert summary.saved == [RUN_ID]

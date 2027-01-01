@@ -3,13 +3,12 @@ import { Link, useLocation } from 'react-router-dom'
 import { PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
 import { clsx } from 'clsx'
 import { usePermissions } from '@/hooks/usePermissions'
-import { useFeatureEnabled } from '@/hooks/useFeatureFlags'
-import { isLLMAvailable, useAIConfig } from '@/hooks/useAIConfig'
 import { useMyFailuresCountUnscoped } from '@/hooks/useMyFailuresCountUnscoped'
 import { useLiveRunningCount } from '@/hooks/useLiveRunningCount'
 import AppLogo from '@/components/ui/AppLogo'
 import { useModalFocus } from '@/hooks/useModalFocus'
 import { ADMIN_ITEM, owningNavItem, visibleNavItems, type NavItem } from './navConfig'
+import { useChatEnabled } from './useChatEnabled'
 
 /** Where the rail's collapsed state is kept, per browser. */
 export const SIDEBAR_COLLAPSED_KEY = 'tl.sidebar.collapsed'
@@ -124,13 +123,9 @@ export default function Sidebar({ drawer = null }: { drawer?: SidebarDrawer | nu
   }
   const { pathname } = useLocation()
   const { canAccessManagement, canReadReleases } = usePermissions()
-  const { data: aiConfig } = useAIConfig()
-  // Ask-AI chat (US-2.1): flag-gated, and pointless without an LLM, so no
-  // dead entry in rules mode. Direct navigation to /chat still works.
-  const chatFlagEnabled = useFeatureEnabled('ask_ai_chat')
-  // Chat calls a model in LLM and Auto mode only -- the page and the server
-  // refuse it in ML mode too, so the entry must not lead there.
-  const chatEnabled = chatFlagEnabled && !!aiConfig && isLLMAvailable(aiConfig)
+  // Ask AI (US-2.1) is pointless without a model, so no dead entry in rules
+  // mode: the entry is then Pipeline runs alone. Direct navigation to /chat still works.
+  const chatEnabled = useChatEnabled()
 
   const [collapsedPref, setCollapsedPref] = useState(readCollapsed)
   // The drawer always shows labels: it is opened to read them.
@@ -142,7 +137,7 @@ export default function Sidebar({ drawer = null }: { drawer?: SidebarDrawer | nu
   }
 
   const items = visibleNavItems({ canAccessManagement, canReadReleases, chatEnabled })
-  const activeId = owningNavItem(pathname)?.id ?? null
+  const activeId = owningNavItem(pathname, chatEnabled)?.id ?? null
 
   return (
     <aside

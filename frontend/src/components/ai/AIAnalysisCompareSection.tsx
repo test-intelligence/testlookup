@@ -12,6 +12,7 @@ import { clsx } from 'clsx'
 import { useAICompare } from '@/hooks/useAIHistory'
 import type { DigestSide } from '@/types/aiHistory'
 import FailureCategoryMark from '@/components/charts/FailureCategoryMark'
+import { failureCategoryLabel } from '@/content/labels'
 import { DECISION_TOKEN, decisionKey } from '@/components/ui/statusVocabulary'
 import AIDigestDiff from './AIDigestDiff'
 import { engineWord, previousRunEmptyText, runLabel, verdictWord } from './aiDigestDiff.model'
@@ -19,7 +20,7 @@ import { engineWord, previousRunEmptyText, runLabel, verdictWord } from './aiDig
 /** The verdict's colour from the one decision vocabulary (W29a UIX-03); its words are that vocabulary's too (issue 992). */
 function verdictColor(verdict: string | null | undefined): string | undefined {
   const key = decisionKey(verdict)
-  return key ? DECISION_TOKEN[key].hue : undefined
+  return key ? DECISION_TOKEN[key].ink : undefined
 }
 
 function Note({ children, kind }: { children: React.ReactNode; kind: string }) {
@@ -65,7 +66,7 @@ function SideColumn({ side, title, runName, data }: { side: 'baseline' | 'curren
               {categories.map(([category, n]) => (
                 <li key={category} className="inline-flex items-center gap-1 rounded border border-[var(--color-border)] px-1.5 py-0.5 text-2xs text-[var(--color-text-secondary)]">
                   <FailureCategoryMark category={category} size={8} />
-                  {category} {n}
+                  <span title={category}>{failureCategoryLabel(category)}</span> {n}
                 </li>
               ))}
             </ul>
@@ -117,7 +118,7 @@ export default function AIAnalysisCompareSection({
     body = (
       <Note kind="unavailable">
         The analysis comparison is unavailable right now.{' '}
-        <button type="button" onClick={() => void compare.mutate()} className="text-[var(--color-accent)] underline underline-offset-2">Retry</button>
+        <button type="button" onClick={() => void compare.mutate()} className="text-[var(--color-accent-ink)] underline underline-offset-2">Retry</button>
       </Note>
     )
   } else if (!data) {

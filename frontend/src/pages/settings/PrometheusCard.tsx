@@ -112,7 +112,7 @@ export default function PrometheusCard({ config, form, upd, fieldErrors, isAdmin
             onClick={() => setTemplates([...templates, blankTemplate()])}>
             {ADD_TEMPLATE}
           </button>
-          <button type="button" className="text-xs text-[var(--color-accent)] hover:underline disabled:opacity-50" disabled={!isAdmin}
+          <button type="button" className="text-xs text-[var(--color-accent-ink)] hover:underline disabled:opacity-50" disabled={!isAdmin}
             onClick={() => setTemplates([])}>
             {USE_DEFAULTS}
           </button>

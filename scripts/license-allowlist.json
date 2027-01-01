@@ -121,6 +121,7 @@
     "structlog": "MIT OR Apache-2.0",
     "tenacity": "Apache-2.0",
     "threadpoolctl": "BSD-3-Clause",
+    "tokenizers": "Apache-2.0",
     "typer": "MIT",
     "types-python-dateutil": "Apache-2.0",
     "tzdata": "Apache-2.0",

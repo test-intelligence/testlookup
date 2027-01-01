@@ -7,6 +7,7 @@ from typing import Optional
 import client as api  # type: ignore[import]
 from parameters import TEST_STATUSES, TestStatus, canonical  # type: ignore[import]
 import untrusted  # type: ignore[import]
+from engine_labels import engine_name  # type: ignore[import]
 from tools.metrics import DEFAULT_WINDOW_DAYS  # type: ignore[import]
 
 _CATEGORY_ICON = {
@@ -49,10 +50,15 @@ def _engine_lines(data: dict) -> list[str]:
     engine = provenance.get("mode_used")
     if not engine or engine == "llm":
         return [f"- **LLM:** {model}"]
-    lines = [f"- **Engine:** {untrusted.short(engine)} (the configured model, {model}, did not produce this result)"]
+    # Issue 998: the engine by the name the web app shows; the structured result keeps the stored key.
+    lines = [
+        f"- **Engine:** {engine_name(engine) or untrusted.short(engine)} "
+        f"(the configured model, {model}, did not produce this result)"
+    ]
     if provenance.get("fallback_from"):
+        asked = engine_name(provenance["fallback_from"]) or untrusted.short(provenance["fallback_from"])
         lines.append(
-            f"- ⚠️ **Fallback:** {untrusted.short(provenance['fallback_from'])} was asked for and could not run: "
+            f"- ⚠️ **Fallback:** {asked} was asked for and could not run: "
             f"{untrusted.inline(provenance.get('fallback_reason'), limit=300, missing='no reason recorded')}"
         )
     return lines

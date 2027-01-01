@@ -297,7 +297,7 @@ async def test_the_admin_routes_are_403_below_admin(factory: Any, world: Any, di
         posted = await client.post(f"/api/v1/users/{world.subject.id}/data-export")
         listed = await client.get(f"/api/v1/users/{world.subject.id}/data-jobs")
     for answer in (posted, listed):
-        assert answer.status_code == 403 and answer.json()["detail"] == "Requires at least ADMIN role"
+        assert answer.status_code == 403 and answer.json()["detail"] == "This needs the Admin role. Ask an administrator to change your role."
     assert dispatched == [] and await _count_jobs(factory) == 0 and await _audit_rows(factory) == []
 
 

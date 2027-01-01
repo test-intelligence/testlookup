@@ -402,6 +402,7 @@ async def promote_cluster(
             **policy_result,
             "jira_project_key": (project_key or "").strip() or None,
             "source_run_id": run_id,
+            "proposed_by_user_id": str(actor.id) if getattr(actor, "id", None) else None,
         },
     )
     db.add(defect)
@@ -883,7 +884,7 @@ async def _create_jira_ticket(
 ) -> tuple[Optional[dict], Optional[str]]:
     """File a Jira ticket through the legacy client; ``(None, None)`` on any failure.
 
-    W10 INT-01 (D-7): the Jira config saved in Settings > Integrations is read
+    W10 INT-01 (D-7): the Jira config saved in Admin → Integrations → Integrations is read
     on a short session of its own, CLOSED before the call (a failed read uses
     the environment); a refusal (offline, disabled, unconfigured, a blocked
     host) is swallowed like every other error here, logged with its reason.

@@ -56,7 +56,7 @@ const STATUS_STYLE: Record<ComputeStage['status'], {
   done: {
     border: 'var(--color-border)',
     background: 'var(--color-bg-card)',
-    pillText: 'var(--status-passed)',
+    pillText: 'var(--status-passed-ink)',
     pillBg: 'var(--status-passed-bg-soft)',
     pillBorder: 'color-mix(in srgb, var(--status-passed) 40%, transparent)',
     iconBg: 'var(--status-passed-bg-soft)',
@@ -65,7 +65,7 @@ const STATUS_STYLE: Record<ComputeStage['status'], {
   running: {
     border: 'color-mix(in srgb, var(--color-accent) 50%, transparent)',
     background: 'color-mix(in srgb, var(--color-accent) 4%, transparent)',
-    pillText: 'var(--color-accent)',
+    pillText: 'var(--ui-info-ink)',
     pillBg: 'var(--color-accent-muted)',
     pillBorder: 'color-mix(in srgb, var(--color-accent) 40%, transparent)',
     iconBg: 'var(--color-accent-muted)',
@@ -74,7 +74,7 @@ const STATUS_STYLE: Record<ComputeStage['status'], {
   failed: {
     border: 'color-mix(in srgb, var(--status-failed) 50%, transparent)',
     background: 'color-mix(in srgb, var(--status-failed) 4%, transparent)',
-    pillText: 'var(--status-failed)',
+    pillText: 'var(--status-failed-ink)',
     pillBg: 'var(--status-failed-bg-soft)',
     pillBorder: 'color-mix(in srgb, var(--status-failed) 40%, transparent)',
     iconBg: 'var(--status-failed-bg-soft)',
@@ -118,9 +118,9 @@ interface MetricCellProps {
 
 function MetricCell({ k, v, tone = 'neutral' }: MetricCellProps) {
   const valueColor =
-    tone === 'ok'   ? 'var(--status-passed)'
-    : tone === 'warn' ? 'var(--status-broken)'
-    : tone === 'bad'  ? 'var(--status-failed)'
+    tone === 'ok'   ? 'var(--status-passed-ink)'
+    : tone === 'warn' ? 'var(--status-broken-ink)'
+    : tone === 'bad'  ? 'var(--status-failed-ink)'
     : 'var(--color-text)'
   return (
     <div
@@ -255,7 +255,7 @@ export default function ComputeNode({ stage, selected, onSelect, position }: Com
           {stage.status === 'running' && (
             <span
               className="inline-block w-1 h-1 rounded-full"
-              style={{ background: style.pillText }}
+              style={{ background: style.iconFg }}
               aria-hidden
             />
           )}

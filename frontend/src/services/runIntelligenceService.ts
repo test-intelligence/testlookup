@@ -86,6 +86,8 @@ export interface StructuredSummary {
     log_anomalies?: string[]
     flaky_test_ids?: string[]
     similar_historical_failures?: string[]
+    /** "unavailable" when the search for them failed; absent when it ran, whatever it found. */
+    similar_failures_status?: 'unavailable'
     data_sources_used?: string[]
   } | null
   layer4_action_plan: {

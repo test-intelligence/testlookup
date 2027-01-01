@@ -8,6 +8,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TestHistoryAI, TestHistoryAIChange, TestHistoryAIPoint } from '@/types/aiTestHistory'
+import { STORED_VOCABULARIES, findStoredValues } from '@/test/storedValues'
 
 const versionsState: { data: unknown; error: unknown; isLoading: boolean; mutate: () => void } = {
   data: undefined,
@@ -92,8 +93,8 @@ describe('TestAIHistoryStrip', () => {
     const all = chips(container)
     expect(all.map((c) => c.dataset.runId)).toEqual(['run-1', 'run-2', 'run-4'])
     expect(all.map((c) => c.dataset.category)).toEqual(['INFRASTRUCTURE', 'INFRASTRUCTURE', 'PRODUCT_BUG'])
-    expect(all.map((c) => c.textContent)).toEqual(['INFRASTRUCTURE 45%', 'INFRASTRUCTURE 40%', 'PRODUCT_BUG 85%'])
-    expect(all[2].title).toBe('Run #4 - PRODUCT_BUG 85% - LLM llama3.1')
+    expect(all.map((c) => c.textContent)).toEqual(['Infrastructure 45%', 'Infrastructure 40%', 'Product bug 85%'])
+    expect(all[2].title).toBe('Run #4 - Product bug 85% - LLM (AI Agent) llama3.1')
     // W29a UIX-02: the words are neutral text; the category's colour is a mark from the one taxonomy map.
     for (const chip of all) {
       expect(chip.className).toContain('text-[var(--color-text-secondary)]')
@@ -115,9 +116,13 @@ describe('TestAIHistoryStrip', () => {
     })
     const markers = Array.from(container.querySelectorAll('[data-test-ai-change]')).map((m) => m.textContent)
     expect(markers).toEqual([
-      'Category changed on Run #4: INFRASTRUCTURE → PRODUCT_BUG (confidence 40% → 85%)',
+      'Category changed on Run #4: Infrastructure → Product bug (confidence 40% → 85%)',
       'Root cause reworded on Run #2',
     ])
+    // Issue 1075: no chip and no sentence prints a category as stored.
+    const strip = container.querySelector('[data-test-ai-strip]') as HTMLElement
+    const stored = findStoredValues(strip).filter((hit) => (STORED_VOCABULARIES.failureCategories as readonly string[]).includes(hit.value))
+    expect(stored, stored.map((hit) => `${hit.value} in "${hit.where}"`).join('\n')).toEqual([])
   })
 
   it('renders nothing when no run has an analysis (and an older server without ai_changes still works)', () => {
@@ -149,7 +154,7 @@ describe('TestAIHistoryStrip', () => {
     const popover = container.querySelector('[data-test-ai-popover]') as HTMLElement
     expect(popover).not.toBeNull()
     expect(hookCalls[hookCalls.length - 1]).toEqual(['run-4', 't4'])
-    expect(within(popover).getByText('v1 rules · v2 LLM · v3 human correction (anna)')).toBeInTheDocument()
+    expect(within(popover).getByText('v1 Rules-Based · v2 LLM (AI Agent) · v3 human correction (anna)')).toBeInTheDocument()
     expect(Array.from(popover.querySelectorAll('[data-test-ai-version]')).map((li) => li.getAttribute('data-version'))).toEqual(['1', '2', '3'])
     expect(within(popover).getByRole('link', { name: /Open this run's result/ })).toHaveAttribute('href', '/runs/run-4/tests/t4')
     expect(chips(container)[2]).toHaveAttribute('aria-pressed', 'true')

@@ -468,7 +468,8 @@ const ROUTES: SweepRoute[] = [
       await p.getByLabel('Select Project:').selectOption(PROJECT_ID)
     },
     actions: [
-      only(ADMIN_ONLY, form('Add Member', (p) => p.getByRole('button', { name: 'Add Member' }), 'Add Member to Checkout')),
+      // Issue 962: a QA lead adds members too, as the API always allowed.
+      form('Add Member', (p) => p.getByRole('button', { name: 'Add Member' }), 'Add Member to Checkout'),
       only(ADMIN_ONLY, ask('Remove from project', (p) => p.getByRole('button', { name: 'Remove from project' }).first())),
       // D-82 (owner decision 2026-11-28): the shared QA-lead login is reset by an admin only.
       only(ADMIN_ONLY, ask('Reset QA Lead password', (p) => p.getByRole('button', { name: 'Reset QA Lead password' }))),

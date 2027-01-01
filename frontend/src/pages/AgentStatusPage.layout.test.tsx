@@ -1,6 +1,6 @@
 /**
- * `/agents` — "Pipeline runs" under Admin › AI (UX redesign P5, owner
- * decision D3): the page template, the AI report first and full width, the
+ * `/agents` — "Pipeline runs" (UX redesign P5, owner decision D3; in the
+ * sidebar since issue 991): the page template, the AI report first and full width, the
  * agent stages collapsed.
  *
  * BUG-008 / TL-2026-09-18-01-010 (user request, 2026-09-18). The report is the

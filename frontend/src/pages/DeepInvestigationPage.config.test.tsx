@@ -64,7 +64,7 @@ const RUN = {
   skipped_tests: 0, total_tests: 17, pass_rate: 29, created_at: '2026-10-20T10:00:00Z', run_seq: 39,
 }
 // D-03: the server no longer refuses Rules mode; its one refusal reason is `disabled`.
-const GATE_DISABLED = 'Deep investigation is disabled in Settings › AI. Ask an administrator to enable it.'
+const GATE_DISABLED = 'Deep investigation is disabled in Admin → AI → AI configuration. Ask an administrator to enable it.'
 
 beforeEach(() => {
   for (const fn of Object.values(hooks)) fn.mockReset()

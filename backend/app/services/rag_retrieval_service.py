@@ -156,10 +156,21 @@ async def _retrieve_vector_chunks(
         results = await _query_collection(collection, query_text, top_k, {"$and": scope})
         return _parse_results(results)
 
+    # Run per-source queries concurrently so each source keeps its own top_k
+    # budget without N sequential round trips.
+    raw_results = await asyncio.gather(
+        *(
+            _query_collection(
+                collection,
+                query_text,
+                top_k,
+                {"$and": [*scope, {"source_id": {"$eq": str(sid)}}]},
+            )
+            for sid in source_ids
+        )
+    )
     chunks: list[RetrievedChunk] = []
-    for source_id in source_ids:
-        where = {"$and": [*scope, {"source_id": {"$eq": str(source_id)}}]}
-        results = await _query_collection(collection, query_text, top_k, where)
+    for source_id, results in zip(source_ids, raw_results):
         # A mismatched result must not displace an authoritative selection.
         chunks.extend(chunk for chunk in _parse_results(results) if chunk.source_id == source_id)
     chunks.sort(key=lambda chunk: chunk.relevance_score, reverse=True)

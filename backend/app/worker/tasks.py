@@ -1810,6 +1810,7 @@ def ingest_uploaded_file(
             status_counts=getattr(run, "_ingestion_accepted_status_counts", {}),
             commit_range=_commit_range_status(run, truncated=commit_range_truncated),
             unreadable_files=unreadable_files,
+            names_changed=getattr(run, "_ingestion_names_changed", 0),
         )
         await upload_status.set_status(
             task_id, run_id=run_id, project_id=project_id,
@@ -2059,6 +2060,7 @@ def _summarize_upload(
     status_counts: dict[str, int],
     commit_range: str | None = None,
     unreadable_files: list[str] | None = None,
+    names_changed: int = 0,
 ) -> dict:
     """Build the SUCCEEDED-status result summary.
 
@@ -2071,6 +2073,10 @@ def _summarize_upload(
 
     ``unreadable`` and ``unreadable_files`` (the first names) are present only
     when the archive held reports nobody could read: their tests are in no count.
+
+    ``names_changed`` is present only when it is not zero: tests stored under a
+    name with ``[REDACTED]`` in it, because the uploaded one held what looks like
+    a credential.
     """
     summary: dict[str, Any] = {
         "total": ingested,
@@ -2088,6 +2094,8 @@ def _summarize_upload(
     if unreadable_files:
         summary["unreadable"] = len(unreadable_files)
         summary["unreadable_files"] = [name[:200] for name in unreadable_files[:20]]
+    if names_changed:
+        summary["names_changed"] = names_changed
     return summary
 
 
@@ -4410,9 +4418,9 @@ class AIPlanModelBusy(RuntimeError):
 
 
 AI_PLAN_NO_CASES = "No approved test cases found for this project"
-AI_PLAN_NO_ANSWER = "The model did not answer, so no test plan was built. Check Settings › AI and try again."
+AI_PLAN_NO_ANSWER = "The model did not answer, so no test plan was built. Check Admin → AI → AI configuration and try again."
 AI_PLAN_BUSY = "The model was busy or did not answer in time, so no test plan was built. Try again later."
-AI_STRATEGY_NO_ANSWER = "The model did not answer, so no strategy was written. Check Settings › AI and try again."
+AI_STRATEGY_NO_ANSWER = "The model did not answer, so no strategy was written. Check Admin → AI → AI configuration and try again."
 AI_STRATEGY_BUSY = "The model was busy or did not answer in time, so no strategy was written. Try again later."
 
 #: Words in the tool's ``{"error": ...}`` text that mark a definite refusal: a

@@ -13,6 +13,7 @@
 import { useState } from 'react'
 import { clsx } from 'clsx'
 import { CheckCircle2, Loader2, XCircle, ChevronRight, Sparkles } from 'lucide-react'
+import { engineKey, engineName } from '@/content/labels'
 import type { AnySelectedId, ComputeStage, ComputeDecision, ComputeEdgeEvent, GenericComputeStage } from './types'
 
 /** W14 AGT-06: either canvas's stages (the generic graph's ids are any string). */
@@ -27,9 +28,9 @@ interface RightRailProps {
 }
 
 const STATUS_TONE: Record<ComputeStage['status'], { dot: string; pillBg: string; pillText: string; label: string }> = {
-  done:    { dot: 'var(--status-passed)',          pillBg: 'color-mix(in srgb, var(--status-passed) 14%, transparent)',  pillText: 'var(--status-passed)', label: 'DONE' },
-  running: { dot: 'var(--color-accent)', pillBg: 'var(--color-accent-muted)', pillText: 'var(--color-accent)', label: 'RUNNING' },
-  failed:  { dot: 'var(--status-failed)',          pillBg: 'color-mix(in srgb, var(--status-failed) 14%, transparent)',  pillText: 'var(--status-failed)', label: 'FAILED' },
+  done:    { dot: 'var(--status-passed)',          pillBg: 'color-mix(in srgb, var(--status-passed) 14%, transparent)',  pillText: 'var(--status-passed-ink)', label: 'DONE' },
+  running: { dot: 'var(--color-accent)', pillBg: 'var(--color-accent-muted)', pillText: 'var(--ui-info-ink)', label: 'RUNNING' },
+  failed:  { dot: 'var(--status-failed)',          pillBg: 'color-mix(in srgb, var(--status-failed) 14%, transparent)',  pillText: 'var(--status-failed-ink)', label: 'FAILED' },
   skipped: { dot: 'var(--color-text-muted)', pillBg: 'var(--color-bg-secondary)', pillText: 'var(--color-text-muted)', label: 'SKIPPED' },
   pending: { dot: 'var(--color-text-muted)', pillBg: 'var(--color-bg-secondary)', pillText: 'var(--color-text-muted)', label: 'PENDING' },
 }
@@ -51,8 +52,8 @@ function Blob({ children }: { children: React.ReactNode }) {
 
 function KV({ k, v, tone }: { k: string; v: React.ReactNode; tone?: 'ok' | 'bad' }) {
   const valueColor =
-    tone === 'ok' ? 'var(--status-passed)'
-    : tone === 'bad' ? 'var(--status-failed)'
+    tone === 'ok' ? 'var(--status-passed-ink)'
+    : tone === 'bad' ? 'var(--status-failed-ink)'
     : 'var(--color-text)'
   return (
     <div className="flex gap-3 text-xs py-1">
@@ -202,7 +203,7 @@ function DecisionBody({ decision }: { decision: ComputeDecision }) {
       <dl className="m-0 mb-3">
         <KV
           k="chosen"
-          v={decision.chosen ?? <span className="text-[var(--color-text-muted)]">pending…</span>}
+          v={decision.chosen ? <span title={decision.chosen}>{engineName(decision.chosen)}</span> : <span className="text-[var(--color-text-muted)]">pending…</span>}
           tone={decision.chosen ? 'ok' : undefined}
         />
         {decision.at && <KV k="at" v={decision.at} />}
@@ -216,15 +217,16 @@ function DecisionBody({ decision }: { decision: ComputeDecision }) {
             style={{
               background: 'var(--color-accent-muted)',
               borderColor: 'color-mix(in srgb, var(--color-accent) 40%, transparent)',
-              color: 'var(--color-accent)',
+              color: 'var(--color-accent-ink)',
             }}
           >
             <span>taken</span>
-            <span>{decision.chosen}</span>
+            <span title={decision.chosen}>{engineName(decision.chosen)}</span>
           </div>
         )}
+        {/* Issue 998: one row per engine, by its one name (`heuristic` and `rules` are one engine). */}
         {decision.alternatives
-          .filter(a => a !== decision.chosen)
+          .filter((a, i, all) => engineKey(a) !== engineKey(decision.chosen) && all.findIndex(b => engineKey(b) === engineKey(a)) === i)
           .map(alt => (
             <div
               key={alt}
@@ -236,7 +238,7 @@ function DecisionBody({ decision }: { decision: ComputeDecision }) {
               }}
             >
               <span>not taken</span>
-              <span>{alt}</span>
+              <span title={alt}>{engineName(alt)}</span>
             </div>
           ))}
       </div>

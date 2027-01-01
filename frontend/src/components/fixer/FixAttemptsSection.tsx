@@ -19,6 +19,7 @@ import { isFixAttemptActive, type FixAttempt, type FixAttemptStatus } from '@/ty
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import { Table, Th } from '@/components/ui/Table'
 import { formatDateTime } from '@/utils/formatters'
+import { TONE_PAINT, toneChipStyle, type ChipTone } from '@/components/ui/tonePaint'
 
 const PAGE_SIZE = 25
 
@@ -30,11 +31,12 @@ const STATUS_TOOLTIP: Partial<Record<FixAttemptStatus, string>> = {
     'Skipped because a Fixer budget was exhausted (max tests per run, attempts per test, or concurrent open PRs).',
 }
 
-function statusTone(status: FixAttemptStatus): { color: string } {
-  if (status === 'validated' || status === 'pr_opened') return { color: 'var(--status-passed)' }
-  if (status === 'failed_validation' || status === 'error') return { color: 'var(--gate-no-go)' }
-  if (status === 'rejected_globs' || status === 'skipped_budget') return { color: 'var(--gate-conditional)' }
-  return { color: 'var(--color-accent)' } // in-flight: selected/diagnosing/generating/validating
+/** Issue 986: the status names a tone; the tone's ink is the word, its hue the dot, the tint and the border. */
+function statusTone(status: FixAttemptStatus): ChipTone {
+  if (status === 'validated' || status === 'pr_opened') return 'good'
+  if (status === 'failed_validation' || status === 'error') return 'bad'
+  if (status === 'rejected_globs' || status === 'skipped_budget') return 'warn'
+  return 'info' // in-flight: selected/diagnosing/generating/validating
 }
 
 export function AttemptStatusChip({ status }: { status: FixAttemptStatus }) {
@@ -45,16 +47,13 @@ export function AttemptStatusChip({ status }: { status: FixAttemptStatus }) {
       className="inline-flex items-center gap-1.5 px-1.5 py-px rounded-full text-xs"
       title={STATUS_TOOLTIP[status]}
       data-testid={`attempt-status-${status}`}
-      style={{
-        color: tone.color,
-        background: `color-mix(in srgb, ${tone.color} 12%, transparent)`,
-        border: `1px solid color-mix(in srgb, ${tone.color} 32%, transparent)`,
-      }}
+      style={toneChipStyle(tone)}
     >
       <i
         aria-hidden
+        data-status-dot=""
         className={clsx(inFlight && 'animate-pulse')}
-        style={{ width: 6, height: 6, borderRadius: 999, background: 'currentColor' }}
+        style={{ width: 6, height: 6, borderRadius: 999, background: TONE_PAINT[tone].hue }}
       />
       {status.replace(/_/g, ' ')}
     </span>
@@ -114,7 +113,7 @@ function AttemptDetail({ attemptId }: { attemptId: string }) {
             target="_blank"
             rel="noopener noreferrer"
             className="ml-auto inline-flex items-center gap-1 font-medium hover:underline"
-            style={{ color: 'var(--color-accent)' }}
+            style={{ color: 'var(--color-accent-ink)' }}
             onClick={(e) => e.stopPropagation()}
           >
             Open draft PR <ExternalLink className="h-3 w-3" />
@@ -160,7 +159,7 @@ function AttemptRow({ attempt }: { attempt: FixAttempt }) {
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 hover:underline"
-              style={{ color: 'var(--color-accent)' }}
+              style={{ color: 'var(--color-accent-ink)' }}
               onClick={(e) => e.stopPropagation()}
             >
               draft PR <ExternalLink className="h-3 w-3" />
@@ -238,8 +237,8 @@ export default function FixAttemptsSection({
             <p className="text-sm text-[var(--color-text-muted)] m-0 max-w-[52ch]">
               No fixes will be attempted for this project until the Fixer is enabled. Turn it on — and pick a mode,
               runner, and budgets — under{' '}
-              <Link to="/settings/ai-agents" className="font-medium hover:underline" style={{ color: 'var(--color-accent)' }}>
-                Settings → AI Agents
+              <Link to="/settings/ai-agents" className="font-medium hover:underline" style={{ color: 'var(--color-accent-ink)' }}>
+                Admin → AI → AI agents
               </Link>.
             </p>
           </div>
@@ -250,8 +249,8 @@ export default function FixAttemptsSection({
             <p className="text-sm text-[var(--color-text-muted)] m-0 max-w-[52ch]">
               The Fixer hasn&apos;t attempted any fixes yet — attempts land here as soon as a scheduled or manual run
               selects a failing test. Kick one off with Run now on the Fixer card under{' '}
-              <Link to="/settings/ai-agents" className="font-medium hover:underline" style={{ color: 'var(--color-accent)' }}>
-                Settings → AI Agents
+              <Link to="/settings/ai-agents" className="font-medium hover:underline" style={{ color: 'var(--color-accent-ink)' }}>
+                Admin → AI → AI agents
               </Link>.
             </p>
           </div>

@@ -141,7 +141,7 @@ function UserProfileDropdown() {
           <button
             role="menuitem"
             onClick={() => void (useAuthStore.getState().logoutServer?.() ?? useAuthStore.getState().logout())}
-            className="w-full text-left px-4 py-2 text-sm text-[var(--ui-danger)] hover:bg-[var(--color-bg-hover)]/50 flex items-center gap-2 transition-colors mt-1"
+            className="w-full text-left px-4 py-2 text-sm text-[var(--ui-danger-ink)] hover:bg-[var(--color-bg-hover)]/50 flex items-center gap-2 transition-colors mt-1"
           >
             <LogOut className="w-4 h-4" />
             Sign out

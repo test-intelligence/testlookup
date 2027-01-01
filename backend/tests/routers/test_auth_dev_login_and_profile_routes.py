@@ -5,6 +5,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.core.config import settings
+from app.core.refusal_wording import NOT_FOUND_DETAIL
 from app.models.postgres import RefreshTokenRecord, User, UserRole
 from tests.routers.router_app import auth, database, make_user, running_app
 
@@ -48,7 +49,7 @@ async def test_outside_development_the_route_does_not_exist_and_signs_nobody_in(
 
     for query in ("", "?role=admin", "?username=admin", "?role=no-such-role"):
         response = await client.post(DEV_LOGIN + query)
-        assert response.status_code == 404 and response.json()["detail"] == "Not found"
+        assert response.status_code == 404 and response.json()["detail"] == NOT_FOUND_DETAIL
     assert await _count(sessions, User) == 1 and await _count(sessions, RefreshTokenRecord) == 0
 
 

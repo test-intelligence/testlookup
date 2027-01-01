@@ -173,7 +173,7 @@ def test_a_definite_refusal_fails_at_once_and_saves_no_plan(monkeypatch, opened)
     with pytest.raises(tasks.AIPlanNotBuilt) as raised:
         _run(*PAYLOAD)
 
-    assert str(raised.value) == tasks.AI_PLAN_NO_ANSWER and "Settings" in str(raised.value)
+    assert str(raised.value) == tasks.AI_PLAN_NO_ANSWER and "Admin → AI → AI configuration" in str(raised.value)
     assert retries == []
     assert len(opened.sessions) == 1 and opened.sessions[0].added == []
 

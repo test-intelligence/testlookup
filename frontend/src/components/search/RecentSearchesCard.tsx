@@ -16,6 +16,7 @@ import { History as HistoryIcon } from 'lucide-react'
 import InlineConfirm from '@/components/ui/inPage/InlineConfirm'
 import { useNow } from '@/hooks/useNow'
 import { formatNumber } from '@/utils/formatters'
+import { searchModeLabel, searchScopeLabel } from '@/content/labels'
 import type { RecentSearch, RecentSearches } from '@/types/search'
 import { errorSentence, relativeTime } from './searchModel'
 
@@ -60,7 +61,7 @@ export function Kbd({ children }: { children: ReactNode }) {
 const TOKEN_STYLE = {
   background: 'color-mix(in srgb, var(--color-accent) 6%, transparent)',
   border: '1px solid color-mix(in srgb, var(--color-accent) 18%, transparent)',
-  color: 'var(--color-accent)',
+  color: 'var(--color-accent-ink)',
 } as const
 
 /** A query chip's look: its own border, padding and ellipsis (`max-w-full truncate`). */
@@ -248,7 +249,7 @@ export default function RecentSearchesCard({
           <button
             type="button"
             onClick={() => { setClearError(null); setConfirming(true) }}
-            className="text-[var(--color-accent)] hover:underline"
+            className="text-[var(--color-accent-ink)] hover:underline"
           >
             Clear history
           </button>
@@ -297,9 +298,9 @@ export default function RecentSearchesCard({
                     {' · '}
                     {Number.isFinite(ts) ? relativeTime(ts, now) : '—'}
                     {' · '}
-                    {entry.mode}
+                    {searchModeLabel(entry.mode)}
                     {' · '}
-                    {entry.scope}
+                    {searchScopeLabel(entry.scope)}
                     {project ? <>{' · '}{project}</> : null}
                   </>
                 }

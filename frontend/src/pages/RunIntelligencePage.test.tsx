@@ -489,6 +489,10 @@ describe('RunIntelligencePage', () => {
     )
     expect(screen.getByText(/awaiting evidence/i)).toBeInTheDocument()
     expect(document.querySelector('[data-verdict-unverified]')).toBeNull()
+    // Issue 1010: no decision was made, so there is no confidence in one ("Pending" stood next to "Confidence 96%").
+    const banner = screen.getByRole('region', { name: 'Release verdict' })
+    expect(banner).toHaveTextContent(/Confidence\s*—/)
+    expect(banner).not.toHaveTextContent('88%')
   })
 
   it('uses only terminal-report verdict provenance and ignores persona and legacy decision fields', () => {
@@ -986,7 +990,7 @@ describe('RunIntelligencePage', () => {
     openEvidence()
     await screen.findByRole('heading', { name: 'Confidence' })
     expect(screen.getByTestId('ai-fallback-notice')).toHaveTextContent(
-      /The LLM was unavailable.*rules engine/i,
+      /The LLM \(AI Agent\) engine was unavailable.*the Rules-Based engine/,
     )
   })
 })
@@ -1391,7 +1395,8 @@ describe('RunIntelligenceBody — Set No-Go / Set Conditional / Set Go (GATE-01;
     expect(screen.getByRole('button', { name: 'No-Go' })).toHaveAttribute('aria-pressed', 'true')
 
     fireEvent.change(screen.getByRole('textbox', { name: 'Reason for override' }), { target: { value: '  perf soak pending  ' } })
-    fireEvent.click(within(document.querySelector('[data-override-form]') as HTMLElement).getByRole('button', { name: 'Set No-Go' }))
+    // Issue 992: the one button with this name is the form's submit.
+    fireEvent.click(screen.getByRole('button', { name: 'Set No-Go' }))
 
     await waitFor(() => expect(override).toHaveBeenCalledWith('run-abc', 'NO_GO', 'perf soak pending'))
     await waitFor(() => expect(refreshCouncil).toHaveBeenCalled())
@@ -1435,12 +1440,44 @@ describe('RunIntelligenceBody — Set No-Go / Set Conditional / Set Go (GATE-01;
     expect(override).not.toHaveBeenCalled()
   })
 
+  // Issue 992: the opener and the form's submit were both "Set Conditional" (and so for the other two): two
+  // buttons with one name on screen, and nothing to say which one saves.
+  it.each(['Set No-Go', 'Set Conditional', 'Set Go'])('while the override form is open, one button is named "%s": the form\'s submit', (name) => {
+    asRole('QA_LEAD')
+    withCouncil(storedCouncil())
+    renderBody()
+    expect(screen.getAllByRole('button', { name })).toHaveLength(1)
+
+    fireEvent.click(screen.getByRole('button', { name }))
+    const form = document.querySelector('[data-override-form]') as HTMLElement
+    const named = screen.getAllByRole('button', { name })
+    expect(named).toHaveLength(1)
+    expect(form.contains(named[0])).toBe(true)
+    // No "Set …" button at all outside the form, whichever outcome the form is then switched to.
+    for (const other of ['No-Go', 'Conditional', 'Go']) {
+      fireEvent.click(within(form).getByRole('button', { name: other }))
+      const set = screen.getAllByRole('button', { name: /^Set / })
+      expect(set.map((b) => b.textContent)).toEqual([`Set ${other}`])
+      expect(form.contains(set[0])).toBe(true)
+    }
+    expect(decisionGroup()).toBeNull()
+    // The opener is gone, so the keyboard starts in the form.
+    expect(screen.getByRole('textbox', { name: 'Reason for override' })).toHaveFocus()
+
+    // Cancel brings the three openers back, and the keyboard to the one that was used.
+    fireEvent.click(within(form).getByRole('button', { name: 'Cancel' }))
+    expect(document.querySelector('[data-override-form]')).toBeNull()
+    const openers = within(decisionGroup() as HTMLElement).getAllByRole('button')
+    expect(openers.map((b) => b.textContent)).toEqual(['Set No-Go', 'Set Conditional', 'Set Go'])
+    expect(screen.getByRole('button', { name })).toHaveFocus()
+  })
+
   it('D-129: with deep investigation turned off, a quick look does not tell a QA lead to run it first', () => {
     asRole('QA_LEAD')
     aiModeState.current = { analysis_mode: 'auto', ai_offline_mode: false, deep_investigation_enabled: false }
     withCouncil(storedCouncil({ synthesized: true, created_at: null }))
     renderBody()
-    const sentence = 'There is no stored release decision to override, and deep investigation, which stores one, is turned off in Settings › AI.'
+    const sentence = 'There is no stored release decision to override, and deep investigation, which stores one, is turned off in Admin → AI → AI configuration.'
     for (const name of ['Set No-Go', 'Set Conditional', 'Set Go']) {
       const button = screen.getByRole('button', { name })
       expect(button).toBeDisabled()

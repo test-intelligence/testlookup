@@ -8,7 +8,8 @@
  *    `affects_releases: [id]` when given); the toast names the new id; the list and the insights re-read and the
  *    new row is in the table; the title needs three characters and the Jira link an http(s) URL; Cancel, the X
  *    and Escape send nothing;
- *  - a refused write (a viewer: the server's 403) keeps the form open with the server's sentence;
+ *  - a refused write (the server's 403) keeps the form open with the server's sentence;
+ *  - a viewer's New defect is disabled, so nobody fills in a form that the server refuses (issue 1013);
  *  - All projects: New defect asks for one project and opens nothing.
  *
  * D2-D4 (the row's status / assign / Jira forms) are `defects-triage.spec.ts`.
@@ -129,9 +130,9 @@ test('D1 every field: the trimmed optional fields and affects_releases in the PO
   assertHermetic(api, errors)
 })
 
-test('D1 a refused write: a viewer\'s Create keeps the form open with the server\'s sentence', async ({ page }) => {
+test('D1 a refused write: Create keeps the form open with the server\'s sentence', async ({ page }) => {
   const world = defectsIntakeWorld({ refuse: true })
-  const { api, errors } = await openRollout(page, '/defects', { handlers: world.handlers, ready, user: VIEWER })
+  const { api, errors } = await openRollout(page, '/defects', { handlers: world.handlers, ready })
   await newDefect(page).click()
   const form = opened(page, 'New defect')
   await form.getByLabel(/^Title/).fill('Card retry charges twice')
@@ -144,6 +145,16 @@ test('D1 a refused write: a viewer\'s Create keeps the form open with the server
   expect(world.writes).toEqual([
     { line: 'POST /api/v1/analytics/defects', body: { project_id: P, title: 'Card retry charges twice', severity: 'P1', failure_category: 'PRODUCT_BUG' } },
   ])
+  assertHermetic(api, errors)
+})
+
+test('D1 a viewer: New defect is there but disabled (issue 1013)', async ({ page }) => {
+  const world = defectsIntakeWorld()
+  const { api, errors } = await openRollout(page, '/defects', { handlers: world.handlers, ready, user: VIEWER })
+  await expect(newDefect(page)).toBeDisabled()
+  await expect(opened(page, 'New defect')).toHaveCount(0)
+  await networkQuiet(page, api)
+  expect(world.writes).toEqual([])
   assertHermetic(api, errors)
 })
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from sqlalchemy import and_, case, func, select
+from sqlalchemy import and_, case, func, select, true
 
 from app.core.metrics import (
     downstream_outbox_entries,
@@ -27,11 +27,12 @@ async def refresh_downstream_operational_metrics(*, now: datetime | None = None)
     """Publish one complete snapshot only after its grouped query succeeds.
 
     next_attempt_at and lease_expires_at already encode the relay's actual
-    backoff/lease contract. No payload, run, project or task ID is a label.
+    backoff/lease contract. Left out: a failed row that an admin dismissed, and
+    the rows of an archived project, which nobody can act on. No payload, run, project or task ID is a label.
     Call through collect_bounded to enforce the scrape deadline/freshness.
     """
     from app.db.postgres import AsyncSessionLocal
-    from app.models.postgres import RunDownstreamOutbox
+    from app.models.postgres import Project, RunDownstreamOutbox
     from app.services.run_downstream_outbox import _OPERATIONS
 
     operations = tuple(sorted(_OPERATIONS)) + ("other",)
@@ -55,6 +56,8 @@ async def refresh_downstream_operational_metrics(*, now: datetime | None = None)
         func.min(RunDownstreamOutbox.created_at).label("oldest"),
         func.min(due).label("due"),
         func.sum(case((missing_lease, 1), else_=0)).label("missing_lease_count"),
+    ).join(Project, Project.id == RunDownstreamOutbox.project_id).where(
+        Project.is_active.is_(true()), RunDownstreamOutbox.dismissed_at.is_(None),
     ).group_by(RunDownstreamOutbox.operation, RunDownstreamOutbox.status)
     async with AsyncSessionLocal() as db:
         rows = (await db.execute(statement)).all()

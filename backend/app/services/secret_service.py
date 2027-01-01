@@ -205,7 +205,7 @@ async def store_secret(
     if vault.is_reference(raw_value):
         if not allow_reference:
             raise SecretReferenceNotAllowed(
-                "A vault: reference can only be set by an administrator in Settings. Enter the value itself here."
+                "A vault: reference can only be set by an administrator, on an Admin page. Enter the value itself here."
             )
         return await _store_reference(db, scope, key_name, str(vault.parse_reference(raw_value)), actor_id)
 

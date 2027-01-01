@@ -18,7 +18,7 @@ import {
   automatedPctText,
 } from '@/pages/test-management/libraryHealthModel'
 import type { LibraryCaseList, LibraryHealth, ReviewQueueSummary, StrategyGapRead } from '@/types/test-library'
-import { scoreDirectionText } from '@/components/charts/scoreScale'
+import ScoreMeter, { type ScoreMeterTheme } from '@/components/charts/ScoreMeter'
 
 /**
  * The Cases tab's "Insights" (UX redesign P4 item 7): what used to be the
@@ -78,12 +78,12 @@ export function HealthPendingCard({ title, projectId, error }: { title: string }
   )
 }
 
-const TAG_INK: Record<string, string> = {
-  Healthy: 'text-[var(--ui-success-ink)]',
-  'Needs attention': 'text-[var(--ui-warning-ink)]',
-  'At risk': 'text-[var(--ui-danger-ink)]',
-  // D-65: no verdict yet, so no verdict colour.
-  [GETTING_STARTED_TAG]: 'text-[var(--color-text-muted)]',
+// D-65: a library too small to rate has a score and no verdict yet, so no band colour.
+const NO_VERDICT_THEME: ScoreMeterTheme = {
+  meter: 'var(--color-text-muted)',
+  pillBg: 'var(--color-bg-secondary)',
+  pillBd: 'var(--color-border)',
+  pillFg: 'var(--color-text-muted)',
 }
 
 export interface LibraryHealthCardProps extends HealthSource {
@@ -105,7 +105,7 @@ export interface LibraryHealthCardProps extends HealthSource {
 export function LibraryHealthCard(p: LibraryHealthCardProps) {
   const h = p.health
   if (!h) return <HealthPendingCard title="Library health" projectId={p.projectId} error={p.error} />
-  const ink = (h.tag && TAG_INK[h.tag]) || 'text-[var(--color-text)]'
+  const gettingStarted = h.tag === GETTING_STARTED_TAG
   const strong = (n: ReactNode) => <strong className="text-[var(--color-text)]">{n}</strong>
   return (
     <Panel title="Library health">
@@ -119,15 +119,16 @@ export function LibraryHealthCard(p: LibraryHealthCardProps) {
           </p>
         ) : (
           <>
-            <div className="flex items-baseline gap-3">
-              <span className={`text-3xl font-bold tabular-nums leading-none ${ink}`}>{h.score ?? '—'}</span>
-              <span className="text-sm text-[var(--color-text-muted)] font-medium">/ 100</span>
-              {/* Issue 992: every health score says its direction. The tag and its colour are the server's
-                  (`core/test_library_vocab.py`: Healthy from 85, Needs attention from 70). */}
-              <span data-score-direction="higher-is-better" className="text-xs text-[var(--color-text-muted)]">{scoreDirectionText('health')}</span>
-              {h.tag && <span className={`text-xs font-semibold ${ink}`}>{h.tag}</span>}
-            </div>
-            {h.tag === GETTING_STARTED_TAG && (
+            {/* Issue 992: the one score component. Its edges (33 / 66), its direction text and its band names are
+                the ones every health score is drawn with; the server bands the same score the same way
+                (`core/score_scale.py`). The card drew its own number with the server's 85 / 70 tag before. */}
+            <ScoreMeter
+              kind="health"
+              label="Library health score"
+              score={h.score ?? null}
+              {...(gettingStarted ? { pill: GETTING_STARTED_TAG, theme: NO_VERDICT_THEME, tone: 'neutral' as const } : {})}
+            />
+            {gettingStarted && (
               <p className="text-xs m-0 text-[var(--color-text-muted)]" data-health-getting-started="">
                 {GETTING_STARTED_TEXT}: the library is rated from 10 cases.
               </p>
@@ -386,7 +387,7 @@ export function RecentActivityCard({ events }: { events: RecentEvent[] }) {
                   {action.replace(/_/g, ' ')}
                   {' '}
                   {e.entity_id && (
-                    <code className="font-mono text-2xs" style={{ color: 'var(--color-accent)' }}>
+                    <code className="font-mono text-2xs" style={{ color: 'var(--color-accent-ink)' }}>
                       TC-{e.entity_id.slice(0, 6).toUpperCase()}
                     </code>
                   )}

@@ -393,7 +393,7 @@ export class TestLookupReporter {
   }
 
   /**
-   * Mark a session as complete and trigger AI analysis pipeline.
+   * Mark a session as complete and start the analysis pipeline.
    *
    * The server writes the run's totals only here. While a results batch is
    * still being admitted it answers 409 with ``Retry-After`` ("retry close"),

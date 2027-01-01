@@ -61,6 +61,13 @@ type TestReporter struct {
 	suiteName string
 }
 
+// off reports whether there is nowhere to send results: a nil *TestReporter, which is
+// what a TestMain without a configured server leaves behind, or one without a session.
+// Every method then does nothing, and RunTest only runs its function.
+func (tr *TestReporter) off() bool {
+	return tr == nil || tr.session == nil
+}
+
 // NewTestReporter creates a TestReporter wrapping the given session.
 // suiteName is used as the suite_name in all recorded events (e.g. package path).
 func NewTestReporter(session *Session, suiteName string) *TestReporter {
@@ -90,6 +97,9 @@ func (tr *TestReporter) RecordTest(t testing.TB, testName string, start time.Tim
 }
 
 func (tr *TestReporter) record(testName string, status TestStatus, errMsg string, start time.Time) {
+	if tr.off() {
+		return
+	}
 	tr.session.Record(context.Background(), testName, status, time.Since(start).Milliseconds(), RecordOptions{
 		SuiteName: tr.suiteName,
 		Error:     errMsg,
@@ -128,6 +138,9 @@ func (tr *TestReporter) RunTest(t testing.TB, testName string, fn func()) {
 // Flush flushes buffered events and closes the session on the server.
 // Call this once at the end of TestMain (after m.Run() returns).
 func (tr *TestReporter) Flush(ctx context.Context) {
+	if tr.off() {
+		return
+	}
 	if err := tr.session.Close(ctx); err != nil {
 		fmt.Fprintf(os.Stderr, "[TestLookup] failed to close session: %v\n", err)
 	}
@@ -173,6 +186,9 @@ func SessionOptionsFromEnv() SessionOptions {
 //	}
 func (tr *TestReporter) RecordBenchmark(b *testing.B, name string, start time.Time) {
 	b.Helper()
+	if tr.off() {
+		return
+	}
 	ns := time.Since(start).Nanoseconds()
 	tr.session.Metric(context.Background(), name, float64(ns)/1e6, "ms")
 }

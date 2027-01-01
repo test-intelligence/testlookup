@@ -50,6 +50,11 @@ class BaseAgent(ABC):
         self._budget_reservations: dict[str, str] = {}
         self._budget_context_tokens: dict[str, Any] = {}
 
+    def _run_key(self, pipeline_run_id: str) -> str:
+        """Composite key isolating renamed parallel same-capability steps within one run."""
+        step = runtime_stage_name(type(self).stage_name)
+        return pipeline_run_id if step == type(self).stage_name else f"{pipeline_run_id}:{step}"
+
     @abstractmethod
     async def run(self, state: dict) -> dict:
         """Execute the agent logic. Returns partial state update."""
@@ -108,7 +113,7 @@ class BaseAgent(ABC):
                 if v is None or isinstance(v, (str, int, float, bool, list, dict))
             }
 
-        self._stage_decisions.setdefault(pipeline_run_id, []).append(entry)
+        self._stage_decisions.setdefault(self._run_key(pipeline_run_id), []).append(entry)
 
         # Structlog — searchable + correlated with other log fields.
         self.logger.info(
@@ -189,8 +194,9 @@ class BaseAgent(ABC):
             f"agent.{runtime_stage_name(type(self).stage_name)}",
             attributes=attrs,
         )
-        self._stage_spans[pipeline_run_id] = span
-        self._stage_start[pipeline_run_id] = time.perf_counter()
+        run_key = self._run_key(pipeline_run_id)
+        self._stage_spans[run_key] = span
+        self._stage_start[run_key] = time.perf_counter()
 
         async with AsyncSessionLocal() as db:
             from sqlalchemy import select  # noqa: PLC0415
@@ -243,7 +249,7 @@ class BaseAgent(ABC):
                     if reservation.allowed:
                         # No id: another ledger holds this pipeline's budget.
                         if reservation.reservation_id:
-                            self._budget_reservations[pipeline_run_id] = reservation.reservation_id
+                            self._budget_reservations[run_key] = reservation.reservation_id
                     else:
                         context["blocked"] = True
                         context["stop_reason"] = reservation.stop_reason or "budget_reservation_failed"
@@ -251,7 +257,7 @@ class BaseAgent(ABC):
                         stage.fallback_reason = context["stop_reason"]
                     pipeline.execution_metadata = pipeline_metadata
             token = set_pipeline_budget_context(**context)
-            self._budget_context_tokens[pipeline_run_id] = token
+            self._budget_context_tokens[run_key] = token
             if stage is not None:
                 stage.status = "running"
                 stage.started_at = datetime.now(timezone.utc)
@@ -340,9 +346,10 @@ class BaseAgent(ABC):
                 cost_source = estimate.source
 
         # Emit pipeline event with observability detail
+        run_key = self._run_key(pipeline_run_id)
         event_type = "stage_failed" if error else "stage_completed"
         duration_secs = round(
-            time.perf_counter() - self._stage_start.get(pipeline_run_id, time.perf_counter()), 3
+            time.perf_counter() - self._stage_start.get(run_key, time.perf_counter()), 3
         )
         event_detail = {
             "duration_seconds": duration_secs,
@@ -367,7 +374,7 @@ class BaseAgent(ABC):
         # A workflow may rename every step. Use its static agent capability
         # for metrics; retain the runtime step ID in SQL, events and traces.
         metric_stage_name = bounded_dimension(type(self).stage_name, STAGE_NAMES)
-        duration = time.perf_counter() - self._stage_start.pop(pipeline_run_id, time.perf_counter())
+        duration = time.perf_counter() - self._stage_start.pop(run_key, time.perf_counter())
         pipeline_stage_duration_seconds.labels(
             stage_name=metric_stage_name, status=status
         ).observe(duration)
@@ -437,7 +444,7 @@ class BaseAgent(ABC):
         # timeline shows *why* the stage ran as it did, not just how long it
         # took. Consumers filter spans by analysis.mode, fallback.used,
         # error.category to audit agent behaviour in aggregate.
-        span = self._stage_spans.pop(pipeline_run_id, None)
+        span = self._stage_spans.pop(run_key, None)
         if span is not None:
             try:
                 from opentelemetry.trace import StatusCode  # noqa: PLC0415
@@ -467,7 +474,7 @@ class BaseAgent(ABC):
                     span.set_attribute("result.evidence_count", evidence_count)
                 # Summarise decision trail cardinality so dashboards can flag
                 # unusually-chatty stages without pulling the full JSON.
-                decisions = self._stage_decisions.get(pipeline_run_id, [])
+                decisions = self._stage_decisions.get(run_key, [])
                 if decisions:
                     span.set_attribute("decisions.count", len(decisions))
             except ImportError:
@@ -498,7 +505,7 @@ class BaseAgent(ABC):
             stage_probe_row = stage_probe.scalar_one_or_none()
             if stage_probe_row is not None:
                 stage_attempt = max(int(stage_probe_row.attempt or 1), 1)
-            reservation_id = self._budget_reservations.pop(pipeline_run_id, None)
+            reservation_id = self._budget_reservations.pop(run_key, None)
             settlement_reason = None
             if pipeline is not None:
                 # A copy: assigning the loaded dict back is no change to
@@ -556,7 +563,7 @@ class BaseAgent(ABC):
                     stage.fallback_used = True
                     stage.fallback_reason = fallback_reason[:200]
                 # Flush the accumulated decision trail for this run.
-                decisions = self._stage_decisions.pop(pipeline_run_id, None)
+                decisions = self._stage_decisions.pop(run_key, None)
                 if decisions:
                     stage.decision_log = decisions
                 await db.flush()
@@ -582,7 +589,7 @@ class BaseAgent(ABC):
                     error_type=type(exc).__name__,
                 )
 
-        token = self._budget_context_tokens.pop(pipeline_run_id, None)
+        token = self._budget_context_tokens.pop(run_key, None)
         if token is not None:
             from app.services.pipeline_budget_service import reset_pipeline_budget_context
             reset_pipeline_budget_context(token)

@@ -1,7 +1,7 @@
 """W15: the agent-action vocabularies the UI renders are the server's.
 
 ``frontend/src/types/agentActions.ts`` mirrors ``services/agent_action_types``'
-``ACT_ACTION_TYPES`` (the Settings › AI agents › Act checkboxes: a drifted id
+``ACT_ACTION_TYPES`` (the Admin → AI → AI agents → Investigator → Act checkboxes: a drifted id
 would PUT an allowlist the server refuses with 422), ``ACT_ACTION_LABELS`` (the
 words of those checkboxes) and ``QUEUE_VIEWS`` (the ``?view=`` the hooks send:
 a drifted view is a 422 on every Inbox load). It re-exports — never copies —

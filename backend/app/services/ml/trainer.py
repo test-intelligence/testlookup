@@ -32,8 +32,8 @@ Triggered by (W04 AIC-05; both run the Celery task
 ``app.worker.tasks.train_ml_classifier`` through ``services/ml/training_job``):
   - Celery beat entry ``nightly-ml-classifier-training`` (nightly at 03:10 UTC;
     skipped when ``ML_RETRAIN_ENABLED`` is false)
-  - Manual trigger via POST /api/v1/settings/ai/ml/retrain (ADMIN; Settings >
-    AI "Train now"; ignores ``ML_RETRAIN_ENABLED``)
+  - Manual trigger via POST /api/v1/settings/ai/ml/retrain (ADMIN; Admin → AI →
+    AI configuration "Train now"; ignores ``ML_RETRAIN_ENABLED``)
 
 Usage:
     from app.services.ml.trainer import train_classifier

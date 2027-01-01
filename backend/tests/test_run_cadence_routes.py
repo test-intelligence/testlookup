@@ -266,7 +266,7 @@ async def test_below_qa_lead_every_write_is_refused(role, journal, recorded):
         ]
     for resp in responses:
         assert resp.status_code == 403, resp.text
-        assert resp.json()["detail"] == "Requires at least QA_LEAD role"
+        assert resp.json()["detail"] == "This needs the QA Lead role or higher. Ask an administrator to change your role."
     assert journal == [] and recorded == []
 
 

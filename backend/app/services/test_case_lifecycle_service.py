@@ -35,6 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.agent_principals import is_draft_author
 from app.core.permissions import LADDER, rank_index
+from app.core.refusal_wording import role_label, role_needed_detail
 from app.core.test_library_vocab import IMPORT_WARN_STATUS_IN_REVIEW
 from app.models.postgres import (
     ManagedTestCase,
@@ -196,7 +197,12 @@ RUNNABLE_STATES = (
 DEFINITION_FIELDS = ("steps", "expected_result", "preconditions")
 
 VIEWER_REFUSAL = "Viewers cannot change test cases"
-RETIRE_REFUSAL = "This action requires QA_LEAD or ADMIN"
+#: The acting role is the lower of the instance role and the role in the case's project, so both name the project.
+RETIRE_REFUSAL = role_needed_detail(UserRole.QA_LEAD, in_project=True)
+REVIEW_REFUSAL = role_needed_detail(UserRole.QA_ENGINEER, in_project=True, to="review test cases")
+#: The short forms of the two above, for the tooltip of an action that is switched off.
+RETIRE_BLOCKED_REASON = f"Needs the {role_label(UserRole.QA_LEAD)} role or higher in this project"
+ROLE_BLOCKED_REASON = "Your role in this project does not allow this action"
 SELF_APPROVAL_REASON_REQUIRED = "A reason is required to approve your own test case"
 
 
@@ -692,9 +698,9 @@ def transition_availability_for(
             elif action == LifecycleAction.UNCLAIM:
                 blocked_reason = "Only the current claimant or a lead may unclaim"
             elif action in RETIRE_ACTIONS:
-                blocked_reason = "Requires QA_LEAD or ADMIN"
+                blocked_reason = RETIRE_BLOCKED_REASON
             else:
-                blocked_reason = "Insufficient permissions"
+                blocked_reason = ROLE_BLOCKED_REASON
         result.append(
             {
                 "action": action.value,
@@ -834,7 +840,7 @@ async def transition(
     if role not in EDITOR_ROLES:
         raise HTTPException(status_code=403, detail=VIEWER_REFUSAL)
     if action in {LifecycleAction.CLAIM_REVIEW, *DECISION_ACTIONS} and role not in REVIEWER_ROLES:
-        raise HTTPException(status_code=403, detail="Insufficient permissions to review")
+        raise HTTPException(status_code=403, detail=REVIEW_REFUSAL)
     if action in RETIRE_ACTIONS and role not in RETIRE_ROLES:
         raise HTTPException(status_code=403, detail=RETIRE_REFUSAL)
     self_approval = False

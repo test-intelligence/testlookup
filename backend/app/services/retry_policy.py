@@ -126,5 +126,5 @@ def pipeline_retry_policy(max_attempts: Optional[int] = None) -> RetryPolicy:
         cap_seconds=float(getattr(settings, "AGENT_RETRY_CAP_SECONDS", 600)),
     )
     if max_attempts is not None:
-        policy = policy.with_max_attempts(max_attempts, ceiling=ceiling)
+        policy = policy.with_max_attempts(max_attempts, ceiling=policy.max_attempts)
     return policy

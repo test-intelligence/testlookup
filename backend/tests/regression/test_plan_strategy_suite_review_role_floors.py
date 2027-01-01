@@ -14,7 +14,7 @@ The rule this file pins:
 * the five AI routes (plan create sync/async, strategy generate sync/async,
   coverage analysis): QA_ENGINEER (they spend model budget).
 
-Every role below a floor gets 403 ``Requires at least <ROLE> role`` and the
+Every role below a floor gets 403 ``This needs the <role> role or higher`` and the
 work behind the route is NOT started; the floor role reaches it once. The
 floors are route parameters (``Depends(require_role(...))``), so the decorator
 lines and the activity-coverage baseline keys are unchanged.
@@ -28,6 +28,14 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+
+def _role_refusal(floor: str, **where) -> str:
+    """The API's sentence for a caller below ``floor`` (issue 983: the role by name, and who can change it)."""
+    from app.core.refusal_wording import role_needed_detail
+    from app.models.postgres import UserRole
+
+    return role_needed_detail(UserRole(floor), **where)
+
 pytestmark = pytest.mark.regression
 
 P = uuid.UUID("11111111-1111-4111-8111-111111111111")
@@ -40,8 +48,8 @@ NOW = datetime(2026, 11, 19, tzinfo=timezone.utc)
 ROLES = ["VIEWER", "TESTER", "QA_ENGINEER", "QA_LEAD", "ADMIN"]
 BASE = "/api/v1/test-management"
 STATUS_REFUSAL = (
-    "Changing a strategy's status requires at least QA_LEAD role. Ask a QA lead to "
-    "change the status, or save your other edits without it."
+    "Changing a strategy's status needs the QA Lead role or higher in this project. "
+    "Ask a QA lead to change the status, or save your other edits without it."
 )
 
 
@@ -237,7 +245,7 @@ def test_every_role_below_the_floor_is_refused_before_any_work(world, method, pa
         world.user = _user(role)
         resp = _send(world, method, path, body)
         assert resp.status_code == 403, (role, path, resp.status_code, resp.text)
-        assert resp.json()["detail"] == f"Requires at least {floor} role", (role, path)
+        assert resp.json()["detail"] == _role_refusal(floor), (role, path)
     assert world.reached[reached].call_count == 0
     world.db.commit.assert_not_awaited()
 

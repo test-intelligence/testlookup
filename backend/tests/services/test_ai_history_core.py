@@ -466,10 +466,11 @@ def test_an_engine_change_is_reported_first_and_worded_per_mode():
     b = _side([_ref("a")], engine="llm", model="llama3.1")
     cross = core.diff_digests(a, b, mode="cross_run")["provenance"]
     assert cross["engine"] == {"from": "rules", "to": "llm"}
-    assert cross["note"] == ("Baseline analysed by rules; current by llm. "
+    # Issue 1075: the engines by the names the web app gives them, not as stored.
+    assert cross["note"] == ("Baseline analysed by Rules-Based; current by LLM (AI Agent). "
                              "Category changes may reflect the engine, not the product.")
     versions = core.diff_digests(a, b, mode="versions")["provenance"]
-    assert versions["note"] == "The analysis engine changed between these versions (rules -> llm)."
+    assert versions["note"] == "The analysis engine changed between these versions (Rules-Based -> LLM (AI Agent))."
     assert versions["engine_only"] is True  # nothing else changed
     assert list(core.diff_digests(a, b, mode="versions"))[:5] == ["schema_version", "mode", "identical", "has_changes", "provenance"]
 
@@ -520,11 +521,11 @@ def _rich_diff() -> dict:
 def test_ai_changes_lines_are_ordered_ascii_and_deterministic():
     lines = core.build_ai_changes(_rich_diff())
     assert lines == [
-        "Baseline analysed by rules; current by llm. Category changes may reflect the engine, not the product.",
-        "Verdict GO -> NO_GO (risk 35 -> 72)",
+        "Baseline analysed by Rules-Based; current by LLM (AI Agent). Category changes may reflect the engine, not the product.",
+        "Verdict Go -> No-Go (risk 35 -> 72)",
         "New root cause: Timeout in checkout ? caf? (4 tests)",
         "Resolved: Resolved thing (6 tests)",
-        "test_pay: INFRASTRUCTURE -> PRODUCT_BUG (confidence 40 -> 85)",
+        "test_pay: Infrastructure -> Product bug (confidence 40 -> 85)",
     ]
     assert all(line.isascii() for line in lines)
     assert core.build_ai_changes(_rich_diff()) == lines
@@ -533,8 +534,8 @@ def test_ai_changes_lines_are_ordered_ascii_and_deterministic():
 def test_ai_changes_are_cut_with_a_count_of_the_rest():
     lines = core.build_ai_changes(_rich_diff(), limit=3)
     assert lines == [
-        "Baseline analysed by rules; current by llm. Category changes may reflect the engine, not the product.",
-        "Verdict GO -> NO_GO (risk 35 -> 72)",
+        "Baseline analysed by Rules-Based; current by LLM (AI Agent). Category changes may reflect the engine, not the product.",
+        "Verdict Go -> No-Go (risk 35 -> 72)",
         "+3 more changes",
     ]
 
@@ -600,7 +601,8 @@ def test_meta_and_provenance_projections():
     assert meta["headline"].startswith("Two failures x") and len(meta["headline"]) == 200
     assert meta["analysed_tests"] == 2
     prov = core.provenance_from_summary(summary)
-    assert prov == {"analysis_mode": "deterministic", "llm_provider": "ollama", "llm_model": "m",
+    # Issue 1010: no model wrote a fallback summary, so none is named.
+    assert prov == {"analysis_mode": "deterministic", "llm_provider": None, "llm_model": None,
                     "fallback_used": True, "deterministic": True, "prompt_versions": {"s": "v1"}, "source": "stored"}
 
 

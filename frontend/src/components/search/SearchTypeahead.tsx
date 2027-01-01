@@ -23,6 +23,7 @@ import {
 } from 'lucide-react'
 import { useSearchTypeahead } from '@/hooks/useSearchTypeahead'
 import { ALL_PROJECTS_ID, useProjectStore } from '@/store/projectStore'
+import { searchKindLabel, searchSubtitle } from '@/content/labels'
 import type { GlobalSearchResult, SearchEntityType } from '@/types/search'
 import { TYPEAHEAD_ROWS, distinctMatches, fullSearchHref, matchCountLabel } from './searchModel'
 
@@ -37,15 +38,6 @@ const ENTITY_ICON: Record<SearchEntityType, typeof SearchIcon> = {
   defect: ShieldCheck,
   flaky_test: AlertTriangle,
   release: Package,
-}
-
-const ENTITY_LABEL: Record<SearchEntityType, string> = {
-  test_case: 'Tests',
-  test_run: 'Runs',
-  suite: 'Suites',
-  defect: 'Defects',
-  flaky_test: 'Flaky',
-  release: 'Releases',
 }
 
 const ROW = 'flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left hover:bg-[var(--color-bg-hover)]'
@@ -116,6 +108,8 @@ export default function SearchTypeahead({
           const { row } = match
           const Icon = ENTITY_ICON[row.entity_type] ?? SearchIcon
           const countLabel = matchCountLabel(match, capped)
+          // Issue 998: the second line in words, as the Search page prints it; the server's own in the title.
+          const subtitle = searchSubtitle(row)
           return (
             <li
               key={`${row.entity_type}-${row.entity_id}`}
@@ -131,15 +125,15 @@ export default function SearchTypeahead({
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm text-[var(--color-text)]" title={row.title}>{row.title}</span>
-                {(row.subtitle || countLabel) && (
+                {(subtitle || countLabel) && (
                   <span className="block truncate text-xs text-[var(--color-text-muted)]">
-                    {row.subtitle && <span>{row.subtitle}</span>}
-                    {countLabel && <span data-typeahead-count="">{row.subtitle ? ' · ' : ''}{countLabel}</span>}
+                    {subtitle && <span title={row.subtitle}>{subtitle}</span>}
+                    {countLabel && <span data-typeahead-count="">{subtitle ? ' · ' : ''}{countLabel}</span>}
                   </span>
                 )}
               </span>
               <span className="max-w-[80px] flex-none truncate text-xs text-[var(--color-text-muted)]">
-                {ENTITY_LABEL[row.entity_type] ?? row.entity_type}
+                {searchKindLabel(row.entity_type, true)}
               </span>
             </li>
           )

@@ -301,6 +301,7 @@ async def create(
         policy_evaluation={
             **policy, "initial_status": approval, "requires_approval": waits, "policy_reasons": reasons,
             "jira_project_key": project_key, "source_plan_run_id": str(run.id), "source_result_id": str(result_id),
+            "proposed_by_user_id": str(actor.id),
         },
     )
     db.add(defect)

@@ -202,7 +202,7 @@ examples that can be copied.
 | `runs` | `list`, `get <run-id>`, `timing <run-id>` | List runs from the last 30 days (`--days N`, `--days 0` for all time; `--project`, `--status`, `--page`, `--size`), with the window in the table title; show one run; how long a run took and where the time went (see [Execution time](#execution-time)) |
 | `tests` | `list <run-id>`, `get <run-id> <test-id>` | The test results inside one run (authored test cases are `cases`). List a run's test cases (`--status`, `--suite`, `--page`, `--size`); show one test case, with `--show-steps` to summarise its step tree |
 | `search` | (none; run `testlookup search "<query>"`) | Global search across tests, runs, suites, defects and more (`--types`, `--project`) |
-| `intelligence` | `show <run-id>`, `refresh <run-id>` | Run intelligence summary (status, pass rate, release recommendation, executive summary); force a refresh. `intelligence history <run-id>` still works as another name of `ai-history`; help no longer lists it |
+| `intelligence` | `show <run-id>`, `refresh <run-id>` | Run intelligence summary (status, pass rate, release recommendation, executive summary); force a refresh. `intelligence history <run-id>` still works as another name of `ai-history`: help no longer lists it, and it prints one note on stderr naming `ai-history` |
 | `ai-history` | (top-level command; `ai-history <run-id>`) | A run's stored AI analysis versions, and the diff of two (`--diff 1..latest`) (see [AI history](#ai-history)) |
 | `compare-ai` | (top-level command; `compare-ai <run-id>`) | A run's AI analysis against the previous run's (same suite and branch, or `--baseline`); `--fail-on-verdict-regression` for CI (see [AI history](#ai-history)) |
 | `deep` | `start`, `status`, `clusters`, `findings` (each takes `<run-id>`) | The deep analysis of a run: queue it, check its pipeline status, list failure clusters and findings. The Investigator agent is `investigations` |
@@ -703,8 +703,8 @@ testlookup cases export --project "Checkout Service" --format csv --background -
   person: if one with another kind, format or filters is already in progress, the command exits `1` and names
   what differs, and never saves that export's file as yours. The file is kept on the server for 24 hours. With
   an API key, starting a background export needs the `project:write` scope (a `project:read` key can use only
-  the direct export), and `--history` is refused for a key bound to one project, as every QA-lead route is: sign
-  in with `testlookup auth login`, or use a key that is not bound to a project.
+  the direct export). `--history` is a QA-lead export: a key limited to one project exports the history of that
+  project and of no other, and a key with a scope list needs `project:admin` for it.
 - A refusal exits with the codes below: `4` for a project or case you cannot read (or a project name that
   matches none or several), `5` for no such case, `2` for an unknown status or priority.
 
@@ -737,6 +737,8 @@ testlookup cases import features/ --project "Checkout Service" --update
 # A TestRail export (Export to XML); --update when the export is imported again
 testlookup cases import testrail-export.xml --project "Checkout Service" --dry-run
 testlookup cases import testrail-export.xml --project "Checkout Service" --update --map "Assigned To=Owner"
+# A Zephyr Scale export (Export to XML), read the same way
+testlookup cases import zephyr-scale-export.xml --project "Checkout Service" --dry-run
 ```
 
 - **`create`** takes `--title`, `--objective`, `--description`, `--preconditions`, `--step`, `--expected-result`,
@@ -749,8 +751,8 @@ testlookup cases import testrail-export.xml --project "Checkout Service" --updat
 - An edit never changes the status. Review requests, approvals, status changes and deleting stay on the page.
 - **`--file`** also takes `external_ref`, the case's ID in another system, such as `testrail:C1234`. `cases get`
   prints it.
-- **`import`** reads the `.csv`, `.xlsx` or Gherkin `.feature` file or the TestRail `.xml` export that the page's
-  **Import** reads, or a folder or `.zip` of feature files. It checks the whole file first. If a row cannot be saved it lists the rows with their reasons, imports nothing and exits `2`;
+- **`import`** reads the `.csv`, `.xlsx` or Gherkin `.feature` file, or the `.xml` export of TestRail or Zephyr Scale,
+  that the page's **Import** reads, or a folder or `.zip` of feature files. It checks the whole file first. If a row cannot be saved it lists the rows with their reasons, imports nothing and exits `2`;
   `--partial` imports the others. A case the project already has is skipped. With `--update`, a row whose **ID**
   names a case changes that case if its **Version** is still the current one, and `--dry-run` prints the old and the
   new value of each field that would change.
@@ -773,6 +775,16 @@ testlookup cases import testrail-export.xml --project "Checkout Service" --updat
   that TestLookup does not know. A case that was imported before is skipped; with `--update` it updates its test
   case, found by its TestRail ID, in the columns the file has. No **ID** or **Version** column is needed. TestRail's
   CSV and Excel exports are ordinary spreadsheets: import them with `--map`.
+- **A Zephyr Scale `.xml` export** (**Export to XML** on the list of test cases; the product is now called Zephyr)
+  gives a test case for each case, and the command says that it took the file for one. It reads `Key` as External
+  Ref (`zephyr-scale:SHOP-T12`), `Name` as Title, `Folder` as Folder path (as Suite in a project without folders),
+  `Component` as Feature Area, `Labels` as Tags, `Coverage` (the issue keys) as Requirements, `Precondition` as
+  Preconditions and `Steps` as Steps JSON. The data of the steps is the case's Test Data, a line for each step. The
+  priority `Normal` is read as medium, and the command says so; `--map-value "Priority:Normal=low"` reads it as
+  something else. Formatted text is brought over as plain text, and a picture in it is left out with a note on the
+  row. Not imported unless `--map` names them: `Owner (Zephyr Scale)` (a Jira user, who is seldom a TestLookup
+  user), the project's own fields (`Field: ...`) and every other element of a case, each a column of its own.
+  `--update` finds a case again by its key. The Excel export has a row for each step: use the XML export.
 - A file above 2,000 rows or 5 MB, or feature files above 1 MB together, is **imported in the background**, up to 50,000 rows and 50 MB: the command says so,
   waits for the check and the import (`--timeout`, 1800 seconds) and prints the same result. `--background` does it for
   a smaller file. If the time is up during the import, the command exits `6` and the import goes on; **Import** on the

@@ -48,6 +48,8 @@ export interface AIVersionSummary {
   llm_provider?: string | null
   llm_model?: string | null
   fallback_used: boolean
+  /** Digest: no model wrote the run summary shown with this version; `llm_model` analysed the tests. */
+  summary_fallback_used?: boolean
   deterministic: boolean
   verdict?: string | null
   risk_score?: number | null

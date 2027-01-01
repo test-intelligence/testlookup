@@ -20,7 +20,7 @@ Response includes:
 - classified_new_failures (new failures enriched with their cluster classification)
 - suites_impacted_delta, current_suite_count, baseline_suite_count
 
-Source: [backend/app/routers/run_intelligence.py:367](../../../backend/app/routers/run_intelligence.py#L367).
+Source: [backend/app/routers/run_intelligence.py:368](../../../backend/app/routers/run_intelligence.py#L368).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -114,7 +114,7 @@ List Run Decision Reports
 
 List immutable published DecisionReport versions for an authorized run.
 
-Source: [backend/app/routers/run_intelligence.py:282](../../../backend/app/routers/run_intelligence.py#L282).
+Source: [backend/app/routers/run_intelligence.py:283](../../../backend/app/routers/run_intelligence.py#L283).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -222,7 +222,7 @@ Export a customer-facing intelligence report as a structured JSON payload.
 Combines: run summary, structured AI analysis, baseline diff, release decision,
 criticality dimensions, role actions, and provenance — in a single downloadable document.
 
-Source: [backend/app/routers/run_intelligence.py:443](../../../backend/app/routers/run_intelligence.py#L443).
+Source: [backend/app/routers/run_intelligence.py:453](../../../backend/app/routers/run_intelligence.py#L453).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -343,7 +343,7 @@ Aggregates:
 - Pipeline stage history with skip context
 - Provenance (schema_version, fallback_used, tools_used_count)
 
-Source: [backend/app/routers/run_intelligence.py:152](../../../backend/app/routers/run_intelligence.py#L152).
+Source: [backend/app/routers/run_intelligence.py:153](../../../backend/app/routers/run_intelligence.py#L153).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -472,14 +472,18 @@ Force-refresh the intelligence snapshot for a run.
 Invalidates the cached snapshot and recomputes from live data.
 Returns the fresh intelligence payload.
 
-Source: [backend/app/routers/run_intelligence.py:400](../../../backend/app/routers/run_intelligence.py#L400).
+Open to every member of the project, a viewer included: the caller supplies
+nothing, and a plain read rebuilds the same snapshot when it is stale. It is
+limited to 10 calls a minute per person, over all their runs.
+
+Source: [backend/app/routers/run_intelligence.py:401](../../../backend/app/routers/run_intelligence.py#L401).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-run_id: uuid.UUID, response: Response, db: Any=Depends(get_db), _: Any=Depends(require_run_access())
+run_id: uuid.UUID, request: Request, response: Response, db: Any=Depends(get_db), current_user: Any=Depends(require_run_access())
 ```
 
 Direct handler error branches (dependency/service errors can add others):
@@ -572,7 +576,7 @@ Return a mode-specific AI-generated summary.
 Falls back to a deterministic PostgreSQL-derived summary when the AI pipeline
 has not yet produced a MongoDB document for this run.
 
-Source: [backend/app/routers/run_intelligence.py:327](../../../backend/app/routers/run_intelligence.py#L327).
+Source: [backend/app/routers/run_intelligence.py:328](../../../backend/app/routers/run_intelligence.py#L328).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 

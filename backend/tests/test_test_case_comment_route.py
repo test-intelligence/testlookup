@@ -233,5 +233,5 @@ def test_a_viewer_is_refused_by_the_existing_floor(client):
     state["user"] = _user("VIEWER", "vera", "Vera")
     resp = _post(http, {"content": "@alice hi"})
     assert resp.status_code == 403
-    assert resp.json()["detail"] == "Requires at least TESTER role"
+    assert resp.json()["detail"] == "This needs the Tester role or higher. Ask an administrator to change your role."
     assert state["db"].added == [] and state["db"].queries == [] and state["db"].commits == 0

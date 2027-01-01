@@ -31,6 +31,8 @@ An old parent or prefork child cannot remove another generation's readiness. A l
 
 Keep `/tmp` and `PROMETHEUS_MULTIPROC_DIR` private to one worker parent and its children. The reference Linux profiles execute the worker as PID 1, which is the probe default. Custom supervisors or shared process/state layouts need an explicit parent-identity design. The `--pid` option supports the isolated native fixture and diagnostic checks of a known parent.
 
+A worker that is told to stop while it starts stops at once, before it takes work. Linux discards a SIGTERM sent to PID 1 while no handler is installed, so the launcher holds the signal from its first step, across the start of Celery, and the application accepts it before the task modules load. The Kubernetes workers also have a two-second `preStop` hook, which covers the start of the Python interpreter itself. Once Celery is up, SIGTERM is its normal warm shutdown.
+
 Readiness records consumer startup. Liveness records parent existence. Continue using queue progress, broker health, worker metrics and operational alerts to assess ongoing work. The probes make no broker control-channel request, which keeps a saturated prefork pool from being judged by an `inspect ping` response deadline. Kubernetes liveness executes the helper directly, so a shell's own `pgrep` command cannot satisfy it.
 
 ## Image and profile compatibility
@@ -42,6 +44,8 @@ The existing `celeryd_init` fallback supports ad hoc direct Celery launches. Use
 ## Verification
 
 The focused regressions cover stale plain markers, PID/start/namespace/boot changes, generation ownership, live sibling protection, early cleanup, current metric mapping preservation, warm drain, graceful shutdown and all supported Compose worker commands. Podman healthcheck tests verify the new exec-form probe arguments retain their token boundaries.
+
+`backend/tests/regression/test_worker_stops_while_starting.py` starts the launcher as PID 1 of a PID namespace and stops it before the application loads, while the tasks load, and once it consumes. It is skipped where such a namespace cannot be made.
 
 `backend/tests/regression/native_worker_readiness.py` runs only with the explicit disposable flag as PID 1 in an isolated Linux container. It launches a lightweight Celery app with two native prefork children and supplies the current helper through a read-only bind. It retains `/tmp` across a killed worker process and its replacement, checks consumer readiness, and verifies the old counter resets once while the current parent mmap remains visible. A held prefork task proves warm shutdown clears readiness while the parent drains.
 

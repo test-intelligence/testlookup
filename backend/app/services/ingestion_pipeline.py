@@ -530,6 +530,7 @@ async def ingest_test_results(
 
     count = 0
     failed = 0
+    names_changed = 0
     rejection_reasons: list[dict[str, Any]] = []
     accepted_status_counts = {status: 0 for status in _PERSISTED_STATUS_LABELS}
     for row_index, (case_data, fingerprint) in enumerate(zip(results, fingerprints)):
@@ -555,6 +556,9 @@ async def ingest_test_results(
             # Do not cache a row until the savepoint committed successfully.
             existing_by_fp[fingerprint] = test_case
             count += 1
+            sent, stored = case_data.get("test_name"), getattr(test_case, "test_name", None)
+            if isinstance(sent, str) and isinstance(stored, str) and sent and stored != sent:
+                names_changed += 1
             status_label = str(case_data.get("status") or "UNKNOWN").strip().upper()
             if status_label not in _PERSISTED_STATUS_LABELS:
                 status_label = "UNKNOWN"
@@ -588,6 +592,9 @@ async def ingest_test_results(
     # useful. Keep exact accepted counts on this in-process object; durable run
     # counts are independently recomputed by ``finalize_run``.
     run._ingestion_accepted_status_counts = accepted_status_counts
+    # How many tests are stored under another name than the report gave them
+    # (a credential shape in it was removed). Transient, like the counts.
+    run._ingestion_names_changed = names_changed  # type: ignore[attr-defined]
 
     # Surface the failure signal: a run where every row failed to upsert
     # returns count=0 and otherwise looks identical to an empty payload.

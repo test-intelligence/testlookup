@@ -1,7 +1,7 @@
 """The Prometheus application-metrics vocabulary (W23d AGT-15), in ONE place.
 
 The deep investigation's log stage may read the system-under-test's metrics
-from a Prometheus an ADMIN configures under Settings › Integrations. The
+from a Prometheus an ADMIN configures under Admin → Integrations → Integrations. The
 model never writes PromQL: it picks admin-defined TEMPLATES by id, and the
 server substitutes ``{service}`` with an escaped label value after a
 ``SERVICE_RE`` check. Every query is refused under ``AI_OFFLINE_MODE=true``

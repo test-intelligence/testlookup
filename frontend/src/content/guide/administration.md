@@ -54,7 +54,7 @@ This section is the main source for API keys. Other pages give one line and link
 Every key starts with `qai_`, is sent in the `X-API-Key` header and is shown **once**, when it is created. The reporters use the prefix to tell a key from a sign-in token. There are two kinds, each with its own page:
 
 - **Personal key.** Created under **Admin → Account → My API keys** (`/settings/my-api-keys`, `QA_ENGINEER` and above). If you do not see **Admin** in the sidebar (it is shown to QA leads and administrators), open **My profile** from the account menu and choose **My API keys** in the side navigation. The key acts as you: your role and your projects, narrowed by its scopes. **Generate key** asks for a name, an optional expiry (1–365 days; blank never expires) and optional scopes (`project:read` for reads only, `stream:write`, `project:write`, `project:admin`, `ai`, `testcase:write`, `testplan:execute`; none means full access). The form says what each scope you choose allows. For a pipeline that only writes test cases, choose `testcase:write` and `project:read`; for one that only starts test plan runs and records results, `testplan:execute` and `project:read`. Neither key can approve a test case, delete anything or change a plan.
-- **Project key** (also called a [streaming key](/docs/concepts#s)). Created under **Admin → Project → Streaming API keys** (`/settings/api-keys`), with one project selected. Only an **administrator** can generate one. The key is bound to that project, has the one scope `stream:write` (it sends results and reads nothing) and expires after 90 days by default. An administrator sees every key bound to the project, anyone else sees their own.
+- **Project key** (also called a [streaming key](/docs/concepts#s)). Created under **Admin → Project → Streaming API keys** (`/settings/api-keys`), with one project selected. Only an **administrator** can generate one. The key is bound to that project, has one scope, chosen under **Access**: **Upload results from CI** (`stream:write`: it sends results and reads nothing) or **Read only** (`project:read`, for a dashboard or a security review). It expires after 90 days by default. An administrator sees every key bound to the project, anyone else sees their own.
 
 Which key for which client:
 
@@ -71,7 +71,7 @@ A key carries the permissions of the user who created it, narrowed by its scopes
 **My assistants** (`/settings/my-assistants`, every role) connects ChatGPT, Claude or another assistant to TestLookup as you. If you do not see **Admin** in the sidebar, open **My profile** from the account menu and choose **My assistants** in the side navigation.
 
 1. **Copy the server address** — the address of this TestLookup's MCP server, with **Copy**. It is the address the person who runs the server set, so it is the one to paste into the assistant. If the page says that signing in from an assistant is turned off, there is no address to paste: it is a server setting (`MCP_OAUTH_ENABLED`), and the person who runs the server turns it on.
-2. **Add it in your assistant** — the steps for **ChatGPT**, **Claude**, **Claude Desktop** and **Claude Code and Codex**. ChatGPT and Claude sign in: the assistant opens TestLookup, where you choose one project and what the assistant may do, then **Allow**. Claude Desktop uses an extension on your computer and a personal key from **My API keys** with the `project:read` scope; the page gives the value for the extension's **TestLookup address**. A key from **Streaming API keys** does not work, because it sends results and reads nothing.
+2. **Add it in your assistant** — the steps for **ChatGPT**, **Claude**, **Claude Desktop** and **Claude Code and Codex**. ChatGPT and Claude sign in: the assistant opens TestLookup, where you choose one project and what the assistant may do, then **Allow**. Claude Desktop uses an extension on your computer and a personal key from **My API keys** with the `project:read` scope; the page gives the value for the extension's **TestLookup address**. An upload key from **Streaming API keys** does not work, because it sends results and reads nothing.
 
 **What the assistant can do** says what a connection gets here: it works as you in one project and never does more than your role allows, which permissions you can tick besides reading, and when a connection ends by itself. A change that waits for you (a decision that belongs to a QA lead, a new or edited test case, a recorded result) comes as a link to a page that says in one sentence what will change, shows each field now and after approval, who asked, and counts down. You have 5 minutes to approve; after that the assistant has to ask again. Once you approve, the assistant has 10 minutes to make the change.
 
@@ -298,7 +298,7 @@ Analysis complete, quality gate failed and a test or suite becoming slower are n
 
 ### Digests and views
 
-**Digests & views** (`/settings/digests`): scheduled summaries to email, Slack or Teams — **Daily**, **Weekly**, **Per Run** (all runs, failed only, or degraded only), **Per Release** or **Per Suite**, and **Weekly Retro** when the `weekly_retro_digest` flag is on. For a daily or weekly email to one project, **Attach analysis report** adds the HTML analysis report (see [Reports and outputs](/docs/reports#summary-report-files)). Pause, resume or unsubscribe each digest. **Preview Digest** shows what one will look like.
+**Digests & views** (`/settings/digests`): scheduled summaries to email, Slack or Teams — **Daily**, **Weekly**, **Per Run** (all runs, failed only, or degraded only), **Per Release** or **Per Suite**, and **Weekly Retro** when the `weekly_retro_digest` flag is on. For a daily or weekly email to one project, **Attach analysis report** adds the HTML analysis report (see [Reports and outputs](/docs/reports#summary-report-files)). Pause, resume or unsubscribe each digest. **Preview Digest** shows what one will look like. Every role can open the page: a subscription is your own, and its email goes to your account's address. Below QA lead, open it from **My notifications**; Slack and Teams are offered to QA leads and administrators.
 
 - **Per Release** names a release: pick it from the top bar project's releases (active and in-progress first). The digest goes out after the run summary of each run of that release, including a run linked to it as a secondary release. In **All Projects** you are asked to pick a project first.
 - **Per Suite** needs a suite name.
@@ -366,7 +366,7 @@ The server setting `REVIEW_GATE_ENFORCED=true` enforces the gate whatever the da
 
 ### Workflow editor and pipeline runs
 
-**Workflow editor** and **Pipeline runs** are listed here too; see [AI agents and the pipeline](/docs/ai-agents#pipeline-runs).
+**Workflow editor** is listed here too. **Pipeline runs** is not a settings page: it is in the sidebar, as a tab of **Ask AI**, or as its own item when Ask AI is not available. See [AI agents and the pipeline](/docs/ai-agents#pipeline-runs).
 
 ### AI evaluation
 

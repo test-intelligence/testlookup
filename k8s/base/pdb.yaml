@@ -4,9 +4,12 @@
 # during voluntary disruptions (node drain, rolling cluster upgrades).
 #
 # Rules of thumb used here:
-#  - Traffic-facing services (backend, frontend):
-#      minAvailable: 1 — at least one pod must always be running.
-#  - Stateless workers: minAvailable: 1 except default-queue where best-effort is fine.
+#  - maxUnavailable: 1 everywhere: pods are moved one at a time. Never
+#    minAvailable: 1: the autoscalers go down to one replica, and at one replica
+#    that allows no eviction at all, so a node drain waits forever (issue 1007).
+#    A single replica is briefly away while its replacement starts; an overlay
+#    that must avoid that raises minReplicas to 2 (prod does, for the API).
+#  - Default-queue worker: no budget, best-effort is fine.
 #  - Beat scheduler: no PDB — Recreate strategy already handles single-replica safety.
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -16,7 +19,7 @@ metadata:
   name: testlookup-backend-pdb
   namespace: testlookup
 spec:
-  minAvailable: 1
+  maxUnavailable: 1
   selector:
     matchLabels:
       app: testlookup-backend
@@ -27,19 +30,18 @@ metadata:
   name: testlookup-frontend-pdb
   namespace: testlookup
 spec:
-  minAvailable: 1
+  maxUnavailable: 1
   selector:
     matchLabels:
       app: testlookup-frontend
 ---
-# Critical worker handles real-time user-facing analysis — keep at least one alive
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
   name: testlookup-worker-critical-pdb
   namespace: testlookup
 spec:
-  minAvailable: 1
+  maxUnavailable: 1
   selector:
     matchLabels:
       app: testlookup-worker-critical

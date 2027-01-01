@@ -47,7 +47,7 @@ function HowQuarantineWorks() {
     <button
       type="button"
       onClick={() => openHelp('flaky', 'quarantine-is-a-recommendation-not-an-action')}
-      className="text-xs text-[var(--color-accent)] hover:underline"
+      className="text-xs text-[var(--color-accent-ink)] hover:underline"
     >
       How flaky tests are detected and quarantined
     </button>
@@ -320,7 +320,7 @@ function QuarantineRow({
               <Link
                 to="/defects"
                 title="Internal defect record auto-created for this quarantine"
-                className="text-[var(--color-accent)] hover:opacity-80"
+                className="text-[var(--color-accent-ink)] hover:opacity-80"
               >
                 <Bug className="h-3 w-3" />
               </Link>
@@ -336,7 +336,7 @@ function QuarantineRow({
                     target="_blank"
                     rel="noreferrer"
                     title={`Linked Jira issue ${row.defect_jira_key}`}
-                    className="inline-flex items-center gap-0.5 text-[var(--color-accent)] hover:underline"
+                    className="inline-flex items-center gap-0.5 text-[var(--color-accent-ink)] hover:underline"
                   >
                     {row.defect_jira_key}
                     <ExternalLink className="h-2.5 w-2.5" />
@@ -460,7 +460,7 @@ function QuarantineRow({
                 disabled={busy}
                 data-testid="quarantine-release"
                 onClick={() => setDecision('release')}
-                className="text-xs text-[var(--color-accent)] hover:underline flex items-center gap-0.5"
+                className="text-xs text-[var(--color-accent-ink)] hover:underline flex items-center gap-0.5"
               >
                 <RotateCcw className="h-3 w-3" /> End quarantine
               </button>
@@ -475,7 +475,7 @@ function QuarantineRow({
               disabled={busy || fileJira.disabled}
               onClick={() => onFileJira(row)}
               title={fileJira.title}
-              className="text-xs text-[var(--color-accent)] hover:underline inline-flex items-center gap-0.5 ml-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:no-underline"
+              className="text-xs text-[var(--color-accent-ink)] hover:underline inline-flex items-center gap-0.5 ml-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:no-underline"
             >
               <Bug className="h-3 w-3" /> {fileJira.label}
             </button>
@@ -570,7 +570,7 @@ function StatusPill({ status }: { status: QuarantineStatus }) {
     status === 'QUARANTINED' || status === 'RE_QUARANTINED'
       ? 'border-[var(--status-broken-bd)]/40 text-[var(--status-broken-ink)] bg-[var(--status-broken-bg)]/10'
       : status === 'RECHECK_SCHEDULED' || status === 'APPROVED'
-      ? 'border-[var(--color-accent)]/40 text-[var(--color-accent)] bg-[var(--color-accent)]/10'
+      ? 'border-[var(--color-accent)]/40 text-[var(--color-accent-ink)] bg-[var(--color-accent)]/10'
       : status === 'PROPOSED' || status === 'DETECTED'
       ? 'border-[var(--status-broken-bd)]/40 text-[var(--status-broken-ink)]'
       : status === 'RELEASED'

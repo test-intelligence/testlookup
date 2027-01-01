@@ -2,7 +2,7 @@
 
 **Admin → System → System health** (`/settings/system-health`) is one page for an administrator who needs to know whether TestLookup is working and where to look next. It reads what TestLookup already measures and links to the monitoring tools you run. It does not replace them.
 
-Only an administrator can open it. Anyone else who opens the address is told so, and the page requests nothing for them.
+Only an administrator can open it. A QA lead who opens the address is told so, and the page requests nothing for them. Anyone below QA lead is sent to **Home**, as on every Admin page.
 
 ## What each panel reads
 

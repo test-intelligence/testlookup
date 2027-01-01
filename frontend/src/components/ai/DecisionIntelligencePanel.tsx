@@ -96,7 +96,7 @@ function ProposedActionState({ status }: { status: ProposedActionStatuses[string
         {chip.label}
       </span>
       {waiting && (
-        <Link to={ACTIONS_QUEUE_HREF} className="text-xs font-semibold text-[var(--color-accent)] hover:underline">
+        <Link to={ACTIONS_QUEUE_HREF} className="text-xs font-semibold text-[var(--color-accent-ink)] hover:underline">
           Review in Inbox
         </Link>
       )}
@@ -125,7 +125,7 @@ function ClaimsSection({ claims, actions, actionStatuses, onInspect }: { claims:
                     <li key={item.claim_id}>
                       <p className="m-0 text-[var(--color-text)]">{item.text}</p>
                       <span className="text-2xs text-[var(--color-text-muted)]">Confidence {Math.round(item.confidence * 100)}% · {item.confidence_basis}</span>
-                      <button type="button" className="mt-1 block text-2xs font-semibold text-[var(--color-accent)] hover:underline" onClick={() => onInspect(item)} aria-label={`Inspect evidence for ${item.claim_id}`}>
+                      <button type="button" className="mt-1 block text-2xs font-semibold text-[var(--color-accent-ink)] hover:underline" onClick={() => onInspect(item)} aria-label={`Inspect evidence for ${item.claim_id}`}>
                         Inspect evidence
                       </button>
                     </li>
@@ -181,8 +181,8 @@ function EvidenceDrawer({ claim, reportHash, reportVersion, runId, onClose }: { 
               <span className="ml-2 text-[var(--color-text-muted)]">{text(item.kind, text(item.definition_version, 'reference'))}</span>
               {typeof item.excerpt === 'string' && item.excerpt && <p className="mb-0 mt-1 whitespace-pre-wrap">{item.excerpt}</p>}
               <span className="mt-1 block font-mono text-2xs text-[var(--color-text-muted)]">{text(item.id, text(item.evidence_id, 'unidentified'))}</span>
-              {reportVersion && item.type === 'artifact' && <Link className="mt-1 inline-block text-2xs font-semibold text-[var(--color-accent)] hover:underline" to={runAnalysisHref(runId, { report_id: reportVersion.report_id, report_version: String(reportVersion.report_version), test_case_id: String((item.scope as Record<string, unknown> | undefined)?.test_case_id ?? '') })}>Open source context</Link>}
-              {reportVersion && item.type === 'metric' && <Link className="mt-1 inline-block text-2xs font-semibold text-[var(--color-accent)] hover:underline" to={`${runAnalysisHref(runId, { report_id: reportVersion.report_id, report_version: String(reportVersion.report_version) })}#decision-metrics`}>Open metric definition</Link>}
+              {reportVersion && item.type === 'artifact' && <Link className="mt-1 inline-block text-2xs font-semibold text-[var(--color-accent-ink)] hover:underline" to={runAnalysisHref(runId, { report_id: reportVersion.report_id, report_version: String(reportVersion.report_version), test_case_id: String((item.scope as Record<string, unknown> | undefined)?.test_case_id ?? '') })}>Open source context</Link>}
+              {reportVersion && item.type === 'metric' && <Link className="mt-1 inline-block text-2xs font-semibold text-[var(--color-accent-ink)] hover:underline" to={`${runAnalysisHref(runId, { report_id: reportVersion.report_id, report_version: String(reportVersion.report_version) })}#decision-metrics`}>Open metric definition</Link>}
             </li>
           ))}
         </ul>
@@ -464,8 +464,8 @@ export default function DecisionIntelligencePanel({
             }
           </div>
           <div className="mt-3 flex flex-wrap gap-3 text-xs">
-            <Link className="text-[var(--color-accent)] hover:underline" to={runAnalysisHref(runId)}>Inspect evidence</Link>
-            <Link className="text-[var(--color-accent)] hover:underline" to={`/release-gate/${runId}`}>Review policy and overrides</Link>
+            <Link className="text-[var(--color-accent-ink)] hover:underline" to={runAnalysisHref(runId)}>Inspect evidence</Link>
+            <Link className="text-[var(--color-accent-ink)] hover:underline" to={`/release-gate/${runId}`}>Review policy and overrides</Link>
           </div>
         </>
       )}

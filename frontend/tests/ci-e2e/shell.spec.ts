@@ -1,9 +1,10 @@
 /**
  * The UX redesign P1 shell, on a real page (`/failures`), hermetic.
  *
- * - The sidebar is a list of places (`data-nav-id`): 12 for a QA lead (with
- *   Admin, without the flag-gated Ask AI), 10 for a viewer, and the place that
- *   owns the page is the active one.
+ * - The sidebar is a list of places (`data-nav-id`): 13 for a QA lead (with
+ *   Admin), 11 for a viewer, and the place that owns the page is the active
+ *   one. The last place before Admin is the entry for using the AI features
+ *   (issue 991): Pipeline runs here, where the chat cannot run (no model).
  * - A multi-page place shows its pages as tabs above the page.
  * - **?** opens the page's documentation topic beside it, without leaving it;
  *   "Open in full docs" goes to the same topic on `/docs`.
@@ -27,12 +28,13 @@ const navIds = (p: Page) => p.locator('[data-nav-id]').evaluateAll((els) => els.
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
-test('a QA lead: 12 places, Failures active, and the section tabs above the page', async ({ page }) => {
+test('a QA lead: 13 places, Failures active, and the section tabs above the page', async ({ page }) => {
   const { api, errors } = await openRollout(page, '/failures', { handlers: FAILURES_ON, ready })
   expect(await navIds(page)).toEqual([
     'home', 'inbox', 'runs', 'failures', 'flaky', 'trends', 'suites', 'test-cases', 'reports',
-    'release-gate', 'releases', 'admin',
+    'release-gate', 'releases', 'pipeline-runs', 'admin',
   ])
+  await expect(page.locator('[data-nav-id="pipeline-runs"]')).toHaveAttribute('href', '/agents')
   await expect(page.locator('[data-nav-id="failures"]')).toHaveAttribute('aria-current', 'page')
   const tabs = page.locator('[data-section-tabs="failures"] [data-route-tab]')
   await expect(tabs).toHaveText(['Failures', 'Defects', 'Root cause'])
@@ -46,7 +48,7 @@ test('a QA lead: 12 places, Failures active, and the section tabs above the page
   expect(errors).toEqual([])
 })
 
-test('a viewer: 10 places, no Releases, no Admin', async ({ page }) => {
+test('a viewer: 11 places, no Releases, no Admin', async ({ page }) => {
   const viewer = { ...USER, username: 'viewer', full_name: 'Viewer', role: 'VIEWER' }
   const { api, errors } = await openProductionPage(page, '/failures', {
     theme: 'signal',
@@ -59,6 +61,7 @@ test('a viewer: 10 places, no Releases, no Admin', async ({ page }) => {
   })
   expect(await navIds(page)).toEqual([
     'home', 'inbox', 'runs', 'failures', 'flaky', 'trends', 'suites', 'test-cases', 'reports', 'release-gate',
+    'pipeline-runs',
   ])
   await networkQuiet(page, api)
   expect(api.unhandled).toEqual([])

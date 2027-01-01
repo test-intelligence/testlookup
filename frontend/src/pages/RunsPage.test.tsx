@@ -27,7 +27,7 @@ import { getData } from '@/services/http'
 import toast from 'react-hot-toast'
 import { useTimeWindowStore } from '@/store/timeWindowStore'
 import RunsPage, {
-  buildBisectHref, buildPipelineModel, BuildPassRate, BuildVelocityCard, HealthMeter, SignatureClusters,
+  buildBisectHref, buildPipelineModel, BuildPassRate, BuildVelocityCard, HealthMeter, runsBannerTitle, SignatureClusters,
 } from './RunsPage'
 import { buildSignatureModel } from './runsList/runSignatures'
 
@@ -524,6 +524,8 @@ function renderRunsPage(runs: TestRun[], path = '/runs') {
 }
 
 const banner = () => document.querySelector('[data-status-banner]') as HTMLElement
+const bannerTitle = () => banner().querySelector('[data-banner-title]')?.textContent
+const bannerPill = () => banner().querySelector('[data-banner-pill]')?.textContent
 const primary = () => document.querySelector('[data-primary]') as HTMLElement
 const disclosureButton = (title: string) => screen.getByRole('button', { name: new RegExp(`^${title}`) })
 const follows = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
@@ -621,7 +623,8 @@ describe('RunsPage — the page template (P3)', () => {
     expect(banner()).toHaveAttribute('data-status-banner', 'fail')
     expect(banner()).toHaveTextContent('Failing')
     // FAIL-03: "the same error" once the signatures show the three share one.
-    await waitFor(() => expect(banner()).toHaveTextContent('Pipeline broken · 3 of 4 runs failed with the same error'))
+    // Issue 992: the title is the plain sentence; "Pipeline broken · " stood in front of it and read as a verdict.
+    await waitFor(() => expect(bannerTitle()).toBe('3 of 4 runs failed with the same error'))
     const facts = Array.from(banner().querySelectorAll('[data-banner-fact]'), (f) => f.textContent)
     expect(facts).toEqual([
       'Last green #101 · 1d ago',
@@ -676,26 +679,27 @@ describe('RunsPage — the page template (P3)', () => {
   })
 
   // D-131: one failed upload read "Pipeline broken · 1 of 1 builds failed".
-  it('a window holding one failed run is not "Pipeline broken"', () => {
+  it('a window holding one failed run is a warning, not the failing state', () => {
     renderRunsPage([run(1, { status: 'FAILED', passed_tests: 0, failed_tests: 3, total_tests: 3, pass_rate: 0, created_at: hoursAgo(1) })])
-    expect(banner()).not.toHaveTextContent('Pipeline broken')
-    expect(banner()).toHaveTextContent('1 run, with failures')
+    expect(banner()).toHaveAttribute('data-status-banner', 'warn')
+    expect(bannerTitle()).toBe('1 run, with failures')
     expect(banner()).not.toHaveTextContent('1 of 1 runs failed')
   })
 
-  it('two failed runs are still too few to call the pipeline broken', () => {
+  it('two failed runs are still too few for the failing state', () => {
     renderRunsPage(newestFirst([
       run(1, { status: 'FAILED', passed_tests: 0, failed_tests: 3, total_tests: 3, pass_rate: 0, created_at: hoursAgo(2) }),
       run(2, { status: 'FAILED', passed_tests: 0, failed_tests: 3, total_tests: 3, pass_rate: 0, created_at: hoursAgo(1) }),
     ]))
-    expect(banner()).not.toHaveTextContent('Pipeline broken')
-    expect(banner()).toHaveTextContent('2 runs, 2 with failures')
+    expect(banner()).toHaveAttribute('data-status-banner', 'warn')
+    expect(bannerTitle()).toBe('2 runs, 2 with failures')
   })
 
   it('a green window: OK, no Bisect, no signatures button', () => {
     renderRunsPage(greenWindow())
     expect(banner()).toHaveAttribute('data-status-banner', 'ok')
-    expect(banner()).toHaveTextContent('Pipeline healthy · 2 runs passing')
+    expect(bannerPill()).toBe('OK')
+    expect(bannerTitle()).toBe('2 runs passing')
     expect(within(banner()).queryByRole('button')).toBeNull()
     expect(screen.queryByRole('button', { name: /^Failure signatures/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /show the failure signatures/ })).toBeNull()
@@ -780,11 +784,11 @@ describe('RunsPage — the deep controls follow deep-investigation availability 
     expect(icons).toHaveLength(4)
     for (const icon of icons) {
       expect(icon).toBeDisabled()
-      expect(icon).toHaveAttribute('title', 'Deep investigation is turned off in Settings › AI.')
+      expect(icon).toHaveAttribute('title', 'Deep investigation is turned off in Admin → AI → AI configuration.')
     }
     // The standard pipeline trigger beside it is not affected.
     for (const icon of screen.getAllByTitle('Re-trigger standard pipeline')) expect(icon).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Bulk deep' })).toHaveAttribute('title', 'Deep investigation is turned off in Settings › AI.')
+    expect(screen.getByRole('button', { name: 'Bulk deep' })).toHaveAttribute('title', 'Deep investigation is turned off in Admin → AI → AI configuration.')
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
     expect(screen.getByRole('menuitem', { name: 'Deep all failed (3)' })).toBeDisabled()
     expect(screen.getByRole('menuitem', { name: 'Trigger all failed (3)' })).toBeEnabled()
@@ -849,11 +853,14 @@ describe('RunsPage — Upload report stays the primary action (MRU-4, MRU-17)', 
 })
 
 describe('RunsPage — below the table, collapsed (P3 Disclosures)', () => {
-  it('"How this verdict is computed": the health gauge, its four weighted dimensions, the metadata gap', async () => {
+  it('"How this score is computed": the health gauge, its four weighted dimensions, the metadata gap', async () => {
     renderRunsPage(brokenWindow())
     await waitFor(() => expect(primary().querySelectorAll('[data-signature-chip]')).toHaveLength(3))
     expect(screen.queryByRole('meter', { name: 'Pipeline health' })).toBeNull()
-    const toggle = disclosureButton('How this verdict is computed')
+    const toggle = disclosureButton('How this score is computed')
+    // Issue 992: it explains the pipeline health score, in the title Coverage, Trends and a run's Analysis tab use; no "verdict".
+    expect(toggle.textContent).toMatch(/^How this score is computed\s*pipeline health 30 \/ 100/)
+    expect(screen.queryByRole('button', { name: /verdict is computed/i })).toBeNull()
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     fireEvent.click(toggle)
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
@@ -988,8 +995,8 @@ describe('RunsPage — the failure signatures open in a side panel (P3 drill-dow
     expect(chipOf('run-3')).toHaveClass('italic')
     expect(chipOf('run-4')).not.toHaveClass('italic')
     // 2 of 3 is not "the same error"; two errors score a higher diversity.
-    expect(banner()).toHaveTextContent('Mixed · 3 of 4 runs failed')
-    expect(banner()).not.toHaveTextContent('same error')
+    expect(banner()).toHaveAttribute('data-status-banner', 'warn')
+    expect(bannerTitle()).toBe('3 of 4 runs failed')
   })
 
   it('asks for at most 50 failed builds, the visible page first: a later page is asked when it is shown', async () => {
@@ -1070,7 +1077,7 @@ describe('RunsPage — the failure signatures open in a side panel (P3 drill-dow
   it('Signature diversity is "—" while the signatures load, and the composite re-weights the other three', () => {
     api.signaturesPending = true
     renderRunsPage(brokenWindow())
-    fireEvent.click(disclosureButton('How this verdict is computed'))
+    fireEvent.click(disclosureButton('How this score is computed'))
     const tile = document.querySelector('[data-dimension="signature_diversity"]') as HTMLElement
     expect(tile).toHaveAttribute('data-dimension-measured', 'false')
     expect(tile.querySelector('[data-dimension-value]')).toHaveTextContent(/^—$/)
@@ -1288,7 +1295,7 @@ describe('RunsPage — the one table, the one panel, the one tile (W29b)', () =>
     const panel = primary().querySelector('[data-panel]') as HTMLElement
     expect(panel).toHaveClass('card')
     expect(within(panel).getByRole('heading', { level: 3, name: /^Runs/ })).toBeInTheDocument()
-    fireEvent.click(disclosureButton('How this verdict is computed'))
+    fireEvent.click(disclosureButton('How this score is computed'))
     const tiles = Array.from(document.querySelectorAll<HTMLElement>('[data-dimension]'))
     expect(tiles).toHaveLength(4)
     for (const tile of tiles) {
@@ -1298,5 +1305,49 @@ describe('RunsPage — the one table, the one panel, the one tile (W29b)', () =>
     fireEvent.click(disclosureButton('Build history'))
     expect(screen.getByRole('heading', { level: 3, name: 'Build velocity · 14d' }).closest('[data-panel]')).not.toBeNull()
     expect(screen.getByRole('region', { name: 'Average pass rate' }).querySelector('[data-metric-card="compact"]')).not.toBeNull()
+  })
+})
+
+// Issue 992: the banner above the runs describes the window's runs. It is a status, not a release decision, so
+// it must not read as a fourth verdict vocabulary beside Go / Conditional / No-Go: it had the titles
+// "Pipeline broken", "Mixed" and "Pipeline healthy" ("Warning Mixed · 3 of 4 runs failed"), and "Pending".
+describe('RunsPage — the banner is a plain description of the runs, never a verdict (issue 992)', () => {
+  const VERDICT_WORDS = /\b(Go|Conditional|No-Go|Pending|Mixed|Pipeline broken|Pipeline healthy|Broken|Healthy)\b/i
+  const oneFailed = () => [run(1, { status: 'FAILED', passed_tests: 0, failed_tests: 3, total_tests: 3, pass_rate: 0, created_at: hoursAgo(1) })]
+
+  it.each([
+    ['most runs failing', brokenWindow, 'fail', 'Failing', /^3 of 4 runs failed( with the same error)?$/],
+    ['one failed run', oneFailed, 'warn', 'Warning', /^1 run, with failures$/],
+    ['every run passing', greenWindow, 'ok', 'OK', /^2 runs passing$/],
+  ] as const)('%s: the pill is the status "%s%s" and the title is a count of runs', (_what, runs, state, pill, title) => {
+    renderRunsPage(runs())
+    expect(banner()).toHaveAttribute('data-status-banner', state)
+    expect(bannerPill()).toBe(pill)
+    expect(bannerTitle()).toMatch(title)
+    // Pill and title together: a status word and one sentence, nothing that names a verdict.
+    expect(`${bannerPill()} ${bannerTitle()}`).not.toMatch(VERDICT_WORDS)
+    expect(bannerTitle()).not.toContain('·')
+  })
+
+  it('a window with no runs says so in its own words, not "Pending"', () => {
+    const empty = buildPipelineModel([])
+    expect(runsBannerTitle(empty, 'PENDING')).toBe('Nothing in this window')
+    expect(runsBannerTitle(empty, 'PENDING')).not.toMatch(VERDICT_WORDS)
+    renderRunsPage([])
+    const pills = Array.from(document.querySelectorAll('[data-status-banner="pending"] [data-banner-pill]'), (p) => p.textContent)
+    expect(pills).toEqual(['No runs'])
+    expect(document.body).not.toHaveTextContent(/Pending ·|· no runs in window/)
+  })
+
+  it('every sentence the banner can say is free of verdict words', () => {
+    const windows = [brokenWindow(), greenWindow(), oneFailed(), [...oneFailed(), run(2, { status: 'FAILED', created_at: hoursAgo(2) })], []]
+    for (const runs of windows) {
+      const model = buildPipelineModel(runs)
+      for (const verdict of ['BROKEN', 'MIXED', 'HEALTHY', 'PENDING'] as const) {
+        const title = runsBannerTitle(model, verdict)
+        expect(title, title).not.toMatch(VERDICT_WORDS)
+        expect(title, title).toMatch(/^(\d|Nothing)/)
+      }
+    }
   })
 })

@@ -270,7 +270,7 @@ function StageCard({ stage, showLLMMetrics = true }: { stage: AgentStageResult; 
         <div className="flex items-center gap-2 shrink-0">
           {/* Phase 6: Token and cost badges (hidden in rules/ML mode) */}
           {showLLMMetrics && stage.total_tokens != null && stage.total_tokens > 0 && (
-            <span className="text-2xs bg-[var(--color-accent-muted)]/30 text-[var(--color-accent)] px-1.5 py-0.5 rounded"
+            <span className="text-2xs bg-[var(--color-accent-muted)]/30 text-[var(--color-accent-ink)] px-1.5 py-0.5 rounded"
               title={`Input: ${stage.input_tokens ?? 0} / Output: ${stage.output_tokens ?? 0}`}
             >
               {formatNumber(stage.total_tokens)} tok
@@ -318,7 +318,7 @@ function StageCard({ stage, showLLMMetrics = true }: { stage: AgentStageResult; 
               )}
               {showLLMMetrics && stage.total_tokens != null && stage.total_tokens > 0 && (
                 <div className="bg-[var(--color-bg-card)]/60 rounded p-2 text-center">
-                  <div className="text-sm font-bold text-[var(--color-accent)]">{formatNumber(stage.total_tokens)}</div>
+                  <div className="text-sm font-bold text-[var(--color-accent-ink)]">{formatNumber(stage.total_tokens)}</div>
                   <div className="text-2xs text-[var(--color-text-muted)]">Tokens ({stage.input_tokens ?? 0}in/{stage.output_tokens ?? 0}out)</div>
                 </div>
               )}
@@ -330,7 +330,7 @@ function StageCard({ stage, showLLMMetrics = true }: { stage: AgentStageResult; 
               )}
               {stage.evidence_count != null && (
                 <div className="bg-[var(--color-bg-card)]/60 rounded p-2 text-center">
-                  <div className="text-sm font-bold text-[var(--color-accent)]">{stage.evidence_count}</div>
+                  <div className="text-sm font-bold text-[var(--color-accent-ink)]">{stage.evidence_count}</div>
                   <div className="text-2xs text-[var(--color-text-muted)]">Evidence Items</div>
                 </div>
               )}
@@ -820,7 +820,7 @@ function ObservabilityPanel({ timeline }: { timeline?: PipelineTimeline }) {
             <div className="text-2xs text-[var(--color-text-muted)]">Cost / {formatMoney(obs.cost.budget_usd)}</div>
           </div>
           <div className="rounded border border-[var(--color-border)] bg-[var(--color-bg-card)]/60 p-2">
-            <div className="text-sm font-semibold text-[var(--color-accent)]">{formatNumber(obs.tokens.total)}</div>
+            <div className="text-sm font-semibold text-[var(--color-accent-ink)]">{formatNumber(obs.tokens.total)}</div>
             <div className="text-2xs text-[var(--color-text-muted)]">{obs.tokens.llm_calls} LLM calls</div>
           </div>
           <div className="rounded border border-[var(--color-border)] bg-[var(--color-bg-card)]/60 p-2">
@@ -1237,11 +1237,12 @@ export function PipelineDetail({
 
 // ── Main page ──────────────────────────────────────────────────
 
-const MODE_BADGE: Record<string, { label: string; colour: string }> = {
-  llm:   { label: 'LLM Mode',   colour: 'bg-[var(--color-accent-muted)]/30 text-[var(--color-accent)]' },
-  ml:    { label: 'ML Mode',    colour: 'bg-[var(--color-accent-muted)]/30 text-[var(--color-accent)]' },
-  rules: { label: 'Rules Mode', colour: 'bg-[var(--status-broken-bg)] text-[var(--ui-warning-ink)]' },
-  auto:  { label: 'Auto Mode',  colour: 'bg-[var(--status-passed-bg)] text-[var(--ui-success-ink)]' },
+// Issue 998: the badge prints the engine's one name (`content/labels.ts`), so only the tint is kept here.
+const MODE_BADGE: Record<string, { colour: string }> = {
+  llm:   { colour: 'bg-[var(--color-accent-muted)]/30 text-[var(--color-accent-ink)]' },
+  ml:    { colour: 'bg-[var(--color-accent-muted)]/30 text-[var(--color-accent-ink)]' },
+  rules: { colour: 'bg-[var(--status-broken-bg)] text-[var(--ui-warning-ink)]' },
+  auto:  { colour: 'bg-[var(--status-passed-bg)] text-[var(--ui-success-ink)]' },
 }
 
 /**
@@ -1261,8 +1262,9 @@ function runOptionLabel(r: {
 }
 
 /**
- * `/agents` — "Pipeline runs" under Admin › AI (UX redesign P5, owner
- * decision D3), inside the settings layout.
+ * `/agents` — "Pipeline runs" (UX redesign P5, owner decision D3). Since
+ * issue 991 it is in the sidebar's entry for using the AI features (a tab of
+ * Ask AI, or its own item where the chat cannot run), not under Admin.
  *
  * Top to bottom: the compact header; ONE toolbar row with the ONE run picker
  * (and, for QA engineers, the trigger that acts on the run it picked); the
@@ -1501,8 +1503,12 @@ export default function AgentStatusPage() {
             </button>
           </span>
         )}
-        <span className={`ml-auto text-xs px-2 py-1 rounded font-medium ${MODE_BADGE[analysisMode]?.colour ?? MODE_BADGE.auto.colour}`}>
-          {MODE_BADGE[analysisMode]?.label ?? 'Auto Mode'}
+        <span
+          data-analysis-engine-badge=""
+          title={`The analysis engine in use (${analysisMode})`}
+          className={`ml-auto text-xs px-2 py-1 rounded font-medium ${MODE_BADGE[analysisMode]?.colour ?? MODE_BADGE.auto.colour}`}
+        >
+          Engine: {analysisEngineLabel(analysisMode)}
         </span>
       </div>
 
@@ -1553,7 +1559,7 @@ export default function AgentStatusPage() {
 
             {analysisMode === 'llm' && (
               <p className="text-xs text-[var(--color-text-muted)] border-t border-[var(--color-border)] pt-2">
-                <span className="text-[var(--color-accent)] font-medium">LLM mode tip:</span>{' '}
+                <span className="text-[var(--color-accent-ink)] font-medium">LLM mode tip:</span>{' '}
                 the analysis stage needs a reachable LLM (Ollama with the configured model pulled, or a hosted provider).
                 If the LLM is unavailable the pipeline still runs and falls back to the rules engine — the row will appear here either way.
               </p>

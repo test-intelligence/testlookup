@@ -73,7 +73,7 @@ describe('AIVersionSnapshot', () => {
     const { container } = renderSnapshot()
     const root = container.querySelector('[data-ai-snapshot]') as HTMLElement
     expect(root).toHaveAttribute('data-ai-snapshot-version', '1')
-    expect(root.querySelector('[data-ai-snapshot-banner]')).toHaveTextContent(/Viewing v1 \(rules · .+\) — this is a stored snapshot\./)
+    expect(root.querySelector('[data-ai-snapshot-banner]')).toHaveTextContent(/Viewing v1 \(Rules-Based · .+\) — this is a stored snapshot\./)
     expect(Array.from(root.querySelectorAll('[data-ai-snapshot-section]')).map((s) => s.getAttribute('data-ai-snapshot-section')))
       .toEqual(['verdict', 'summary', 'categories', 'clusters', 'tests', 'provenance'])
     const verdict = root.querySelector('[data-ai-snapshot-section="verdict"]') as HTMLElement
@@ -87,10 +87,30 @@ describe('AIVersionSnapshot', () => {
     expect(summary.querySelector('strong')).toHaveTextContent('Session store')
     expect(state.calls).toContainEqual(['useAIHistory', 'run-1', 'run_summary'])
     expect(state.calls).toContainEqual(['useAIVersion', 'run-1', 'summary-1'])
+    // Issue 1075: the categories by their labels, in the chips and in the per-test table; stored values in titles.
+    const categories = root.querySelector('[data-ai-snapshot-section="categories"]') as HTMLElement
+    expect(Array.from(categories.querySelectorAll('li')).map((li) => li.textContent)).toEqual(['Infrastructure 2', 'Product bug 1'])
+    expect(within(categories).getByTitle('INFRASTRUCTURE')).toHaveTextContent(/^Infrastructure$/)
+    const perTest = root.querySelector('[data-ai-snapshot-section="tests"]') as HTMLElement
+    expect(perTest).not.toHaveTextContent(/INFRASTRUCTURE|PRODUCT_BUG|UNCATEGORIZED/)
+    expect(within(perTest).getAllByTitle(/^(INFRASTRUCTURE|PRODUCT_BUG)$/).length).toBeGreaterThan(0)
     // Each analysed test opens on this run.
     expect(within(root).getByRole('link', { name: 'test_login' })).toHaveAttribute('href', '/runs/run-1/tests/tc-a')
     // Provenance: engine, and the tests this pipeline did not re-analyse.
     expect(root.querySelector('[data-ai-snapshot-carried-over]')).toHaveTextContent('1 test was not re-analysed by this pipeline')
+  })
+
+  // Issue 998: the engine by its one name and the provider by its own (`ollama` is the stored key).
+  it('issue 998: "How this version was produced" names the engine and the provider in words', () => {
+    const base = digest()
+    state.byId[V1.version_id] = storedVersion(1, {
+      ...base, provenance: { ...base.provenance, engine: 'llm', llm_provider: 'ollama', llm_model: 'llama3.1', deterministic: false },
+    })
+    const { container } = renderSnapshot()
+    const section = container.querySelector('[data-ai-snapshot-section="provenance"]') as HTMLElement
+    expect(within(section).getByText('Engine').nextElementSibling).toHaveTextContent(/^LLM \(AI Agent\)/)
+    expect(within(section).getByText('Model').nextElementSibling).toHaveTextContent(/^Ollama \/ llama3\.1$/)
+    expect(section).not.toHaveTextContent(/\bollama\b|\bllm\b/)
   })
 
   it('links the decision report the version cited, with the version', () => {

@@ -33,10 +33,11 @@ describe('the G2 floor and the sample line', () => {
 })
 
 describe('verdicts', () => {
-  it("uses the server's vocabulary and shows an unknown verdict as itself", () => {
+  it("uses the server's vocabulary and reads an unknown verdict in words", () => {
     expect(verdictText('insufficient_samples')).toBe('Not enough evidence')
-    expect(verdictText('pass')).toBe('PASS')
-    expect(verdictText('weird')).toBe('weird')
+    expect(verdictText('pass')).toBe('Pass')
+    expect(verdictText('weird')).toBe('Weird')
+    expect(verdictText('needs_review')).toBe('Needs review')
     expect([verdictTone('pass'), verdictTone('fail'), verdictTone('insufficient_samples'), verdictTone('x')]).toEqual([
       'success', 'danger', 'warning', 'muted',
     ])

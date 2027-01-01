@@ -181,7 +181,7 @@ export default function ChatPage() {
           ) : chat.sessionsError != null && chat.sessions.length === 0 ? (
             <p role="alert" className="text-xs text-[var(--color-text-muted)] text-center mt-4" data-testid="chat-sessions-unavailable">
               {describeLoadError(chat.sessionsError).message}{' '}
-              <button type="button" onClick={chat.reloadSessions} className="text-[var(--color-accent)] hover:underline">Retry</button>
+              <button type="button" onClick={chat.reloadSessions} className="text-[var(--color-accent-ink)] hover:underline">Retry</button>
             </p>
           ) : chat.sessions.length === 0 ? (
             <p className="text-xs text-[var(--color-text-muted)] text-center mt-4">No conversations in this project yet</p>
@@ -249,7 +249,7 @@ export default function ChatPage() {
               {unanswered && (
                 <div className="flex items-center gap-2 text-xs text-[var(--color-text-muted)] pl-10" data-testid="chat-unanswered">
                   <Bot className="w-3.5 h-3.5" /> This question has no answer yet.
-                  <button type="button" onClick={() => void chat.retry()} className="text-[var(--color-accent)] hover:underline">
+                  <button type="button" onClick={() => void chat.retry()} className="text-[var(--color-accent-ink)] hover:underline">
                     Answer it now
                   </button>
                 </div>
@@ -268,8 +268,8 @@ export default function ChatPage() {
             <div className="flex items-center gap-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-4 py-3 text-sm text-[var(--color-text-muted)]">
               <Bot className="w-4 h-4 shrink-0" />
               {aiConfig?.analysis_mode === 'ml'
-                ? 'Chat is unavailable in ML mode. Switch to LLM or Auto mode in Settings > AI Configuration.'
-                : 'Chat is unavailable in Rules mode. Switch to LLM or Auto mode in Settings > AI Configuration.'}
+                ? 'Chat is unavailable in ML mode. Switch to LLM or Auto mode in Admin → AI → AI configuration.'
+                : 'Chat is unavailable in Rules mode. Switch to LLM or Auto mode in Admin → AI → AI configuration.'}
             </div>
           ) : (
             <div className="max-w-3xl mx-auto w-full">

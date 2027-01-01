@@ -381,10 +381,15 @@ describe('CanonicalDetailPage — AI category per run', () => {
 
     const cells = Array.from(container.querySelectorAll<HTMLElement>('td[data-canonical-ai]'))
     expect(cells.map((td) => td.dataset.canonicalAi)).toEqual(['PRODUCT_BUG', 'uncategorized', ''])
-    expect(cells[0]).toHaveTextContent('PRODUCT_BUG85%')
-    expect(cells[0]).toHaveAttribute('title', 'LLM llama3.1 - needs human review')
+    expect(cells[0]).toHaveTextContent('Product bug85%')
+    // Issue 1075: the chip reads the label in the page's own type; the stored value is its title.
+    const chip = cells[0].querySelector('[data-ai-category]') as HTMLElement
+    expect(chip).toHaveAttribute('data-ai-category', 'PRODUCT_BUG')
+    expect(chip).toHaveAttribute('title', 'PRODUCT_BUG')
+    expect(chip.className).not.toContain('font-mono')
+    expect(cells[0]).toHaveAttribute('title', 'LLM (AI Agent) llama3.1 - needs human review')
     // A missing confidence / engine reads "not reported", never 0.
-    expect(cells[1]).toHaveTextContent('uncategorizedconfidence not reported')
+    expect(cells[1]).toHaveTextContent('Uncategorizedconfidence not reported')
     expect(cells[1]).toHaveAttribute('title', 'engine not reported')
     expect(cells[2]).toHaveTextContent('—')
     expect(container.querySelector('[data-canonical-ai-truncated]')).toBeNull()

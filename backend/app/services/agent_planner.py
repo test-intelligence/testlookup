@@ -123,7 +123,7 @@ def agent_disabled_rationale(agent_id: str) -> str:
     its feature flag alone never runs it; the plan said "flag enabled" while
     the stage was skipped, and the run page repeated that as the skip reason.
     """
-    return f"agent {agent_id} is disabled in this project's agent configuration (Settings › AI agents)"
+    return f"agent {agent_id} is disabled in this project's agent configuration (Admin → AI → AI agents)"
 
 
 def compute_workflow_plan_hash(plan: dict[str, Any]) -> str:
@@ -604,9 +604,13 @@ def _check_contract_evidence_support(final_state: dict[str, Any]) -> dict[str, A
         "triage": "triage_results",
         "flaky_sentinel": "flaky_findings",
         "test_health": "test_health_findings",
+        "contract_validation": "contract_findings",
         "log_intelligence": "log_findings",
         "regression_watchman": "regression_classification",
         "change_ownership": "change_ownership_findings",
+        "defect_commander": "defect_promotion",
+        "gap_detection": "gap_report",
+        "report_refinement": "refined_report",
         "release_risk": "release_decision",
         "decision_report": "decision_intelligence",
         "decision_report_critic": "decision_report_verification",
@@ -771,7 +775,7 @@ def build_workflow_plan(
 
     ``threshold`` defaults to the configured env default
     (``confidence_gate.env_default_threshold()``); a pipeline passes the
-    Settings > AI value it froze at start (W04 AIC-03).
+    Admin → AI → AI configuration value it froze at start (W04 AIC-03).
     """
     if invocation_stage is not None and invocation_stage not in _stage_order(workflow_type):
         raise ValueError(f"invocation_stage {invocation_stage!r} is not a {workflow_type} stage")

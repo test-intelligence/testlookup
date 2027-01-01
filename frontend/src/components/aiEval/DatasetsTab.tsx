@@ -21,7 +21,7 @@ import {
 import { formatDay } from '@/utils/formatters'
 import CandidateEvaluationForm from './CandidateEvaluationForm'
 import EvalRunsList from './EvalRunsList'
-import { COPY } from './aiEvalModel'
+import { COPY, taskLabel } from './aiEvalModel'
 
 export interface DatasetsTabProps {
   datasets: AIEvalDataset[]
@@ -119,7 +119,7 @@ export default function DatasetsTab({
                   <div className="min-w-0">
                     <span className="font-medium text-[var(--color-text)]">{ds.name}</span>
                     <p className="m-0 mt-1 text-xs text-[var(--color-text-muted)]">
-                      {ds.task_type} · {ds.item_count} items · Created {formatDay(ds.created_at)}
+                      <span title={ds.task_type}>{taskLabel(ds.task_type)}</span> · {ds.item_count} items · Created {formatDay(ds.created_at)}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">

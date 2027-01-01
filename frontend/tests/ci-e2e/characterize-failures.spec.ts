@@ -19,7 +19,8 @@
  *    nothing, confirmed `DELETE …/{hint}` (the question `Delete this hint?`), the list re-read without it;
  *  - F6 Classify uncategorised failures (from the category card and the overflow menu) → a category →
  *    `POST /api/v1/analytics/classify-uncategorized` `{ project_id, category, days }` and its toast; Cancel sends
- *    nothing; a viewer is offered neither Correct nor Classify.
+ *    nothing; then Undo in the page → `POST …/classify-uncategorized/undo` `{ project_id, undo_token }` (issue
+ *    981); a viewer is offered neither Correct nor Classify.
  *
  * F3 (Suspects) is `fold-failures.spec.ts`; adding a hint is `failures-classification-hints.spec.ts`.
  *
@@ -33,6 +34,7 @@ import { assertHermetic, networkQuiet, openRollout, requestsTo } from '../lib/ro
 import { PROJECT_ID } from '../visual/production/fixtures'
 import {
   CLASSIFIED_COUNT,
+  CLASSIFY_UNDO_TOKEN,
   CREATED_JIRA_URL,
   CREATED_JIRA_KEY,
   failuresInPageWorld,
@@ -48,7 +50,7 @@ const QUARANTINE_ON = { flaky_auto_quarantine: true }
 const table = (page: Page) => page.locator('[data-primary]').getByRole('table', { name: 'Top failing tests' })
 const HEADLINE = { name: 'card declined shows reason', fingerprint: 'fp-top-0', suite: 'Payments', fails: 9 }
 const QUARANTINE_OFF =
-  'Quarantine is off for this project: the flaky_auto_quarantine flag in Settings › Feature flags is switched off or limited to other projects.'
+  'Quarantine is off for this project: the flaky_auto_quarantine flag in Admin → System → Feature flags is switched off or limited to other projects.'
 const JIRA = `/api/v1/projects/${P}/defects/jira`
 const HINTS = `/api/v1/projects/${P}/classification-hints`
 const HINT_SENTENCE = 'error message contains "ETIMEDOUT" → Infrastructure'
@@ -308,10 +310,22 @@ test('F6 Classify uncategorised failures, from the card and from the overflow me
   expect(world.writes).toEqual([])
   await question.getByRole('button', { name: 'Tag as Infrastructure' }).click()
   await expect(form).toHaveCount(0)
-  await expect(page.getByText(`Tagged ${CLASSIFIED_COUNT} failures as infrastructure.`)).toBeVisible()
+  // Exact: the page's undo notice (below) also starts "Tagged 26 failures as Infrastructure."
+  await expect(page.getByText(`Tagged ${CLASSIFIED_COUNT} failures as infrastructure.`, { exact: true })).toBeVisible()
+  await networkQuiet(page, api)
+  const classified = { line: 'POST /api/v1/analytics/classify-uncategorized', body: { project_id: P, category: 'INFRASTRUCTURE', days: 30 } }
+  expect(world.writes).toEqual([classified])
+
+  // Issue 981: the page then offers Undo for that one classification. It hands back the server's token and names no test.
+  const undo = page.getByTestId('classify-undo')
+  await expect(undo).toContainText(`Tagged ${CLASSIFIED_COUNT} failures as Infrastructure. You can undo this for the next 60 minutes, while you stay on this page.`)
+  await undo.getByRole('button', { name: 'Undo' }).click()
+  await expect(page.getByText(`Returned ${CLASSIFIED_COUNT} failures to uncategorised.`, { exact: true })).toBeVisible()
+  await expect(undo).toHaveCount(0)
   await networkQuiet(page, api)
   expect(world.writes).toEqual([
-    { line: 'POST /api/v1/analytics/classify-uncategorized', body: { project_id: P, category: 'INFRASTRUCTURE', days: 30 } },
+    classified,
+    { line: 'POST /api/v1/analytics/classify-uncategorized/undo', body: { project_id: P, undo_token: CLASSIFY_UNDO_TOKEN } },
   ])
   assertHermetic(api, errors)
 })

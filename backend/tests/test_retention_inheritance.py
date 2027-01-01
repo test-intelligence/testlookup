@@ -31,7 +31,7 @@ _VALUES = {
     "raw_events_days": (30, 60, 90),
     "runs_days": (400, 500, 365),
     "artifacts_days": (40, 50, 180),
-    "audit_days": (3000, 3100, 2555),
+    "audit_days": (3000, 3100, 2557),
     "keep_last_runs": (3, 25, 10),
     "purge_window_start_utc": (5, 7, 2),
 }

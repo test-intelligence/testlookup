@@ -114,6 +114,7 @@ def test_a_source_that_never_leaves_syncing_times_out():
 @pytest.mark.parametrize(("sync_error", "word"), [
     ("Task queue unavailable", "queue"),
     ("sync did not finish within 45 minutes and the worker is no longer running it", "reaped"),
+    ("Jira is not configured: no domain (Admin → Integrations → Integrations)", "configuration"),
     ("Jira is not configured: no domain (Settings -> Integrations)", "configuration"),
     ("Failed to fetch Jira issue QA-7: target DNS resolution failed (gaierror)", "fetch_name_resolution"),
     ("Failed to fetch Jira issue QA-7: target resolves to a blocked address (127.0.0.1)", "fetch_egress_policy"),
@@ -331,6 +332,9 @@ def test_generation_evidence_correlates_http_without_exposing_private_fields(tmp
     private = "sensitive-canary"
     for path, code, data in (
         (CASES + "rag-generate", 503, {
+            "detail": "Knowledge RAG feature is not enabled. Enable it from Admin → AI → AI configuration.",
+        }),
+        (CASES + "rag-generate", 503, {
             "detail": "Knowledge RAG feature is not enabled. Enable it from Settings > AI Configuration.",
         }),
         (CASES + "rag-generate", 503, {"detail": "Knowledge RAG feature is not enabled. " + private}),
@@ -356,6 +360,7 @@ def test_generation_evidence_correlates_http_without_exposing_private_fields(tmp
     row = client_results(xml, {JOURNEY: "TL-TCM-004"})["TL-TCM-004"]
     assert row["status"] == "FAILED" and private not in json.dumps(row)
     assert row["generation_events"] == [
+        {"op": "grounded", "http": 503, "state": "paused", "request_id": identifier},
         {"op": "grounded", "http": 503, "state": "paused", "request_id": identifier},
         {"op": "grounded", "http": 503, "state": "other", "request_id": identifier},
         {"op": "grounded", "http": 503, "state": "empty", "request_id": identifier},

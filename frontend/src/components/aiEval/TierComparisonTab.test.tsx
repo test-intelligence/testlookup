@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useShadowPairs, useTierComparisonRuns } from '@/hooks/useAiEval'
 import { runTierComparison } from '@/services/aiEvalService'
 import { PROJECT_FIXTURE_ID, SHADOW_PAIRS_FIXTURE, TIER_RESULT_FIXTURE } from '@/test/aiEvalMocks'
+import { expectNoStoredValues } from '@/test/storedValues'
 import type { GateRun } from '@/types/aiEval'
 import TierComparisonTab from './TierComparisonTab'
 
@@ -140,6 +141,9 @@ describe('the result card', () => {
     ])
     const delta = card.querySelector('[data-tier-metric="paired_accuracy_delta"]') as HTMLElement
     expect(delta.querySelectorAll('td')[1].textContent).toBe('−33.3%')
+    // Issue 998: every metric the server sent has a name; no metric key, tier or verdict is printed as stored.
+    expect(delta.querySelector('td')).toHaveTextContent('Paired accuracy Δ')
+    expectNoStoredValues(card)
   })
 
   it('a summary run under 100 samples explains the smoke check too', async () => {
@@ -181,7 +185,11 @@ describe('recorded comparisons and the queue', () => {
     expect(historyHook).toHaveBeenCalledWith(PROJECT_FIXTURE_ID)
     const row = document.querySelector('[data-tier-run="grC3d4E5f6"]') as HTMLElement
     const cells = Array.from(row.querySelectorAll('td')).map((td) => td.textContent)
-    expect(cells.slice(1)).toEqual(['Root-cause analysis', 'llm → slm', 'Not enough evidence', '3'])
+    // Issue 998: the tiers by their labels; the stored pair is the cell's title.
+    expect(cells.slice(1)).toEqual(['Root-cause analysis', 'Large model → Small model', 'Not enough evidence', '3'])
+    expect(row.querySelector('[data-tier-pair]')).toHaveAttribute('title', 'llm → slm')
+    // The form's tier choices, the history and the queue under it.
+    expectNoStoredValues(document.body, { allow: ['test_checkout_total'] })
     expect(screen.getByRole('heading', { name: 'Label live pairs (2)' })).toBeTruthy()
   })
 

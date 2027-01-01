@@ -71,7 +71,7 @@ const RUN = {
 const OFF = { analysis_mode: 'auto', ai_offline_mode: false, deep_investigation_enabled: false }
 const RULES = { analysis_mode: 'rules', ai_offline_mode: true, deep_investigation_enabled: true }
 const ON = { analysis_mode: 'auto', ai_offline_mode: false, deep_investigation_enabled: true }
-const OFF_NOTE = 'Deep investigation is turned off in Settings › AI.'
+const OFF_NOTE = 'Deep investigation is turned off in Admin → AI → AI configuration.'
 
 beforeEach(() => {
   for (const fn of Object.values(hooks)) fn.mockReset()

@@ -201,17 +201,13 @@ async def _evaluate_via_ollama(
     """
     if not citations:
         return (0.0, "no citations attached to the generated case")
+    from app.services.prompt_registry import get_prompt_text
+    from app.services.untrusted_input import wrap_untrusted
+
     joined_citations = "\n\n---\n\n".join(citations[:5])
-    prompt = (
-        "You are evaluating whether a generated test case is grounded in "
-        "the source material it cites.\n\n"
-        f"CITATIONS:\n{joined_citations}\n\n"
-        f"GENERATED TEST CASE:\n{generated_content}\n\n"
-        "Question: Is every claim in the generated test case supported "
-        "by the citations above? Answer with a JSON object containing "
-        "``score`` (float 0.0-1.0 where 1.0 = fully supported) and "
-        "``reason`` (one-line explanation). Example: "
-        '{"score": 0.75, "reason": "two of three assertions cite the source"}'
+    prompt = get_prompt_text("rag_faithfulness_judge").format(
+        citations=wrap_untrusted(joined_citations, limit=16_000),
+        generated_content=wrap_untrusted(generated_content, limit=8_000),
     )
 
     try:
@@ -227,34 +223,47 @@ async def _evaluate_via_ollama(
 
 
 def _parse_score(raw: str) -> tuple[float, str]:
-    """Robust score extraction — handles a well-formed JSON object OR
-    a naked score like ``0.8`` OR a plain-English answer with a number.
+    """Fail-closed score extraction — prefers a JSON object with an explicit
+    ``score`` key, falling back only to an explicit score statement or naked
+    numeric score (never an arbitrary integer in refusal/hallucination prose).
 
-    Returns ``(score, reason)``. The reason is lifted from the JSON
-    when available, otherwise a generic "parsed from model output"
-    message is used.
+    Returns ``(score, reason)``.
     """
-    # First try to pull a JSON object from the text — LLMs often wrap
-    # their response in preamble/postscript.
-    match = re.search(r"\{[^{}]*\}", raw, flags=re.DOTALL)
-    if match:
+    # First try to pull a JSON object with an explicit "score" key.
+    for match in re.finditer(r"\{[^{}]*\}", raw, flags=re.DOTALL):
         try:
             parsed = json.loads(match.group(0))
-            score = float(parsed.get("score", 0.0))
-            reason = str(parsed.get("reason") or "parsed from JSON response")
-            return (max(0.0, min(1.0, score)), reason)
+            if isinstance(parsed, dict) and "score" in parsed:
+                score = float(parsed["score"])
+                if math.isnan(score) or math.isinf(score):
+                    return (0.0, "evaluator returned non-finite score")
+                reason = str(parsed.get("reason") or "parsed from JSON response")
+                return (max(0.0, min(1.0, score)), reason)
         except (ValueError, TypeError):
-            pass
+            continue
 
-    # Fallback: find the first floating-point number in the text.
-    num_match = re.search(r"(\d+(?:\.\d+)?)", raw)
-    if num_match:
+    # Refuse non-JSON fallback if the prose explicitly signals hallucination or
+    # unsupported claims so phrases like "Step 1 is hallucinated" or
+    # "100% unsupported" cannot be misread as a passing score.
+    if re.search(r"\b(hallucinat\w*|unsupported|ungrounded|fabricat\w*)\b", raw, flags=re.I):
+        return (0.0, "could not parse evaluator output (refusal/ungrounded prose)")
+
+    stripped = raw.strip()
+    # Accept a naked score ("0.8", "80", "80%"), an explicit "score is X"
+    # phrase, or a standalone 0.x decimal in affirmative prose.
+    explicit = (
+        re.fullmatch(r"(\d+(?:\.\d+)?)\s*%?", stripped)
+        or re.search(r"(?:faithfulness\s+)?score\s*(?:is|=|:)\s*(\d+(?:\.\d+)?)\s*%?", raw, flags=re.I)
+        or re.search(r"\b(0\.\d+|1\.0+)\b", raw)
+    )
+    if explicit:
         try:
-            value = float(num_match.group(1))
-            # Sometimes the model writes "80" meaning 80% — normalize
-            # anything > 1.0 by assuming it's a percentage.
+            value = float(explicit.group(1))
             if value > 1.0:
-                value = value / 100.0
+                if value <= 100.0:
+                    value = value / 100.0
+                else:
+                    return (0.0, "could not parse evaluator output (out-of-range score)")
             return (
                 max(0.0, min(1.0, value)),
                 "parsed from model output (fallback numeric extraction)",

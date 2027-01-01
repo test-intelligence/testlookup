@@ -64,7 +64,7 @@ function RowsTable({ items }: { items: readonly RowsItem[] }) {
             <th scope="row" className="break-words py-1 pr-2 text-left font-normal">
               <ScopedLink
                 to={`/runs/${encodeURIComponent(item.run_id)}/tests/${encodeURIComponent(item.id)}`}
-                className="text-[var(--color-accent)] underline-offset-2 hover:underline"
+                className="text-[var(--color-accent-ink)] underline-offset-2 hover:underline"
               >
                 {item.test_name}
               </ScopedLink>

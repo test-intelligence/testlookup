@@ -1673,3 +1673,58 @@ describe('DefectsPage — the one table, panel and KPI tile (W29b)', () => {
     expect(details.innerHTML).not.toMatch(/rgba\(/)
   })
 })
+
+// ── Issue 986: the defect chips paint a word with an ink and a dot with the solid colour ─────
+describe('DefectsPage — state, age and Jira bridge colours (issue 986)', () => {
+  const defect = (id: string, extra: Record<string, unknown> = {}) => ({
+    id, project_id: 'proj-1', title: `defect ${id}`, test_name: `t ${id}`, failure_category: 'FLAKY',
+    resolution_status: 'OPEN', created_at: ago(2), ...extra,
+  })
+
+  it('a state is an ink word beside a solid dot; an age is an ink figure', async () => {
+    await mockRows([
+      defect('open', { created_at: ago(40) }),
+      defect('doing', { resolution_status: 'IN_PROGRESS' }),
+      defect('done', { resolution_status: 'RESOLVED' }),
+    ])
+    renderDefects()
+    await screen.findByRole('table', { name: 'Defects' })
+    const state = (title: string) => rowOf(title).querySelector<HTMLElement>('[data-defect-state]') as HTMLElement
+    const paint = (title: string) => [state(title).style.color, state(title).querySelector<HTMLElement>('[data-status-dot]')?.style.background]
+    expect(paint('defect open')).toEqual(['var(--status-failed-ink)', 'var(--status-failed)'])
+    expect(paint('defect doing')).toEqual(['var(--status-broken-ink)', 'var(--status-broken)'])
+    expect(paint('defect done')).toEqual(['var(--status-passed-ink)', 'var(--status-passed)'])
+    // The dot sits beside the state's word.
+    expect(state('defect open').textContent?.trim()).not.toBe('')
+    // No age is painted with a bright status colour: an ink, or the body text colour.
+    const ages = Array.from(document.querySelectorAll<HTMLElement>('[data-defect-age-tone]'))
+    expect(ages).toHaveLength(3)
+    const inkOf: Record<string, string> = {
+      bad: 'var(--status-failed-ink)', warn: 'var(--status-broken-ink)', good: 'var(--status-passed-ink)', neutral: 'var(--color-text)',
+    }
+    for (const age of ages) expect(age.style.color).toBe(inkOf[age.dataset.defectAgeTone as string])
+    expect(ages.map((a) => a.dataset.defectAgeTone)).toContain('bad')
+  })
+
+  it.each([
+    ['connected', { jira_enabled: true, jira_domain: 'acme.atlassian.net', jira_email: 'qa@acme.test', jira_token_set: true, jira_default_project_key: 'ACME' },
+      'var(--status-passed-ink)', 'var(--status-passed)'],
+    ['not_configured', { jira_enabled: false, jira_domain: null, jira_email: null, jira_token_set: false, jira_default_project_key: 'QA' },
+      'var(--color-text-secondary)', 'var(--color-text-muted)'],
+  ] as const)('the Jira bridge badge (%s) is an ink word on a tint of its colour, beside a solid dot', async (state, config, ink, hue) => {
+    await mockRows([defect('a')])
+    mockIntegrationsConfig.mockReturnValue({ config, error: undefined, isLoading: false })
+    renderDefects('?tab=jira')
+    const badge = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>(`[data-jira-bridge-state="${state}"]`)
+      if (!el) throw new Error('no bridge badge')
+      return el
+    })
+    expect(badge.style.color).toBe(ink)
+    expect(badge.style.background).toBe(`color-mix(in srgb, ${hue} 15%, transparent)`)
+    expect(badge.querySelector<HTMLElement>('[data-status-dot]')?.style.background).toBe(hue)
+    expect(badge.textContent?.trim()).toBe(state === 'connected' ? 'Connected' : 'Not configured')
+    // The unlinked count beside it is a figure: the warning ink while a defect has no ticket.
+    expect(document.querySelector<HTMLElement>('[data-unlinked-count]')?.style.color).toBe('var(--status-broken-ink)')
+  })
+})

@@ -160,7 +160,7 @@ describe('Pull requests', () => {
     access.canViewSettings = allowed
     list.mockResolvedValue({ items: [], total: 0 })
     mount()
-    expect(await screen.findByText(/Connect a repository in Settings/)).toBeVisible()
+    expect(await screen.findByText(/Connect a repository in Admin → Integrations → GitHub and enable/)).toBeVisible()
     expect(Boolean(screen.queryByRole('link', { name: 'Open GitHub settings' }))).toBe(allowed)
   })
 

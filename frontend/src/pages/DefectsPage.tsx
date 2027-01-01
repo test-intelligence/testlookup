@@ -98,6 +98,7 @@ import type { SavedView } from '@/services/savedViewsService'
 import { isSafeExternalUrl } from '@/utils/safeUrl'
 import { formatNumber } from '@/utils/formatters'
 import { SEVERITY_ORDER, SEVERITY_STYLE } from '@/components/ui/severity'
+import { TONE_PAINT, toneChipStyle, type ChipTone, type Tone } from '@/components/ui/tonePaint'
 import type {
   DefectEscapeRateResponse,
   DefectItem,
@@ -112,14 +113,17 @@ const HELP_TOPIC = helpTopicParam('/defects')
 
 // ── Types & filters ──────────────────────────────────────────────────────
 type StatusKey = 'ALL' | 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED'
+/** The status tabs also offer the rows that wait for a QA lead's approval, whatever their status. */
+type StatusTab = StatusKey | 'WAITING'
 
-const STATUS_TABS: { id: StatusKey; label: string }[] = [
+const STATUS_TABS: { id: StatusTab; label: string }[] = [
   { id: 'ALL',         label: 'All' },
   { id: 'OPEN',        label: 'Open' },
   { id: 'IN_PROGRESS', label: 'In progress' },
   { id: 'RESOLVED',    label: 'Resolved' },
   // D-39: the Change status dialog offers "Invalid", which files a defect here; the tab names both words.
   { id: 'CLOSED',      label: 'Closed / invalid' },
+  { id: 'WAITING',     label: 'Waiting for approval' },
 ]
 
 type Severity = 'P0' | 'P1' | 'P2' | 'P3'
@@ -134,9 +138,13 @@ interface VerdictTheme {
   banner: BannerState
   pillBg: string
   pillBd: string
+  /** The pill's word: an ink, never the bright hue (issue 986). */
   pillFg: string
   meter: string
 }
+
+/** A defect's workflow state as a tone (issue 986): the word reads the tone's ink, the dot its hue. */
+const DEFECT_STATE_TONE: Record<string, Tone> = { OPEN: 'bad', IN_PROGRESS: 'warn', RESOLVED: 'good' }
 
 const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
   BLOCKED: {
@@ -144,7 +152,7 @@ const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
     banner: 'no_go',
     pillBg: 'color-mix(in srgb, var(--status-failed) 16%, transparent)',
     pillBd: 'color-mix(in srgb, var(--status-failed) 30%, transparent)',
-    pillFg: 'var(--status-failed)',
+    pillFg: TONE_PAINT.bad.ink,
     meter:  'var(--status-failed)',
   },
   AT_RISK: {
@@ -152,7 +160,7 @@ const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
     banner: 'warn',
     pillBg: 'var(--gate-conditional-bg)',
     pillBd: 'var(--gate-conditional-border)',
-    pillFg: 'var(--status-broken)',
+    pillFg: TONE_PAINT.warn.ink,
     meter:  'var(--status-broken)',
   },
   HEALTHY: {
@@ -160,7 +168,7 @@ const VERDICT_THEME: Record<Verdict, VerdictTheme> = {
     banner: 'ok',
     pillBg: 'color-mix(in srgb, var(--status-passed) 12%, transparent)',
     pillBd: 'color-mix(in srgb, var(--status-passed) 30%, transparent)',
-    pillFg: 'var(--status-passed)',
+    pillFg: TONE_PAINT.good.ink,
     meter:  'var(--status-passed)',
   },
   PENDING: {
@@ -213,6 +221,8 @@ interface DefectRow extends DefectItem {
   statusKey: StatusKey
   /** The row's status word: "Invalid" and the legacy "Closed" share the Closed tab. */
   statusLabel: string
+  /** Raised, but a QA lead has yet to approve it (rejecting closes it as Invalid). */
+  waitsForApproval: boolean
   /** Has an assignee or a team (the Ownership dimension). */
   isOwned: boolean
   /** The list row as the server sent it (the row menu PATCHes it; `severity` above is the P-level). */
@@ -235,7 +245,7 @@ interface QueueModel {
   unlinkedP0: number
   oldestP0: DefectRow | null
   mttrDays: number | null         // mean time to resolve over the resolved set
-  countsByStatus: Record<StatusKey, number>
+  countsByStatus: Record<StatusTab, number>
   countsByComponent: Map<string, { total: number; bySev: Record<Severity, number> }>
   rows: DefectRow[]
   weeklyAdded: number
@@ -390,6 +400,7 @@ function buildRow(d: DefectItem): DefectRow {
     jiraKey: d.jira_ticket_id ?? null,
     statusKey,
     statusLabel: statusLabelOf(d.resolution_status, statusKey),
+    waitsForApproval: d.approval_status === 'pending_review' && isActive({ statusKey }),
     isOwned: Boolean(d.assignee_name?.trim() || d.owner_team?.trim()),
     source: d,
   }
@@ -441,12 +452,13 @@ function buildQueueModel(rawDefects: DefectItem[], serverMttr?: { days: number |
       }, 0) / closures.length
   const mttrDays = serverMttr ? serverMttr.days : rowMttr
 
-  const countsByStatus: Record<StatusKey, number> = {
+  const countsByStatus: Record<StatusTab, number> = {
     ALL:         total,
     OPEN:        open,
     IN_PROGRESS: inProgress,
     RESOLVED:    resolved,
     CLOSED:      closed,
+    WAITING:     rows.filter((r) => r.waitsForApproval).length,
   }
 
   const countsByComponent = new Map<string, { total: number; bySev: Record<Severity, number> }>()
@@ -523,11 +535,13 @@ function pickVerdict(model: QueueModel): Verdict {
 function StatusTabs({
   active, onChange, counts,
 }: {
-  active: StatusKey
-  onChange: (s: StatusKey) => void
-  counts: Record<StatusKey, number>
+  active: StatusTab
+  onChange: (s: StatusTab) => void
+  counts: Record<StatusTab, number>
 }) {
-  const items: TabItem<StatusKey>[] = STATUS_TABS.map(({ id, label }) => ({ id, label, count: counts[id] }))
+  // The approval tab only while something waits, or while it is the open one.
+  const shown = STATUS_TABS.filter(({ id }) => id !== 'WAITING' || counts.WAITING > 0 || active === 'WAITING')
+  const items: TabItem<StatusTab>[] = shown.map(({ id, label }) => ({ id, label, count: counts[id] }))
   return <Tabs items={items} value={active} onChange={onChange} ariaLabel="Status filter" />
 }
 
@@ -993,14 +1007,9 @@ function DefectRowEl({
   const sev = SEVERITY_STYLE[row.severity]
   // A defect's workflow state and its age are UI meanings (danger / warning /
   // success), not test results: the --ui-* aliases (same pixels).
-  const statusColor = row.statusKey === 'OPEN' ? 'var(--ui-danger)'
-    : row.statusKey === 'IN_PROGRESS' ? 'var(--ui-warning)'
-    : row.statusKey === 'RESOLVED' ? 'var(--ui-success)'
-    : 'var(--color-text-muted)'
-  const ageColor = row.ageTone === 'bad' ? 'var(--ui-danger)'
-    : row.ageTone === 'warn' ? 'var(--ui-warning)'
-    : row.ageTone === 'good' ? 'var(--ui-success)'
-    : 'var(--color-text)'
+  // Issue 986: the state's word and the age are text (the tone's ink); the state's dot is the solid hue.
+  const statusTone = TONE_PAINT[DEFECT_STATE_TONE[row.statusKey] ?? 'neutral']
+  const ageColor = TONE_PAINT[row.ageTone === 'neutral' ? 'plain' : row.ageTone].ink
 
   // A row with a safe ticket URL: its Jira key is the "Open … in Jira" link
   // (every role). The Actions cell is the "Defect actions" menu, for a QA
@@ -1069,10 +1078,13 @@ function DefectRowEl({
         </span>
       </Td>
       <Td>
-        <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs" style={{ color: statusColor }}>
-          <i aria-hidden style={{ width: 6, height: 6, borderRadius: 999, background: 'currentColor' }} />
+        <span data-defect-state={row.statusKey} className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs" style={{ color: statusTone.ink }}>
+          <i aria-hidden data-status-dot="" style={{ width: 6, height: 6, borderRadius: 999, background: statusTone.hue }} />
           {row.statusLabel}
         </span>
+        {row.waitsForApproval && (
+          <span className="block whitespace-nowrap text-2xs text-[var(--color-text-muted)]" title="A QA lead approves or rejects it in Inbox, Approvals">Waiting for approval</span>
+        )}
       </Td>
       <Td>
         <OwnerCell row={row} />
@@ -1087,7 +1099,7 @@ function DefectRowEl({
             style={{
               background: 'transparent',
               border: `1px dashed ${filing && row.jira_filing_status !== 'not_filed' ? 'color-mix(in srgb, var(--status-broken) 45%, transparent)' : 'var(--color-border)'}`,
-              color: filing && row.jira_filing_status !== 'not_filed' ? 'var(--status-broken)' : 'var(--color-text-muted)',
+              color: filing && row.jira_filing_status !== 'not_filed' ? TONE_PAINT.warn.ink : 'var(--color-text-muted)',
             }}
           >
             {filing ?? 'unlinked'}
@@ -1100,7 +1112,7 @@ function DefectRowEl({
             aria-label={`Open ${row.jiraKey ?? row.keyLabel} in Jira`}
             title={`Open ${row.jiraKey ?? row.keyLabel} in Jira`}
             className="inline-flex items-center gap-1 whitespace-nowrap text-2xs font-mono px-1.5 py-0.5 rounded-md"
-            style={{ background: 'color-mix(in srgb, var(--color-accent) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--color-accent) 25%, transparent)', color: 'var(--color-accent)' }}
+            style={{ background: 'color-mix(in srgb, var(--color-accent) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--color-accent) 25%, transparent)', color: 'var(--color-accent-ink)' }}
           >
             {row.jiraKey ?? row.jira_ticket_id}
             <ExternalLink className="h-2.5 w-2.5" />
@@ -1108,7 +1120,7 @@ function DefectRowEl({
         ) : (
           <span
             className="inline-flex items-center px-1.5 py-0.5 rounded-md text-2xs font-mono"
-            style={{ background: 'color-mix(in srgb, var(--color-accent) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--color-accent) 25%, transparent)', color: 'var(--color-accent)' }}
+            style={{ background: 'color-mix(in srgb, var(--color-accent) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--color-accent) 25%, transparent)', color: 'var(--color-accent-ink)' }}
           >
             {row.jiraKey ?? row.jira_ticket_id}
           </span>
@@ -1134,7 +1146,7 @@ function DefectRowEl({
         )}
       </Td>
       <Td numeric>
-        <span className="whitespace-nowrap text-xs font-semibold" style={{ color: ageColor }}>
+        <span data-defect-age-tone={row.ageTone} className="whitespace-nowrap text-xs font-semibold" style={{ color: ageColor }}>
           {row.ageLabel}
         </span>
       </Td>
@@ -1173,10 +1185,10 @@ function DefectRowEl({
 }
 
 // ── Jira bridge card ─────────────────────────────────────────────────────
-const BRIDGE_BADGE: Record<JiraBridgeState, { label: string; color: string }> = {
-  connected:      { label: 'Connected',      color: 'var(--status-passed)' },
-  not_configured: { label: 'Not configured', color: 'var(--color-text-muted)' },
-  unknown:        { label: 'Unknown',        color: 'var(--status-broken)' },
+const BRIDGE_BADGE: Record<JiraBridgeState, { label: string; tone: ChipTone }> = {
+  connected:      { label: 'Connected',      tone: 'good' },
+  not_configured: { label: 'Not configured', tone: 'neutral' },
+  unknown:        { label: 'Unknown',        tone: 'warn' },
 }
 
 function JiraBridgeCard({ model }: { model: QueueModel }) {
@@ -1197,15 +1209,16 @@ function JiraBridgeCard({ model }: { model: QueueModel }) {
       title={
         <span className="inline-flex items-center gap-2 text-[var(--color-text)]">
           <ShieldCheck className="h-3.5 w-3.5" style={{ color: 'var(--color-accent)' }} />
-          Jira bridge · <code className="font-mono text-xs" style={{ color: 'var(--color-accent)' }}>{host}</code>
+          Jira bridge · <code className="font-mono text-xs" style={{ color: 'var(--color-accent-ink)' }}>{host}</code>
         </span>
       }
       actions={
         <span
+          data-jira-bridge-state={state}
           className="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-full text-2xs font-semibold"
-          style={{ background: `color-mix(in srgb, ${badge.color} 15%, transparent)`, color: badge.color, border: `1px solid color-mix(in srgb, ${badge.color} 25%, transparent)` }}
+          style={toneChipStyle(badge.tone, 15, 25)}
         >
-          <i aria-hidden style={{ width: 6, height: 6, borderRadius: 999, background: badge.color }} />
+          <i aria-hidden data-status-dot="" style={{ width: 6, height: 6, borderRadius: 999, background: TONE_PAINT[badge.tone].hue }} />
           {badge.label}
         </span>
       }
@@ -1213,7 +1226,7 @@ function JiraBridgeCard({ model }: { model: QueueModel }) {
       {state !== 'connected' && (
         <p className="px-4 pt-3 pb-0 m-0 text-xs text-[var(--color-text-secondary)]">
           {state === 'not_configured'
-            ? <>No Jira workspace is configured, so nothing here is syncing. The link columns below reflect ticket ids already stored on these defects. <Link to="/settings/integrations" style={{ color: 'var(--color-accent)' }}>Configure Jira →</Link></>
+            ? <>No Jira workspace is configured, so nothing here is syncing. The link columns below reflect ticket ids already stored on these defects. <Link to="/settings/integrations" style={{ color: 'var(--color-accent-ink)' }}>Configure Jira →</Link></>
             : canAccessManagement
               ? <>Could not read the integration settings, so this view cannot confirm whether Jira is connected.</>
               : <>Only QA leads and admins can see whether Jira is connected. Ask a QA lead if you need to know.</>}
@@ -1221,7 +1234,7 @@ function JiraBridgeCard({ model }: { model: QueueModel }) {
       )}
       <div className="px-4 py-3 flex flex-col gap-1.5 text-xs">
         <BridgeRow l="Linked defects" v={<>{linkedCount} / {model.total} <span className="text-[var(--color-text-muted)]">({linkedPct}%)</span></>} />
-        <BridgeRow l="Unlinked" v={<span style={{ color: model.unlinkedTotal > 0 ? 'var(--status-broken)' : 'var(--status-passed)' }}>{model.unlinkedTotal}{model.unlinkedP0 > 0 ? ` · ${model.unlinkedP0} P0` : ''}</span>} />
+        <BridgeRow l="Unlinked" v={<span data-unlinked-count="" style={{ color: TONE_PAINT[model.unlinkedTotal > 0 ? 'warn' : 'good'].ink }}>{model.unlinkedTotal}{model.unlinkedP0 > 0 ? ` · ${model.unlinkedP0} P0` : ''}</span>} />
       </div>
       <div
         className="flex items-center justify-between gap-2 px-4 py-2 text-xs text-[var(--color-text-muted)]"
@@ -1232,7 +1245,7 @@ function JiraBridgeCard({ model }: { model: QueueModel }) {
         <Link
           to="/settings/integrations"
           className="font-medium hover:underline"
-          style={{ color: 'var(--color-accent)' }}
+          style={{ color: 'var(--color-accent-ink)' }}
         >
           Bridge settings →
         </Link>
@@ -1327,12 +1340,12 @@ const ALL_RELEASES_REASON =
   '"Only this release" narrows the page to the defects that affect the selected release, the set its release gate counts.'
 
 /** What a saved view keeps beside the scope: the status tab and the release toggle. */
-function savedDefectsExtra(view: SavedView): { tab?: StatusKey; scope?: ScopeMode } {
+function savedDefectsExtra(view: SavedView): { tab?: StatusTab; scope?: ScopeMode } {
   const saved = view.filters?.defects
   if (!saved || typeof saved !== 'object') return {}
   const { tab, scope } = saved as { tab?: unknown; scope?: unknown }
   return {
-    tab: STATUS_TABS.some(t => t.id === tab) ? (tab as StatusKey) : undefined,
+    tab: STATUS_TABS.some(t => t.id === tab) ? (tab as StatusTab) : undefined,
     scope: scope === 'release' || scope === 'all' ? scope : undefined,
   }
 }
@@ -1351,8 +1364,8 @@ export default function DefectsPage() {
   const activeProjectId = useProjectStore(s => s.activeProjectId)
   const isAllProjects = activeProjectId === ALL_PROJECTS_ID
 
-  const [activeTab, setActiveTab] = useState<StatusKey>(() => {
-    const saved = localStorage.getItem(TAB_KEY) as StatusKey | null
+  const [activeTab, setActiveTab] = useState<StatusTab>(() => {
+    const saved = localStorage.getItem(TAB_KEY) as StatusTab | null
     return saved && STATUS_TABS.some(t => t.id === saved) ? saved : 'ALL'
   })
   useEffect(() => { localStorage.setItem(TAB_KEY, activeTab) }, [activeTab])
@@ -1407,6 +1420,7 @@ export default function DefectsPage() {
     applyExtra: applyViewExtra,
   })
 
+  const { isQaEngineer } = usePermissions()
   const [intakeOpen, setIntakeOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [sortKey, setSortKey] = useState<SortKey>('age')
@@ -1503,6 +1517,8 @@ export default function DefectsPage() {
   // Tab-filtered rows for the table
   const visibleRows = activeTab === 'ALL'
     ? model.rows
+    : activeTab === 'WAITING'
+    ? model.rows.filter(r => r.waitsForApproval)
     : model.rows.filter(r => r.statusKey === activeTab)
 
   // The banner's headline after the verdict word (short: the banner is one line).
@@ -1562,7 +1578,7 @@ export default function DefectsPage() {
                 style={{
                   background: scopeOn ? 'color-mix(in srgb, var(--color-accent) 14%, transparent)' : 'transparent',
                   borderColor: scopeOn ? 'color-mix(in srgb, var(--color-accent) 30%, transparent)' : 'var(--color-border)',
-                  color: scopeOn ? 'var(--color-accent)' : 'var(--color-text-muted)',
+                  color: scopeOn ? 'var(--color-accent-ink)' : 'var(--color-text-muted)',
                 }}
               >
                 Only this release
@@ -1577,6 +1593,8 @@ export default function DefectsPage() {
             <button
               type="button"
               onClick={openIntake}
+              disabled={!isQaEngineer}
+              title={isQaEngineer ? undefined : 'QA Engineer role required'}
               className="btn-primary inline-flex items-center gap-1 !px-3 !py-1.5 text-sm"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1617,7 +1635,7 @@ export default function DefectsPage() {
                   style={{
                     background: 'color-mix(in srgb, var(--color-accent) 12%, transparent)',
                     borderColor: 'color-mix(in srgb, var(--color-accent) 30%, transparent)',
-                    color: 'var(--color-accent)',
+                    color: 'var(--color-accent-ink)',
                   }}
                 >
                   Affecting {releaseName ?? 'the selected release'}
@@ -1664,10 +1682,10 @@ export default function DefectsPage() {
             // off to deep AI investigation, or create a defect manually.
             <>
               No defects in this project yet. To populate the queue:{' '}
-              <Link to="/my-failures" className="text-[var(--color-accent)] hover:underline">review your assigned failures</Link>
+              <Link to="/my-failures" className="text-[var(--color-accent-ink)] hover:underline">review your assigned failures</Link>
               {', '}
-              <Link to="/deep-investigate" className="text-[var(--color-accent)] hover:underline">run a deep investigation</Link>
-              {', or use '}<strong>New defect</strong>{' above to create one manually.'}
+              <Link to="/deep-investigate" className="text-[var(--color-accent-ink)] hover:underline">run a deep investigation</Link>
+              {isQaEngineer ? <>{', or use '}<strong>New defect</strong>{' above to create one manually.'}</> : '.'}
             </>
           ) : undefined}
         />

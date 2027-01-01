@@ -603,7 +603,7 @@ async def test_a_viewer_reads_the_history_and_changes_nothing_and_an_outsider_re
         ]
     assert (read.status_code, one.status_code) == (200, 200)
     assert [w.status_code for w in writes] == [403, 403, 403]
-    assert all("TESTER" in w.json()["detail"] for w in writes)
+    assert all("Tester" in w.json()["detail"] for w in writes)
 
     async with _client(world, world.outsider) as outsider:
         answers = [

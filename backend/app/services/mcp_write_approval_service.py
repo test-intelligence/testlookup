@@ -983,6 +983,14 @@ async def enforce_execution(
     are revalidated under row locks immediately before the write.
     """
     if approval_id is None:
+        from app.core.credential_context import KIND_OAUTH_GRANT, current as current_credential
+        from app.services.agent_principal_service import is_agent
+
+        cred = current_credential()
+        if (cred is not None and cred[0] == KIND_OAUTH_GRANT) or (
+            is_agent(user) and action != "pr_drafts.request"
+        ):
+            raise ApprovalRefused("approval_required", 403)
         return None
     row = await load_for_proposer(db, approval_id, user, for_update=True)
     if row.action != action:

@@ -8,7 +8,7 @@ A **run** is one execution of a suite: a CI job, a local `pytest`, a TestNG sess
 
 **Filters.** The window picker (24h to 90d), a status filter (**All statuses**, **Failed**, **Passed**, **In progress**), a suite filter, a **search** box (a build number, branch or CI job, or the start of a commit hash), a **Branch** select (with one project selected) and a **Verdict** select (**Any verdict**, **Go**, **Conditional**, **No-Go**, **No verdict**). The status, search, branch and [verdict](/docs/concepts#v) are kept in the address (`/runs?status=failed&q=239&branch=main&verdict=NO_GO`), so a reload or a shared link restores them, and old `/intelligence?branch=main` links open the filtered list. When nothing matches, the table says **No runs match these filters.** with **Clear filters**.
 
-**The status banner** sums up the window: **Pipeline broken**, **Mixed**, **Pipeline healthy** or **Pending** (**Pipeline broken** needs at least three finished runs in the window; one or two failed runs read **Mixed**, as in `1 run, with failures`), with the **Last green** run, the **Red streak** (how many runs in a row have failed) and the **Avg pass rate**. When the window holds a failing run, the banner offers **Bisect from last green** (**Bisect the latest failure** when the window has no green run; see [Bisect from last green](#bisect-from-last-green)).
+**The status banner** describes the window's runs with a status and one sentence of counts: **Failing** (`3 of 4 runs failed`), **Warning** (`1 run, with failures`), **OK** (`2 runs passing`) or **No runs** (**Failing** needs at least three finished runs in the window and a pipeline health under 33; one or two failed runs read **Warning**). It is not a release decision: a run's verdict (**Go**, **Conditional** or **No-Go**) is in the table's **Verdict** column. Beside it are the **Last green** run, the **Red streak** (how many runs in a row have failed) and the **Avg pass rate**. When the window holds a failing run, the banner offers **Bisect from last green** (**Bisect the latest failure** when the window has no green run; see [Bisect from last green](#bisect-from-last-green)).
 
 **The table** shows 25 runs per page, newest first (by when TestLookup received each run):
 
@@ -28,7 +28,7 @@ The first two actions, and the bulk controls (tick rows, then **Bulk trigger** o
 
 Two disclosures at the bottom explain the banner:
 
-- **How this verdict is computed** — the pipeline-health gauge and its four parts: build success (40%), signature diversity (15%: how many different errors the failed builds share; **—** while the signatures load, and the gauge then uses the other three), fix velocity (25%) and metadata coverage (20%).
+- **How this score is computed** — the pipeline-health gauge and its four parts: build success (40%), signature diversity (15%: how many different errors the failed builds share; **—** while the signatures load, and the gauge then uses the other three), fix velocity (25%) and metadata coverage (20%).
 - **Build history** — the last 14 builds, build velocity, and a **Last green build** callout with **Start bisect**.
 
 **Upload report** is the primary button when uploading is enabled; see [Getting results in](/docs/ingestion#upload-a-report-from-the-app).
@@ -95,7 +95,7 @@ While a run is still streaming, the list shows the tests already stored, then th
 
 The run's analysis report. Old links to `/runs/<id>/intelligence` and `/deep-investigate/<id>` open here.
 
-- **vs previous run**: this run's analysis against the previous run's (the same pair as **Compare to previous run**): **Compared with #58 (Auth, main, 3 hours earlier)**, the verdict change (**Verdict GO -> NO_GO**), the suggested root causes that are new, resolved or persisting, and the tests whose AI conclusion changed (click one to open it). When the two runs were analysed by different engines (rules on one, a language model on the other) a note says so first: a category change may then reflect the engine, not the product. The summary under it is labelled **AI narrative** when a language model wrote it, or **deterministic summary** when it was built without one (offline, or over the cost budget). **Change baseline** compares with another run of the suite instead (`?ai_baseline=`). When nothing changed the card is one line; it also says when there is no previous run on the branch, or when one of the two runs has no AI analysis.
+- **vs previous run**: this run's analysis against the previous run's (the same pair as **Compare to previous run**): **Compared with #58 (Auth, main, 3 hours earlier)**, the verdict change (**Verdict Go -> No-Go**), the suggested root causes that are new, resolved or persisting, and the tests whose AI conclusion changed (click one to open it). When the two runs were analysed by different engines (rules on one, a language model on the other) a note says so first: a category change may then reflect the engine, not the product. The summary under it is labelled **AI narrative** when a language model wrote it, or **deterministic summary** when it was built without one (offline, or over the cost budget). **Change baseline** compares with another run of the suite instead (`?ai_baseline=`). When nothing changed the card is one line; it also says when there is no previous run on the branch, or when one of the two runs has no AI analysis.
 - **Analysis history**: which analysis you are looking at, for example **v2 · LLM llama3.1 · about 2 hours ago**. See [Analysis history](#analysis-history) below.
 - **The verdict banner**: **Go · release cleared**, **Conditional Go · proceed with mitigation**, **No-Go · release blocked** or **Pending · awaiting evidence**, with the [risk score](/docs/concepts#r), the number of blocking issues and the confidence. **Decision trail** shows how the verdict was reached, step by step.
 - **The review banner**, when the report is waiting for or has had a human review. See [Your inbox and approvals](/docs/inbox#approvals).
@@ -130,7 +130,7 @@ When no commits can be listed, one line says why:
 |---|---|
 | `Commit list unavailable: offline mode (AI_OFFLINE_MODE=true).` | Nothing: offline mode blocks GitHub. CI can still send the commits with the run |
 | `Commit list unavailable: GitHub checks are turned off for this project.` | An administrator turns on `github_checks` (**Feature flags**) |
-| `Commit list unavailable: this project has no GitHub integration.` | **`Connect GitHub in Settings › GitHub`**, which opens **Admin → Integrations → GitHub** |
+| `Commit list unavailable: this project has no GitHub integration.` | **`Connect GitHub in Admin → Integrations → GitHub`**, which opens that page |
 | `Commit list unavailable: this project's GitHub integration is turned off.` | Turn it on in **Admin → Integrations → GitHub** |
 | `Commit list unavailable: this run's repository is not the project's GitHub repository.` | The run came from another repository; check the repository in **Admin → Integrations → GitHub** |
 | `Commit list unavailable: no GitHub token is stored for this project.` | Save a token in **Admin → Integrations → GitHub** |

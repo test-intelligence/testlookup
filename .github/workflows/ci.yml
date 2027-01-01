@@ -911,6 +911,7 @@ jobs:
             tests/integration/test_generated_test_files_postgres.py \
             tests/integration/test_test_case_import_gherkin_postgres.py \
             tests/integration/test_test_case_import_testrail_postgres.py \
+            tests/integration/test_test_case_import_zephyr_scale_postgres.py \
             tests/integration/test_test_case_import_jobs_postgres.py \
             tests/integration/test_test_case_import_exploratory_postgres.py \
             tests/integration/test_test_case_import_mapping_postgres.py \
@@ -1226,6 +1227,7 @@ jobs:
           tests/integration/test_evidence_artifact_authority_postgres.py
           tests/integration/test_ingestion_identity_postgres.py
           tests/integration/test_ingestion_savepoint_postgres.py
+          tests/integration/test_uploaded_names_postgres.py
           tests/integration/test_ingest_intelligence_defect_release_postgres.py
           tests/integration/test_current_cluster_snapshot_postgres.py
           tests/integration/test_run_duration_aggregate_postgres.py
@@ -1251,6 +1253,7 @@ jobs:
           tests/integration/test_run_downstream_outbox_postgres.py
           tests/integration/test_downstream_dispatch_postgres.py
           tests/integration/test_downstream_operational_metrics_postgres.py
+          tests/integration/test_alerts_leave_out_closed_work_postgres.py
           tests/integration/test_webhook_delivery_backfill_postgres.py
           tests/integration/test_outbox_requeue_postgres.py
           tests/integration/test_durable_agent_pipeline_postgres.py
@@ -1471,6 +1474,7 @@ jobs:
           tests/integration/test_test_case_export_jobs_postgres.py
           tests/integration/test_test_case_import_gherkin_postgres.py
           tests/integration/test_test_case_import_testrail_postgres.py
+          tests/integration/test_test_case_import_zephyr_scale_postgres.py
           tests/integration/test_test_case_import_jobs_postgres.py
           tests/integration/test_test_case_import_exploratory_postgres.py
           tests/integration/test_test_case_import_mapping_postgres.py
@@ -1499,6 +1503,7 @@ jobs:
           tests/integration/test_migration_0306_postgres.py
           tests/integration/test_migration_0308_postgres.py
           tests/integration/test_migration_0315_postgres.py
+          tests/integration/test_migration_0324_postgres.py
           tests/integration/test_migration_0230_postgres.py
           tests/integration/test_workflow_default_service_postgres.py
           tests/integration/test_pipeline_compare_postgres.py
@@ -1551,6 +1556,7 @@ jobs:
           tests/integration/test_a_read_needs_the_role_in_that_project_postgres.py
           tests/integration/test_scoped_key_writes_postgres.py
           tests/integration/test_narrow_key_scopes_postgres.py
+          tests/integration/test_project_key_history_export_postgres.py
           tests/integration/test_mcp_test_case_writes_postgres.py
           tests/integration/test_outbox_requeue_audit_postgres.py
           tests/integration/test_jira_webhook_signature_postgres.py

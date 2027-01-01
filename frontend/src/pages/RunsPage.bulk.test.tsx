@@ -156,7 +156,7 @@ describe('RunsPage — bulk deep goes through the server', () => {
 
   it('a refused batch is the server\'s sentence in the panel\'s place — no toast, nothing else asked', async () => {
     // D-03: the server's only deep refusal now is the Settings › AI toggle.
-    const sentence = 'Deep investigation is disabled in Settings › AI. Ask an administrator to enable it.'
+    const sentence = 'Deep investigation is disabled in Admin → AI → AI configuration. Ask an administrator to enable it.'
     vi.mocked(agentService.bulkTriggerPipelines).mockRejectedValue(
       Object.assign(new Error('422'), { response: { status: 422, data: { detail: sentence } } }),
     )

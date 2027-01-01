@@ -37,7 +37,7 @@
  * the persona tabs and the placeholder category rows ("None detected this
  * run" for categories the data never named).
  */
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle, ArrowRight, Check, Copy as CopyIcon,
@@ -351,9 +351,9 @@ function PipelineRibbon({
     confTone === 'bad'  ? 'color-mix(in srgb, var(--status-failed) 12%, transparent)' :
     'var(--color-bg-secondary)'
   const confFg =
-    confTone === 'good' ? 'var(--status-passed)' :
-    confTone === 'warn' ? 'var(--status-broken)' :
-    confTone === 'bad'  ? 'var(--status-failed)' : 'var(--color-text-muted)'
+    confTone === 'good' ? 'var(--status-passed-ink)' :
+    confTone === 'warn' ? 'var(--status-broken-ink)' :
+    confTone === 'bad'  ? 'var(--status-failed-ink)' : 'var(--color-text-muted)'
   const confBd =
     confTone === 'good' ? 'color-mix(in srgb, var(--status-passed) 25%, transparent)' :
     confTone === 'warn' ? 'color-mix(in srgb, var(--status-broken) 25%, transparent)' :
@@ -401,7 +401,7 @@ function PipelineRibbon({
           The run reports failure counters but per-test rows weren't persisted during ingestion (live-stream
           buffer was evicted before persist). A retroactive backfill task synthesises placeholder rows for
           affected runs on an hourly cadence — once it fires, this run's failures will appear on{' '}
-          <a href="/my-failures" className="text-[var(--color-accent)] hover:underline">/my-failures</a>{' '}
+          <a href="/my-failures" className="text-[var(--color-accent-ink)] hover:underline">/my-failures</a>{' '}
           and below. Aggregate counters stay accurate in the meantime; re-running the build will produce a
           fresh run with full per-test detail.
         </div>
@@ -583,7 +583,7 @@ function SuiteChip({ suite }: { suite: string }) {
       className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono text-2xs"
       style={{
         background: 'color-mix(in srgb, var(--color-accent) 12%, transparent)',
-        color: 'var(--color-accent)',
+        color: 'var(--color-accent-ink)',
         border: '1px solid color-mix(in srgb, var(--color-accent) 25%, transparent)',
       }}
     >
@@ -645,7 +645,7 @@ function WhatFailedCard({
             analysed: each has a category on the Tests tab. They are not grouped into clusters yet.
             Deep analyse (below) groups them and looks for a shared root cause.
           </p>
-          <Link to={`/runs/${runId}?tab=tests&status=FAILED`} className="text-xs text-[var(--color-accent)] hover:underline">
+          <Link to={`/runs/${runId}?tab=tests&status=FAILED`} className="text-xs text-[var(--color-accent-ink)] hover:underline">
             Open the failed tests →
           </Link>
         </div>
@@ -668,7 +668,7 @@ function WhatFailedCard({
             {aggregateTotalTests > 0 ? <> out of {aggregateTotalTests} tests</> : null}, not clustered yet:
             no analysis has run for this run. Deep analyse (below) groups them and looks for the root cause.
           </p>
-          <Link to={`/runs/${runId}?tab=tests&status=FAILED`} className="text-xs text-[var(--color-accent)] hover:underline">
+          <Link to={`/runs/${runId}?tab=tests&status=FAILED`} className="text-xs text-[var(--color-accent-ink)] hover:underline">
             Open the failed tests →
           </Link>
         </div>
@@ -997,6 +997,7 @@ export function AIConfidenceCard({
   criticalityScored,
   riskAssessed,
   generatedBy,
+  similarSearchFailed = false,
 }: {
   confidencePct: number
   evidenceCount: number
@@ -1010,6 +1011,8 @@ export function AIConfidenceCard({
   riskAssessed: boolean
   /** provenance.generated_by — which engine produced the recommendation. */
   generatedBy?: string | null
+  /** The search for similar past failures failed, so "none listed" says nothing (#1009). */
+  similarSearchFailed?: boolean
 }) {
   const tone: 'good' | 'warn' | 'bad' =
     confidencePct >= 70 ? 'good' : confidencePct >= 40 ? 'warn' : 'bad'
@@ -1029,6 +1032,7 @@ export function AIConfidenceCard({
     { label: 'No evidence artifacts collected', show: evidenceCount === 0 },
     { label: 'No baseline run for comparison',  show: !hasBaseline },
     { label: '0 tools invoked during analysis', show: toolCount === 0 },
+    { label: 'Similar past failures were not searched: the search index did not answer', show: similarSearchFailed },
   ]
   const passedChecks: string[] = []
   if (llmUsed && !fallbackUsed)  passedChecks.push('LLM reasoning')
@@ -1169,7 +1173,7 @@ function CategoryRow({
           {count > 0 ? `${count} failure${count === 1 ? '' : 's'}` : 'None detected this run'}
         </span>
       </div>
-      <span className="font-mono text-xs" style={{ color: active && isProductBug ? 'var(--status-failed)' : 'var(--color-text-faint)' }}>
+      <span className="font-mono text-xs" style={{ color: active && isProductBug ? 'var(--status-failed-ink)' : 'var(--color-text-faint)' }}>
         {count}{count > 0 && totalAcrossAll > 0 ? ` (${pct}%)` : ''}
       </span>
     </div>
@@ -1201,7 +1205,7 @@ function ProvenanceFooter({
         type="button"
         onClick={onDecisionTrail}
         className="inline-flex items-center gap-1 hover:underline"
-        style={{ color: 'var(--color-accent)' }}
+        style={{ color: 'var(--color-accent-ink)' }}
       >
         Decision trail <ArrowRight className="h-3 w-3" />
       </button>
@@ -1330,6 +1334,19 @@ function VerdictBanner({
   // D-129: the no-stored-decision sentence follows deep-investigation availability (the Settings › AI toggle).
   const { data: aiMode } = useAIConfig()
   const [overrideTo, setOverrideTo] = useState<OverrideRecommendation | null>(null)
+  // Issue 992: while the form is open the three openers are not drawn (see below), so the keyboard is put
+  // back on the opener that was used once the form closes.
+  const actionsRef = useRef<HTMLDivElement>(null)
+  const openedFrom = useRef<OverrideRecommendation | null>(null)
+  useEffect(() => {
+    if (overrideTo) {
+      openedFrom.current = overrideTo
+      return
+    }
+    const opener = openedFrom.current
+    openedFrom.current = null
+    if (opener) actionsRef.current?.querySelector<HTMLButtonElement>(`[data-gate-action="${opener}"]`)?.focus()
+  }, [overrideTo])
 
   // A human override is the decision: it outranks the computed verdict.
   const override = persistedOverride(council)
@@ -1339,7 +1356,8 @@ function VerdictBanner({
   const facts: BannerFact[] = [
     { label: 'Risk', value: verdict.gate === 'PENDING' || verdict.score === null ? '—' : `${verdict.score}/100` },
     { label: 'Blocking issues', value: blockers.length },
-    { label: 'Confidence', value: `${confidencePct}%` },
+    // The average confidence of the root causes; beside "Pending" it read as confidence in a decision nobody made.
+    { label: 'Confidence', value: verdict.gate === 'PENDING' ? '—' : `${confidencePct}%` },
   ]
   const lede = verdict.lede
     ?? (verdict.gate === 'PENDING' ? 'Awaiting analysis — no release decision available yet.' : '')
@@ -1393,17 +1411,21 @@ function VerdictBanner({
           )}
         </p>
       )}
-      {/* QA lead only: the API refuses an override below QA lead. */}
-      {isQaLead && (
-        <div role="group" aria-label="Gate decision" className="flex flex-wrap items-center gap-2 px-1 pt-0.5">
+      {/* QA lead only: the API refuses an override below QA lead.
+          Issue 992: the openers give way to the form they open, as "Override decision" does on the release
+          gate. Each opener and the form's submit are both named after the outcome ("Set Conditional"), and
+          two buttons with one name on screen left it unclear which one saves; the form has its own choice
+          of outcome and its own Cancel. */}
+      {isQaLead && !overrideTo && (
+        <div ref={actionsRef} role="group" aria-label="Gate decision" className="flex flex-wrap items-center gap-2 px-1 pt-0.5">
           {GATE_ACTIONS.map((action) => (
             <button
               key={action.value}
               type="button"
+              data-gate-action={action.value}
               onClick={() => setOverrideTo(action.value)}
               disabled={blockedReason !== null}
               title={blockedReason ?? undefined}
-              aria-pressed={overrideTo === action.value}
               className="btn-secondary text-xs disabled:cursor-not-allowed disabled:opacity-50"
             >
               {action.label}
@@ -1701,6 +1723,7 @@ export function RunIntelligenceBody({
                   || typeof verdict.decision?.composite_risk === 'number'
                 }
                 generatedBy={provenance?.generated_by}
+                similarSearchFailed={structured_summary?.layer3_evidence?.similar_failures_status === 'unavailable'}
               />
               <FailureCategoryCard breakdown={category_breakdown} />
               <RunStepFlipCard runId={run.id} />

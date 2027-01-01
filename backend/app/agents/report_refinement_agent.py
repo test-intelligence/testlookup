@@ -206,6 +206,14 @@ class ReportRefinementAgent(BaseAgent):
                 )
             except Exception:  # never-raise: a failing decision log must not escape
                 pass
+            try:
+                await self.mark_stage_done(
+                    pipeline_run_id,
+                    error=str(exc),
+                    fallback_reason="report_refinement_fallback",
+                )
+            except Exception:  # never-raise
+                pass
             return validate_agent_contract(
                 ReportRefinementAgentOutput,
                 {

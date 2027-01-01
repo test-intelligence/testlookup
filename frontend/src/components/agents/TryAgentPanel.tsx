@@ -54,7 +54,7 @@ import {
 const LABEL = 'text-xs font-medium text-[var(--color-text-secondary)]'
 const HINT = 'm-0 text-xs text-[var(--color-text-muted)]'
 const REFUSAL = 'm-0 text-xs text-[var(--ui-danger-ink)] [overflow-wrap:anywhere]'
-const LINK_BUTTON = 'text-xs font-medium text-[var(--color-accent)] hover:underline'
+const LINK_BUTTON = 'text-xs font-medium text-[var(--color-accent-ink)] hover:underline'
 
 type InputMode = 'stored' | 'inline'
 

@@ -29,7 +29,7 @@ def get_connector(source_type: str) -> KnowledgeConnectorBase:
 
 async def bind_to_deployment(connector: KnowledgeConnectorBase, db: Any) -> KnowledgeConnectorBase:
     """The connector to use for one call, with configuration that lives in the
-    database resolved. Jira's does (Settings -> Integrations: AppSetting plus
+    database resolved. Jira's does (Admin → Integrations → Integrations: AppSetting plus
     the secret service); every other connector reads ``settings``."""
     if isinstance(connector, JiraKnowledgeConnector):
         from app.services.defect_jira_service import resolve_jira_config  # noqa: PLC0415

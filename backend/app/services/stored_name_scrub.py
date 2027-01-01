@@ -24,7 +24,7 @@ from typing import Any, Optional
 from sqlalchemy import select
 
 from app.models.postgres import CanonicalTestCase, TestCase
-from app.services.ingestion_sanitization import DISPLAY_NAME_FIELDS, scrub_label_text
+from app.services.ingestion_sanitization import DISPLAY_NAME_FIELDS, scrub_identity_label
 
 #: The name fields a canonical (cross-run) test case row carries.
 CANONICAL_NAME_FIELDS: tuple[str, ...] = ("test_name", "class_name")
@@ -37,7 +37,7 @@ def _scrub_row(row: Any, fields: tuple[str, ...]) -> bool:
         value = getattr(row, field, None)
         if not isinstance(value, str) or not value:
             continue
-        clean = scrub_label_text(value, emails=False)
+        clean = scrub_identity_label(value)
         if clean != value:
             setattr(row, field, clean)
             changed = True

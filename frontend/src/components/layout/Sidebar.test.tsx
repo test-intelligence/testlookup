@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import Sidebar, { SIDEBAR_COLLAPSED_KEY } from './Sidebar'
@@ -75,13 +75,14 @@ describe('Sidebar (UX redesign P1): flat items from navConfig', () => {
     window.localStorage.removeItem(SIDEBAR_COLLAPSED_KEY)
   })
 
-  it('a viewer sees 10 items (11 with Ask AI): no Releases (D-118: QA engineer and above), no Admin', () => {
+  it('a viewer sees 11 items: no Releases (D-118: QA engineer and above), no Admin; Pipeline runs where the chat cannot run', () => {
     mockPermissions.role = 'VIEWER'
     mockPermissions.canAccessManagement = false
     mockPermissions.canReadReleases = false
     renderAt('/overview')
     expect(navIds()).toEqual([
       'home', 'inbox', 'runs', 'failures', 'flaky', 'trends', 'suites', 'test-cases', 'reports', 'release-gate',
+      'pipeline-runs',
     ])
     expect(screen.queryByRole('link', { name: /Admin/ })).not.toBeInTheDocument()
   })
@@ -93,12 +94,12 @@ describe('Sidebar (UX redesign P1): flat items from navConfig', () => {
     renderAt('/overview')
     expect(navIds()).toEqual([
       'home', 'inbox', 'runs', 'failures', 'flaky', 'trends', 'suites', 'test-cases', 'reports', 'release-gate',
-      'releases',
+      'releases', 'pipeline-runs',
     ])
     expect(screen.queryByRole('link', { name: /Admin/ })).not.toBeInTheDocument()
   })
 
-  it('a QA lead or admin sees Releases in RELEASE and Admin in the footer: 12, 13 with Ask AI', () => {
+  it('a QA lead or admin sees Releases in RELEASE and Admin in the footer: 13, with or without the chat', () => {
     mockFlags.byKey = { ask_ai_chat: true }
     mockAI.config = { analysis_mode: 'auto' }
     renderAt('/overview')
@@ -107,18 +108,28 @@ describe('Sidebar (UX redesign P1): flat items from navConfig', () => {
       'release-gate', 'releases', 'ask-ai', 'admin',
     ])
     expect(screen.getByRole('link', { name: /Admin/ })).toHaveAttribute('href', '/settings')
+
+    cleanup()
+    mockAI.config = { analysis_mode: 'rules' }
+    renderAt('/overview')
+    expect(navIds()).toEqual([
+      'home', 'inbox', 'runs', 'failures', 'flaky', 'trends', 'suites', 'test-cases', 'reports',
+      'release-gate', 'releases', 'pipeline-runs', 'admin',
+    ])
   })
 
   it('section labels are text, not links', () => {
     renderAt('/overview')
     const labels = [...document.querySelectorAll('[data-nav-section]')].map((el) => el.textContent)
-    expect(labels).toEqual(['INVESTIGATE', 'QUALITY', 'RELEASE'])
+    expect(labels).toEqual(['INVESTIGATE', 'QUALITY', 'RELEASE', 'ASSIST'])
     for (const el of document.querySelectorAll('[data-nav-section]')) expect(el.closest('a')).toBeNull()
   })
 
-  it('shows Ask AI only when the ask_ai_chat flag is on AND the AI mode is LLM or Auto', () => {
+  it('shows Ask AI only when the ask_ai_chat flag is on AND the AI mode is LLM or Auto; Pipeline runs otherwise (issue 991)', () => {
     const { rerender } = renderAt('/overview')
     expect(screen.queryByRole('link', { name: /Ask AI/ })).not.toBeInTheDocument()
+    // One entry for using the AI features either way: where the chat cannot run, it is Pipeline runs.
+    expect(screen.getByRole('link', { name: /Pipeline runs/ })).toHaveAttribute('href', '/agents')
 
     mockFlags.byKey = { ask_ai_chat: true }
     mockAI.config = { analysis_mode: 'rules' }
@@ -137,6 +148,25 @@ describe('Sidebar (UX redesign P1): flat items from navConfig', () => {
     mockAI.config = { analysis_mode: 'auto' }
     rerender(<MemoryRouter initialEntries={['/overview']}><Sidebar /></MemoryRouter>)
     expect(screen.getByRole('link', { name: /Ask AI/ })).toHaveAttribute('href', '/chat')
+    // Pipeline runs is then a tab of that entry, not a second item.
+    expect(screen.queryByRole('link', { name: /Pipeline runs/ })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['/chat', 'auto', 'ask-ai'],
+    ['/agents', 'auto', 'ask-ai'],
+    ['/agents', 'rules', 'pipeline-runs'],
+  ])('%s in %s mode highlights %s, and only it (issue 991)', (path, mode, id) => {
+    mockFlags.byKey = { ask_ai_chat: true }
+    mockAI.config = { analysis_mode: mode }
+    renderAt(path)
+    expect(activeId()).toBe(id)
+    expect(document.querySelectorAll('[data-nav-id][aria-current="page"]')).toHaveLength(1)
+  })
+
+  it('/chat opened by address where the chat cannot run highlights nothing (the entry is not shown)', () => {
+    renderAt('/chat')
+    expect(activeId()).toBeNull()
   })
 
   it.each([

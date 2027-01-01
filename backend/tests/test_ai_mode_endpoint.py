@@ -3,7 +3,7 @@
 The sidebar (whether to offer Ask AI) and the chat, release-gate, run evidence
 and pipeline pages read only ``analysis_mode``, for every role. They read it
 from ``GET /settings/ai`` (QA lead and above), so a QA engineer, tester or
-viewer got "Requires at least QA_LEAD role" toasts on every page and never saw
+viewer got "This needs the QA Lead role or higher. Ask an administrator to change your role." toasts on every page and never saw
 Ask AI (the UX redesign's browser E2E pass, 2026-10-07).
 
 Pinned here: the route asks only for a signed-in user (no role), and it answers

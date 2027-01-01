@@ -35,6 +35,7 @@
 import type { ReactNode } from 'react'
 import { AlertTriangle, Bot, Check, ExternalLink, Pencil } from 'lucide-react'
 import { clsx } from 'clsx'
+import { engineKey, engineName, llmProviderLabel } from '@/content/labels'
 
 // ── Calibration basis (single source of truth) ────────────────────────────
 
@@ -119,32 +120,32 @@ export interface AIProvenance {
   llmModel?: string | null
 }
 
-const ENGINE_LABELS: Record<string, string> = {
-  rules: 'rules engine',
-  rule: 'rules engine',
-  rules_engine: 'rules engine',
-  heuristic: 'rules engine',
-  ml: 'ML classifier',
-  ml_classifier: 'ML classifier',
-  classifier: 'ML classifier',
-  llm: 'LLM',
-  local_llm: 'local LLM',
-  hybrid: 'hybrid pipeline',
-  hint: 'project hint',
-  // D-160: the analysis router's small-model tier.
-  slm: 'small model',
-  // D-149: the ReAct agent — the full investigation the fast classifier stands in for after a timeout.
-  react_agent: 'full investigation',
-  react: 'full investigation',
-  // D-06: a reviewer's correction (routing_metadata.analysis_mode = "human_corrected").
-  human_corrected: 'human review',
+/**
+ * The engine's name: ONE name per engine, from `content/labels.ts` (issue 998), the same words the
+ * configuration page uses ("Rules-Based", "Machine Learning", "LLM (AI Agent)"). The aliases the server
+ * has sent for one engine (`heuristic`, `ml_classifier`, `react`) share its name; an id no map names reads
+ * in words; a caller's own phrase is printed as it came.
+ */
+export function engineLabel(mode: string | null | undefined): string {
+  return engineName(mode)
 }
 
-/** Human label for an engine id; unknown ids render as-is (underscores out). */
-export function engineLabel(mode: string | null | undefined): string {
-  if (!mode) return 'unknown engine'
-  return ENGINE_LABELS[mode.toLowerCase()] ?? mode.replace(/_/g, ' ')
+/**
+ * The engine inside a sentence: "the Rules-Based engine", "the LLM (AI Agent) engine". A name that already
+ * carries its noun ("the Small model", "the Full investigation"), a source that is not an engine (a project
+ * hint, a person's review) and a caller's own phrase read without it.
+ */
+function engineInSentence(mode: string | null | undefined): string {
+  const key = engineKey(mode)
+  const name = engineName(mode)
+  if (!key || key === 'unknown') return 'engine'
+  if (NOT_ENGINES.has(key) || /\s/.test(String(mode ?? '').trim())) return name
+  return `${name} engine`
 }
+const NOT_ENGINES = new Set([
+  'hint', 'human_corrected', 'agent_memory', 'manual', 'investigator', 'mixed', 'slm', 'react_agent', 'fast_classifier',
+  'tiered_root_cause',
+])
 
 /** Badge text, tooltip and accessible name for what produced an output. */
 export interface ProducedBy {
@@ -154,9 +155,10 @@ export interface ProducedBy {
 }
 
 const HEDGE = 'a suggestion for a human to confirm, not a verdict.'
-const MODEL_ENGINES = new Set(['llm', 'local_llm', 'slm', 'react_agent', 'react', 'hybrid'])
-const RULE_ENGINES = new Set(['rules', 'rule', 'rules_engine', 'heuristic'])
-const CLASSIFIER_ENGINES = new Set(['ml', 'ml_classifier', 'classifier'])
+// Keyed by `engineKey`, which folds an engine's other spellings (`heuristic`, `ml_classifier`, `react`).
+const MODEL_ENGINES = new Set(['llm', 'slm', 'react_agent', 'hybrid'])
+const RULE_ENGINES = new Set(['rules'])
+const CLASSIFIER_ENGINES = new Set(['ml'])
 
 /**
  * D-13: the badge names what answered. "AI" only when a language model did; a rules or classifier
@@ -164,15 +166,15 @@ const CLASSIFIER_ENGINES = new Set(['ml', 'ml_classifier', 'classifier'])
  * keeps "AI-suggested"; an engine id we do not know reads as a plain "Suggestion".
  */
 export function producedByWord(mode: string | null | undefined): ProducedBy {
-  const m = mode?.trim().toLowerCase() ?? ''
+  const m = engineKey(mode)
   if (!m || MODEL_ENGINES.has(m)) {
     return { badge: 'AI-suggested', title: `Written by a language model: ${HEDGE}`, ariaLabel: 'AI-suggested output' }
   }
   if (RULE_ENGINES.has(m)) {
-    return { badge: 'Rule-based suggestion', title: `Produced by the rules engine: ${HEDGE}`, ariaLabel: 'Rule-based suggestion' }
+    return { badge: 'Rule-based suggestion', title: `Produced by the ${engineInSentence('rules')}: ${HEDGE}`, ariaLabel: 'Rule-based suggestion' }
   }
   if (CLASSIFIER_ENGINES.has(m)) {
-    return { badge: 'Classifier suggestion', title: `Produced by the classifier: ${HEDGE}`, ariaLabel: 'Classifier suggestion' }
+    return { badge: 'Classifier suggestion', title: `Produced by the ${engineInSentence('ml')}: ${HEDGE}`, ariaLabel: 'Classifier suggestion' }
   }
   if (m === 'hint') {
     return { badge: 'From a project hint', title: "Set by a project hint (a QA lead's rule), not by a model.", ariaLabel: 'From a project hint' }
@@ -185,7 +187,7 @@ export function producedByWord(mode: string | null | undefined): ProducedBy {
 
 /** True when a language model produced the output (so a model name is worth printing). */
 export function isModelEngine(mode: string | null | undefined): boolean {
-  return MODEL_ENGINES.has(mode?.trim().toLowerCase() ?? '')
+  return MODEL_ENGINES.has(engineKey(mode))
 }
 
 /**
@@ -366,7 +368,8 @@ export default function AISuggestion({
   const prov = provenance ?? null
   const provBits: string[] = []
   if (prov?.modeUsed) provBits.push(engineLabel(prov.modeUsed))
-  const modelBits = [prov?.llmProvider, prov?.llmModel].filter(isKnownValue)
+  // The provider by its product name ("Ollama"), the model as it is named.
+  const modelBits = [isKnownValue(prov?.llmProvider) ? llmProviderLabel(prov.llmProvider) : null, prov?.llmModel].filter(isKnownValue)
   if (modelBits.length > 0) provBits.push(modelBits.join(' · '))
   // S-A-1: a stub no engine wrote is stored with a null engine and a fallback reason. Say so, rather
   // than "Produced by LLM · unknown · unknown".
@@ -420,7 +423,7 @@ export default function AISuggestion({
               style={{
                 background: 'color-mix(in srgb, var(--gate-conditional) 12%, transparent)',
                 border: '1px solid color-mix(in srgb, var(--gate-conditional) 32%, transparent)',
-                color: 'var(--gate-conditional)',
+                color: 'var(--ui-warning-ink)',
               }}
               title="The pipeline flagged this output as low confidence — a human should review it before it is acted on."
             >
@@ -480,9 +483,9 @@ export default function AISuggestion({
             style={{ color: 'var(--gate-conditional)' }}
           />
           <span>
-            The {engineLabel(prov?.fallbackFrom)} {reasonClause ?? 'was unavailable'}
+            The {engineInSentence(prov?.fallbackFrom)} {reasonClause ?? 'was unavailable'}
             {prov?.modeUsed
-              ? <>, so this came from the {engineLabel(prov.modeUsed)} instead.</>
+              ? <>, so this came from the {engineInSentence(prov.modeUsed)} instead.</>
               : <>, and no other engine answered.</>}
           </span>
         </p>
@@ -505,7 +508,7 @@ export default function AISuggestion({
                     href={ev.href}
                     {...(ev.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
                     className="inline-flex items-center gap-1 font-medium hover:underline"
-                    style={{ color: 'var(--color-accent)' }}
+                    style={{ color: 'var(--color-accent-ink)' }}
                   >
                     {ev.label}
                     {ev.external && <ExternalLink aria-hidden className="h-2.5 w-2.5" />}

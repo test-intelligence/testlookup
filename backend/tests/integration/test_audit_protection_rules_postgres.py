@@ -184,7 +184,7 @@ async def test_no_column_can_be_changed(protected, table, name):
     said = await protected.refused(
         f"UPDATE {table} SET {name} = {value} WHERE id = :id", id=protected.rows[table], **params,
     )
-    assert f"UPDATE on {table} refused" in said and "Settings > Audit" in said
+    assert f"UPDATE on {table} refused" in said and "Admin > Security & access > Audit dashboard" in said
 
 
 @pytest.mark.parametrize("table", TABLES)

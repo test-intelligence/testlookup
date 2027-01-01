@@ -77,6 +77,12 @@ function lostSentence({ rejected = 0, unreadable = 0, unreadable_files: names = 
   return lost.length ? `${lost.join(' ')} The run is marked incomplete.` : null
 }
 
+/** Which names were not stored as sent; null when all of them were. Nothing is lost, so it is no warning. */
+function changedNamesSentence({ names_changed: changed = 0 }: UploadResult): string | null {
+  if (!changed) return null
+  return `${count(changed, 'test name')} held what looks like a credential and ${changed === 1 ? 'is' : 'are'} stored with [REDACTED] in its place.`
+}
+
 function humanSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
@@ -134,6 +140,7 @@ export default function UploadReportModal({
 
   const busy = phase === 'uploading' || phase === 'processing'
   const lost = result && lostSentence(result)
+  const changedNames = result && changedNamesSentence(result)
 
   // Poll the async parse/ingest status once the upload is accepted, so the user
   // sees a real outcome (parsed N tests / parse error) instead of a silent run.
@@ -409,6 +416,7 @@ export default function UploadReportModal({
                     {result.skipped ? ` · ${result.skipped} skipped` : ''}
                   </p>
                   {lost && <p className="text-xs text-[var(--ui-warning-ink)] mt-1 max-w-sm break-words">{lost}</p>}
+                  {changedNames && <p className="text-xs text-[var(--color-text-muted)] mt-1 max-w-sm">{changedNames}</p>}
                 </>
               ) : (
                 <>

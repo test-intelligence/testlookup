@@ -1,5 +1,5 @@
 import { type ComponentType, lazy as reactLazy, Suspense } from 'react'
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import {
   AgentRunRedirect,
   DeepInvestigationRunRedirect,
@@ -209,6 +209,8 @@ const appRoutes: AppRoute[] = [
   { path: 'settings/profile', component: ProfilePage },
   // Personal notification preferences: every role (UX redesign P1).
   { path: 'settings/my-notifications', component: MyNotificationsPage },
+  // Issue 967: a digest subscription belongs to the person who makes it, so every role has the page.
+  { path: 'settings/digests', component: DigestsPage },
   // P5: a person's own API keys, for every role that may own one (QA engineer+;
   // the page tells a lower role it cannot). It was a tab of /users (QA lead+).
   { path: 'settings/my-api-keys', component: PersonalKeysPage },
@@ -243,7 +245,6 @@ const managementRoutes: AppRoute[] = [
   { path: 'settings/integrations', component: IntegrationsSettingsPage },
   { path: 'settings/storage', component: StoragePage },
   { path: 'settings/sso', component: SSOSettingsPage },
-  { path: 'settings/digests', component: DigestsPage },
   { path: 'settings/integration-health', component: IntegrationHealthPage },
   // Admin-only content (its admin reads answer anyone else 403); a QA lead who opens the URL is told who can
   // open it, and the page reads nothing for them.
@@ -340,11 +341,15 @@ function renderLazyRoute(Component: ComponentType) {
 
 /**
  * Route guard: management pages (Projects, Users, Settings) need QA_LEAD or
- * ADMIN; `releases` (D-118) needs QA_ENGINEER. Anyone else goes to the overview.
+ * ADMIN; `releases` (D-118) needs QA_ENGINEER. Anyone else goes to the overview,
+ * or from one release's page to the gate page, which shows its verdict.
  */
 function RoleGuard({ children, releases }: { children: React.ReactNode; releases?: boolean }) {
   const { canAccessManagement, canReadReleases } = usePermissions()
-  return (releases ? canReadReleases : canAccessManagement) ? <>{children}</> : <Navigate to="/overview" replace />
+  const { releaseId } = useParams()
+  if (releases ? canReadReleases : canAccessManagement) return <>{children}</>
+  // A link to one release (an email, a chat message) opens its verdict, which every member may read.
+  return <Navigate to={releaseId ? `/release-gate?release=${encodeURIComponent(releaseId)}` : '/overview'} replace />
 }
 
 /**

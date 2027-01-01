@@ -56,7 +56,7 @@ export default function SimilarFailuresPanel({ testId }: { testId: string }) {
               <div className="min-w-0">
                 <Link
                   to={`/runs/${encodeURIComponent(item.test_run_id)}/tests/${encodeURIComponent(item.test_case_id)}`}
-                  className="block truncate font-medium text-[var(--color-text)] hover:text-[var(--color-accent)] hover:underline"
+                  className="block truncate font-medium text-[var(--color-text)] hover:text-[var(--color-accent-ink)] hover:underline"
                   title={item.test_name}
                 >
                   {item.test_name}

@@ -12,7 +12,7 @@ Stream the export the ticket opens, as the credentialed download does, plus ``Re
 no-referrer``. Every refusal is the 404 ``LINK_GONE`` text; a storage fault before the first byte is a 502
 text. Writes one audit row (the account the ticket was issued to) before the first byte.
 
-Source: [backend/app/routers/test_case_export_jobs.py:463](../../../backend/app/routers/test_case_export_jobs.py#L463).
+Source: [backend/app/routers/test_case_export_jobs.py:469](../../../backend/app/routers/test_case_export_jobs.py#L469).
 
 Dependency chain: `get_db`, `require_case_export_ticket.<locals>._check`.
 
@@ -1154,7 +1154,7 @@ A baseline's cases: one row each with the frozen version, how it read and what b
 ``format`` is ``csv``, ``xlsx`` or ``json``; the JSON document also carries
 the baseline's name, release, source and content digest.
 
-Source: [backend/app/routers/test_management_data_exports.py:250](../../../backend/app/routers/test_management_data_exports.py#L250).
+Source: [backend/app/routers/test_management_data_exports.py:254](../../../backend/app/routers/test_management_data_exports.py#L254).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_baseline_access`.
 
@@ -1485,7 +1485,7 @@ List Case Exports
 
 This account's ten newest background exports of the project, newest first.
 
-Source: [backend/app/routers/test_case_export_jobs.py:268](../../../backend/app/routers/test_case_export_jobs.py#L268).
+Source: [backend/app/routers/test_case_export_jobs.py:274](../../../backend/app/routers/test_case_export_jobs.py#L274).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -1575,7 +1575,7 @@ Export the audit entries the filters of ``GET /audit`` select, in the background
 ``csv`` or ``json``). The file is the one ``GET /audit/export`` writes, for up to 100,000 entries, and the
 finished export answers its ``manifest``. The refusals of ``POST /case-exports/cases``.
 
-Source: [backend/app/routers/test_case_export_jobs.py:230](../../../backend/app/routers/test_case_export_jobs.py#L230).
+Source: [backend/app/routers/test_case_export_jobs.py:236](../../../backend/app/routers/test_case_export_jobs.py#L236).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1677,7 +1677,7 @@ Open to every member of the project, like the direct export (the role is stated,
 is: ``VIEWER``, the lowest). 409 ``export_running`` while this account
 has another export of the project in progress; 422 ``job_too_large`` above 100,000 cases.
 
-Source: [backend/app/routers/test_case_export_jobs.py:196](../../../backend/app/routers/test_case_export_jobs.py#L196).
+Source: [backend/app/routers/test_case_export_jobs.py:199](../../../backend/app/routers/test_case_export_jobs.py#L199).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1776,14 +1776,17 @@ Start Case History Export
 Export every saved version of the cases the list's filters select, in the background (``QA_LEAD`` or
 higher; ``csv``, ``xlsx`` or ``json``). The refusals of ``POST /case-exports/cases``, counted in versions.
 
-Source: [backend/app/routers/test_case_export_jobs.py:215](../../../backend/app/routers/test_case_export_jobs.py#L215).
+Open to an API key limited to one project, for that project only, like the direct export
+(``GET /cases/history/export``).
+
+Source: [backend/app/routers/test_case_export_jobs.py:218](../../../backend/app/routers/test_case_export_jobs.py#L218).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-payload: CaseExportRequest, project_id: Optional[uuid.UUID]=None, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_LEAD))
+payload: CaseExportRequest, project_id: Optional[uuid.UUID]=None, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_LEAD, allow_project_key=True))
 ```
 
 ### Declared wire contract
@@ -1874,7 +1877,7 @@ Get Case Export
 
 One background export: its status, and its size and file name once it has succeeded.
 
-Source: [backend/app/routers/test_case_export_jobs.py:282](../../../backend/app/routers/test_case_export_jobs.py#L282).
+Source: [backend/app/routers/test_case_export_jobs.py:288](../../../backend/app/routers/test_case_export_jobs.py#L288).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_export_job.<locals>._check`.
 
@@ -1956,7 +1959,7 @@ Download Case Export
 The export's file, for a client that sends its credential. 409 while it is not ready or after it failed,
 410 once it has expired, 502 when the stored file cannot be read.
 
-Source: [backend/app/routers/test_case_export_jobs.py:339](../../../backend/app/routers/test_case_export_jobs.py#L339).
+Source: [backend/app/routers/test_case_export_jobs.py:345](../../../backend/app/routers/test_case_export_jobs.py#L345).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_export_job.<locals>._check`.
 
@@ -2044,7 +2047,7 @@ Issue Case Export Download Ticket
 A single-use ticket for ``GET /api/v1/test-management-downloads/{job_id}``. Refuses exactly as the
 download does; 503 ``ticket_unavailable`` when the ticket store cannot be reached.
 
-Source: [backend/app/routers/test_case_export_jobs.py:361](../../../backend/app/routers/test_case_export_jobs.py#L361).
+Source: [backend/app/routers/test_case_export_jobs.py:367](../../../backend/app/routers/test_case_export_jobs.py#L367).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_export_job.<locals>._check`, `require_role.<locals>._check`.
 
@@ -2924,7 +2927,7 @@ Check a file of up to 50 MB and 50,000 rows in the background; no test case is w
 
 The columns, ``mode``, ``apply_status`` and ``mapping`` are those of ``POST /cases/import``;
 the import that follows the check uses the same mapping. A Gherkin file can be at most 5 MB, and
-the feature files of a ``.zip`` at most 20 MB together. A TestRail XML export is read as there;
+the feature files of a ``.zip`` at most 20 MB together. An XML export of TestRail or Zephyr Scale is read as there;
 an ``.xml`` file that is something else is refused at once (422).
 The answer is the check. Read it until ``status`` is ``checked``, look at its
 rows, then apply it. A check that nobody applies is removed after 24 hours.
@@ -5691,6 +5694,10 @@ One project per file (422 without ``project_id``). ``format`` is ``csv``,
 ``export_too_large`` with the count, never a shortened file (TM-2 E4:
 ``POST /case-exports/history`` exports them in the background).
 
+An API key limited to one project exports that project's history and is
+refused any other project (403). A key with a scope list still needs
+``project:admin``, as on every ``QA_LEAD`` route.
+
 Source: [backend/app/routers/test_management_data_exports.py:71](../../../backend/app/routers/test_management_data_exports.py#L71).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
@@ -5698,7 +5705,7 @@ Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_curren
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-project_id: Optional[uuid.UUID]=None, format: str=Query('csv'), status: Optional[List[str]]=Query(None), test_type: Optional[List[str]]=Query(None), priority: Optional[List[str]]=Query(None), search: Optional[str]=None, owner: Optional[str]=None, automation: Optional[str]=None, requirement: Optional[str]=None, folder: Optional[str]=None, subfolders: bool=True, custom_field: Optional[List[str]]=Query(None), suite_name: Optional[str]=None, ai_generated: Optional[bool]=None, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_LEAD))
+project_id: Optional[uuid.UUID]=None, format: str=Query('csv'), status: Optional[List[str]]=Query(None), test_type: Optional[List[str]]=Query(None), priority: Optional[List[str]]=Query(None), search: Optional[str]=None, owner: Optional[str]=None, automation: Optional[str]=None, requirement: Optional[str]=None, folder: Optional[str]=None, subfolders: bool=True, custom_field: Optional[List[str]]=Query(None), suite_name: Optional[str]=None, ai_generated: Optional[bool]=None, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_LEAD, allow_project_key=True))
 ```
 
 Direct handler error branches (dependency/service errors can add others):
@@ -6066,10 +6073,26 @@ written is read without the characters that stop it (``Smoke & Sanity`` as
 ``smoke and sanity``); a priority it does not know needs ``mapping``.
 Section descriptions are not imported, and the answer says so.
 
-A TestRail case is found again by its TestRail ID. With ``mode=create`` a
-case that was imported before is a ``duplicate``. With ``mode=upsert`` its
+A Zephyr Scale XML export (what Export to XML writes on its list of test
+cases) is read the same way, with Zephyr Scale's own columns. ``Priority``,
+``Objective`` and ``Test Data`` are read by their names. ``Key`` is read as
+External Ref (``zephyr-scale:SHOP-T12``), ``Name`` as Title, ``Folder`` as
+Folder path with folders on and as Suite without them, ``Component`` as
+Feature Area, ``Labels`` as Tags, ``Precondition`` as Preconditions,
+``Steps`` as Steps JSON (the steps with their expected results, or a step
+for each line of a script written as one text) and ``Coverage`` (the keys of
+the issues a case covers) as Requirements while requirement links are on.
+The data of the steps comes as one text in ``Test Data``. A custom field
+comes as ``Field: <name>``; anything else a case holds is a column of its
+own, listed as unknown. Zephyr Scale keeps its texts as HTML: they are read
+as plain text, and a picture is left out with a warning on its row. Its
+priority ``Normal`` is read as ``medium`` unless ``mapping`` says otherwise.
+
+A case of either tool is found again by its ID there. With ``mode=create``
+a case that was imported before is a ``duplicate``. With ``mode=upsert`` its
 test case is updated with what the file says now, in the columns the file
-has; it needs no ``ID`` or ``Version``.
+has; it needs no ``ID`` or ``Version``. ``mapping_report.tool`` says whose
+export the file is.
 
 Source: [backend/app/routers/test_management_library.py:131](../../../backend/app/routers/test_management_library.py#L131).
 
@@ -7773,7 +7796,7 @@ Every saved version of one case, oldest first: what changed, who saved it, the w
 Open to every member of the case's project, like the History panel, and
 not limited to its 100 newest versions. ``format`` is ``csv``, ``xlsx`` or ``json``.
 
-Source: [backend/app/routers/test_management_data_exports.py:128](../../../backend/app/routers/test_management_data_exports.py#L128).
+Source: [backend/app/routers/test_management_data_exports.py:132](../../../backend/app/routers/test_management_data_exports.py#L132).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -8051,7 +8074,7 @@ List Case Requirements
 
 The case's manual requirement links, oldest first.
 
-Source: [backend/app/routers/test_management_library.py:247](../../../backend/app/routers/test_management_library.py#L247).
+Source: [backend/app/routers/test_management_library.py:263](../../../backend/app/routers/test_management_library.py#L263).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -8132,7 +8155,7 @@ Add Case Requirement
 
 Link a requirement key to the case (TESTER+); records ``test_case.requirement_linked``.
 
-Source: [backend/app/routers/test_management_library.py:260](../../../backend/app/routers/test_management_library.py#L260).
+Source: [backend/app/routers/test_management_library.py:276](../../../backend/app/routers/test_management_library.py#L276).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -8223,7 +8246,7 @@ Remove Case Requirement
 
 Unlink one of THIS case's requirement links (TESTER+); records ``test_case.requirement_unlinked``.
 
-Source: [backend/app/routers/test_management_library.py:281](../../../backend/app/routers/test_management_library.py#L281).
+Source: [backend/app/routers/test_management_library.py:297](../../../backend/app/routers/test_management_library.py#L297).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -12724,7 +12747,7 @@ Export Test Plan Results Csv
 
 A plan's results as CSV: the same rows and columns as ``/export/xlsx``.
 
-Source: [backend/app/routers/test_management_data_exports.py:189](../../../backend/app/routers/test_management_data_exports.py#L189).
+Source: [backend/app/routers/test_management_data_exports.py:193](../../../backend/app/routers/test_management_data_exports.py#L193).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`.
 
@@ -13015,7 +13038,7 @@ Export Test Plan Results Xlsx
 A plan's results as a workbook: one row per item with the case, the version its result ran
 against, the result, the tester, the date, the notes and the duration. With ``run_id``, one run's.
 
-Source: [backend/app/routers/test_management_data_exports.py:176](../../../backend/app/routers/test_management_data_exports.py#L176).
+Source: [backend/app/routers/test_management_data_exports.py:180](../../../backend/app/routers/test_management_data_exports.py#L180).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`.
 
@@ -15153,7 +15176,7 @@ List Strategies
 
 
 
-Source: [backend/app/routers/test_management_strategies.py:67](../../../backend/app/routers/test_management_strategies.py#L67).
+Source: [backend/app/routers/test_management_strategies.py:68](../../../backend/app/routers/test_management_strategies.py#L68).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -15245,7 +15268,7 @@ Ai Generate Strategy
 
 
 
-Source: [backend/app/routers/test_management_strategies.py:93](../../../backend/app/routers/test_management_strategies.py#L93).
+Source: [backend/app/routers/test_management_strategies.py:94](../../../backend/app/routers/test_management_strategies.py#L94).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -15326,7 +15349,7 @@ Ai Generate Strategy Async
 
 
 
-Source: [backend/app/routers/test_management_strategies.py:110](../../../backend/app/routers/test_management_strategies.py#L110).
+Source: [backend/app/routers/test_management_strategies.py:111](../../../backend/app/routers/test_management_strategies.py#L111).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -15407,7 +15430,7 @@ Get Strategy
 
 
 
-Source: [backend/app/routers/test_management_strategies.py:123](../../../backend/app/routers/test_management_strategies.py#L123).
+Source: [backend/app/routers/test_management_strategies.py:124](../../../backend/app/routers/test_management_strategies.py#L124).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -15489,7 +15512,7 @@ Update Strategy
 Edit the strategy. In a project that requires electronic signatures, setting the status to ``approved``
 without a ``signature`` answers 403 with the code ``signature_required``.
 
-Source: [backend/app/routers/test_management_strategies.py:176](../../../backend/app/routers/test_management_strategies.py#L176).
+Source: [backend/app/routers/test_management_strategies.py:177](../../../backend/app/routers/test_management_strategies.py#L177).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -15773,7 +15796,7 @@ Get Strategy History
 The strategy's newest versions, newest first (``limit``, at most 100): each whole document, who saved it
 and what it changed. A version whose ``change_type`` is ``approved`` is an approval.
 
-Source: [backend/app/routers/test_management_strategies.py:139](../../../backend/app/routers/test_management_strategies.py#L139).
+Source: [backend/app/routers/test_management_strategies.py:140](../../../backend/app/routers/test_management_strategies.py#L140).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -15872,7 +15895,7 @@ Bring the strategy's text back to an older version, saved as a new version (TM-3
 
 The status, the label and the approval record stay as they are.
 
-Source: [backend/app/routers/test_management_strategies.py:153](../../../backend/app/routers/test_management_strategies.py#L153).
+Source: [backend/app/routers/test_management_strategies.py:154](../../../backend/app/routers/test_management_strategies.py#L154).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -16065,7 +16088,7 @@ when neither an explicit owner nor a project manager is configured —
 callers should not rely on a 404 for the empty case so the UI can show
 a neutral "Unassigned" badge).
 
-Source: [backend/app/routers/test_management_suite_reviews.py:65](../../../backend/app/routers/test_management_suite_reviews.py#L65).
+Source: [backend/app/routers/test_management_suite_reviews.py:66](../../../backend/app/routers/test_management_suite_reviews.py#L66).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -16168,7 +16191,7 @@ Set Suite Owner
 
 Assign or clear (``owner_user_id=null``) the suite's explicit owner.
 
-Source: [backend/app/routers/test_management_suite_reviews.py:132](../../../backend/app/routers/test_management_suite_reviews.py#L132).
+Source: [backend/app/routers/test_management_suite_reviews.py:133](../../../backend/app/routers/test_management_suite_reviews.py#L133).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -16268,7 +16291,7 @@ List Suite Reviews
 
 
 
-Source: [backend/app/routers/test_management_suite_reviews.py:201](../../../backend/app/routers/test_management_suite_reviews.py#L201).
+Source: [backend/app/routers/test_management_suite_reviews.py:202](../../../backend/app/routers/test_management_suite_reviews.py#L202).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -16432,7 +16455,7 @@ List Reviews For Run
 
 All suite reviews for a single run (used by the run-detail page).
 
-Source: [backend/app/routers/test_management_suite_reviews.py:228](../../../backend/app/routers/test_management_suite_reviews.py#L228).
+Source: [backend/app/routers/test_management_suite_reviews.py:229](../../../backend/app/routers/test_management_suite_reviews.py#L229).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -16526,7 +16549,7 @@ Set the review state for (run, suite). Creates the row on first call.
 Non-gating: the AI pipeline already wrote ``AIAnalysis`` rows for this
 run independently. This call records the human verdict on top.
 
-Source: [backend/app/routers/test_management_suite_reviews.py:249](../../../backend/app/routers/test_management_suite_reviews.py#L249).
+Source: [backend/app/routers/test_management_suite_reviews.py:250](../../../backend/app/routers/test_management_suite_reviews.py#L250).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -17438,7 +17461,7 @@ With ``release_id`` only results of that release's closed runs count; with
 results of the frozen versions count. Without test plan runs the result
 columns are empty.
 
-Source: [backend/app/routers/test_management_data_exports.py:204](../../../backend/app/routers/test_management_data_exports.py#L204).
+Source: [backend/app/routers/test_management_data_exports.py:208](../../../backend/app/routers/test_management_data_exports.py#L208).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -17583,7 +17606,7 @@ Get Traceability Gaps
 
 The project's uncovered requirements, paged, and the cases linking none.
 
-Source: [backend/app/routers/test_management_library.py:298](../../../backend/app/routers/test_management_library.py#L298).
+Source: [backend/app/routers/test_management_library.py:314](../../../backend/app/routers/test_management_library.py#L314).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 

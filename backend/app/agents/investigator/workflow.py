@@ -272,27 +272,27 @@ async def _gather_bundle(investigation: AgentInvestigation) -> dict[str, Any]:
 
         # Failing test rows + their persisted AI categories.
         try:
-            rows = (
-                await db.execute(
-                    select(
-                        TestCase.id,
-                        TestCase.test_fingerprint,
-                        TestCase.test_name,
-                        TestCase.suite_name,
-                        TestCase.status,
-                        TestCase.error_message,
-                    )
-                    .where(
-                        TestCase.test_run_id == run.id,
-                        TestCase.status.in_(("FAILED", "BROKEN")),
-                        *(
-                            (TestCase.id.in_(scoped_member_ids),)
-                            if scoped_member_ids is not None else ()
-                        ),
-                    )
-                    .limit(_MAX_FAILURE_ROWS)
+            stmt = (
+                select(
+                    TestCase.id,
+                    TestCase.test_fingerprint,
+                    TestCase.test_name,
+                    TestCase.suite_name,
+                    TestCase.status,
+                    TestCase.error_message,
                 )
-            ).all()
+                .where(
+                    TestCase.test_run_id == run.id,
+                    TestCase.status.in_(("FAILED", "BROKEN")),
+                    *(
+                        (TestCase.id.in_(scoped_member_ids),)
+                        if scoped_member_ids is not None else ()
+                    ),
+                )
+            )
+            if scoped_member_ids is None:
+                stmt = stmt.limit(_MAX_FAILURE_ROWS)
+            rows = (await db.execute(stmt)).all()
             categories: dict[Any, str] = {}
             if rows:
                 analysis_rows = (
