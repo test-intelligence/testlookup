@@ -10,9 +10,9 @@ Scim List Groups
 
 SCIM 2.0: list groups (W20 ADM-09); ``filter=displayName eq "<name>"`` only.
 
-Source: [backend/app/routers/scim.py:975](../../../backend/app/routers/scim.py#L975).
+Source: [backend/app/routers/scim.py:987](../../../backend/app/routers/scim.py#L987).
 
-Dependency chain: `get_db`, `verify_scim_bearer`.
+Dependency chain: `HTTPBearer`, `get_db`, `verify_scim_bearer`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
@@ -72,15 +72,6 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         "title": "Count",
         "type": "integer"
       }
-    },
-    {
-      "in": "header",
-      "name": "Authorization",
-      "required": true,
-      "schema": {
-        "title": "Authorization",
-        "type": "string"
-      }
     }
   ],
   "responses": {
@@ -92,6 +83,24 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       },
       "description": "Successful Response"
     },
+    "401": {
+      "content": {
+        "application/scim+json": {
+          "schema": {
+            "$ref": "#/components/schemas/SCIMErrorResponse"
+          }
+        }
+      },
+      "description": "Missing or invalid SCIM bearer token",
+      "headers": {
+        "WWW-Authenticate": {
+          "schema": {
+            "const": "Bearer",
+            "type": "string"
+          }
+        }
+      }
+    },
     "422": {
       "content": {
         "application/json": {
@@ -102,7 +111,12 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       },
       "description": "Validation Error"
     }
-  }
+  },
+  "security": [
+    {
+      "SCIMBearer": []
+    }
+  ]
 }
 ```
 
@@ -120,9 +134,9 @@ Scim Create Group
 
 SCIM 2.0: create a group; its members' project memberships follow the group's mappings.
 
-Source: [backend/app/routers/scim.py:1015](../../../backend/app/routers/scim.py#L1015).
+Source: [backend/app/routers/scim.py:1027](../../../backend/app/routers/scim.py#L1027).
 
-Dependency chain: `get_db`, `verify_scim_bearer`.
+Dependency chain: `HTTPBearer`, `get_db`, `verify_scim_bearer`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
@@ -143,17 +157,6 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 ```json
 {
   "operationId": "scim_create_group_api_v1_scim_v2_Groups_post",
-  "parameters": [
-    {
-      "in": "header",
-      "name": "Authorization",
-      "required": true,
-      "schema": {
-        "title": "Authorization",
-        "type": "string"
-      }
-    }
-  ],
   "responses": {
     "201": {
       "content": {
@@ -163,17 +166,30 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       },
       "description": "Successful Response"
     },
-    "422": {
+    "401": {
       "content": {
-        "application/json": {
+        "application/scim+json": {
           "schema": {
-            "$ref": "#/components/schemas/HTTPValidationError"
+            "$ref": "#/components/schemas/SCIMErrorResponse"
           }
         }
       },
-      "description": "Validation Error"
+      "description": "Missing or invalid SCIM bearer token",
+      "headers": {
+        "WWW-Authenticate": {
+          "schema": {
+            "const": "Bearer",
+            "type": "string"
+          }
+        }
+      }
     }
-  }
+  },
+  "security": [
+    {
+      "SCIMBearer": []
+    }
+  ]
 }
 ```
 
@@ -191,9 +207,9 @@ Scim Delete Group
 
 SCIM 2.0: delete a group; memberships it alone granted are removed.
 
-Source: [backend/app/routers/scim.py:1123](../../../backend/app/routers/scim.py#L1123).
+Source: [backend/app/routers/scim.py:1135](../../../backend/app/routers/scim.py#L1135).
 
-Dependency chain: `get_db`, `verify_scim_bearer`.
+Dependency chain: `HTTPBearer`, `get_db`, `verify_scim_bearer`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
@@ -218,20 +234,29 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         "title": "Group Id",
         "type": "string"
       }
-    },
-    {
-      "in": "header",
-      "name": "Authorization",
-      "required": true,
-      "schema": {
-        "title": "Authorization",
-        "type": "string"
-      }
     }
   ],
   "responses": {
     "204": {
       "description": "Successful Response"
+    },
+    "401": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/SCIMErrorResponse"
+          }
+        }
+      },
+      "description": "Missing or invalid SCIM bearer token",
+      "headers": {
+        "WWW-Authenticate": {
+          "schema": {
+            "const": "Bearer",
+            "type": "string"
+          }
+        }
+      }
     },
     "422": {
       "content": {
@@ -243,7 +268,12 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       },
       "description": "Validation Error"
     }
-  }
+  },
+  "security": [
+    {
+      "SCIMBearer": []
+    }
+  ]
 }
 ```
 
@@ -253,9 +283,9 @@ Scim Get Group
 
 SCIM 2.0: one group with its members.
 
-Source: [backend/app/routers/scim.py:1003](../../../backend/app/routers/scim.py#L1003).
+Source: [backend/app/routers/scim.py:1015](../../../backend/app/routers/scim.py#L1015).
 
-Dependency chain: `get_db`, `verify_scim_bearer`.
+Dependency chain: `HTTPBearer`, `get_db`, `verify_scim_bearer`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
@@ -280,15 +310,6 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         "title": "Group Id",
         "type": "string"
       }
-    },
-    {
-      "in": "header",
-      "name": "Authorization",
-      "required": true,
-      "schema": {
-        "title": "Authorization",
-        "type": "string"
-      }
     }
   ],
   "responses": {
@@ -300,6 +321,24 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       },
       "description": "Successful Response"
     },
+    "401": {
+      "content": {
+        "application/scim+json": {
+          "schema": {
+            "$ref": "#/components/schemas/SCIMErrorResponse"
+          }
+        }
+      },
+      "description": "Missing or invalid SCIM bearer token",
+      "headers": {
+        "WWW-Authenticate": {
+          "schema": {
+            "const": "Bearer",
+            "type": "string"
+          }
+        }
+      }
+    },
     "422": {
       "content": {
         "application/json": {
@@ -310,7 +349,12 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       },
       "description": "Validation Error"
     }
-  }
+  },
+  "security": [
+    {
+      "SCIMBearer": []
+    }
+  ]
 }
 ```
 
@@ -328,9 +372,9 @@ Scim Patch Group
 
 SCIM 2.0 PatchOp on ``members`` (add / remove / replace, and ``members[value eq "<id>"]``) and ``displayName``.
 
-Source: [backend/app/routers/scim.py:1067](../../../backend/app/routers/scim.py#L1067).
+Source: [backend/app/routers/scim.py:1079](../../../backend/app/routers/scim.py#L1079).
 
-Dependency chain: `get_db`, `verify_scim_bearer`.
+Dependency chain: `HTTPBearer`, `get_db`, `verify_scim_bearer`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
@@ -365,15 +409,6 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         "title": "Group Id",
         "type": "string"
       }
-    },
-    {
-      "in": "header",
-      "name": "Authorization",
-      "required": true,
-      "schema": {
-        "title": "Authorization",
-        "type": "string"
-      }
     }
   ],
   "responses": {
@@ -385,6 +420,24 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       },
       "description": "Successful Response"
     },
+    "401": {
+      "content": {
+        "application/scim+json": {
+          "schema": {
+            "$ref": "#/components/schemas/SCIMErrorResponse"
+          }
+        }
+      },
+      "description": "Missing or invalid SCIM bearer token",
+      "headers": {
+        "WWW-Authenticate": {
+          "schema": {
+            "const": "Bearer",
+            "type": "string"
+          }
+        }
+      }
+    },
     "422": {
       "content": {
         "application/json": {
@@ -395,7 +448,12 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       },
       "description": "Validation Error"
     }
-  }
+  },
+  "security": [
+    {
+      "SCIMBearer": []
+    }
+  ]
 }
 ```
 
@@ -413,9 +471,9 @@ Scim Replace Group
 
 SCIM 2.0: replace a group's name and members.
 
-Source: [backend/app/routers/scim.py:1043](../../../backend/app/routers/scim.py#L1043).
+Source: [backend/app/routers/scim.py:1055](../../../backend/app/routers/scim.py#L1055).
 
-Dependency chain: `get_db`, `verify_scim_bearer`.
+Dependency chain: `HTTPBearer`, `get_db`, `verify_scim_bearer`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
@@ -446,15 +504,6 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         "title": "Group Id",
         "type": "string"
       }
-    },
-    {
-      "in": "header",
-      "name": "Authorization",
-      "required": true,
-      "schema": {
-        "title": "Authorization",
-        "type": "string"
-      }
     }
   ],
   "responses": {
@@ -466,6 +515,24 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       },
       "description": "Successful Response"
     },
+    "401": {
+      "content": {
+        "application/scim+json": {
+          "schema": {
+            "$ref": "#/components/schemas/SCIMErrorResponse"
+          }
+        }
+      },
+      "description": "Missing or invalid SCIM bearer token",
+      "headers": {
+        "WWW-Authenticate": {
+          "schema": {
+            "const": "Bearer",
+            "type": "string"
+          }
+        }
+      }
+    },
     "422": {
       "content": {
         "application/json": {
@@ -476,7 +543,12 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       },
       "description": "Validation Error"
     }
-  }
+  },
+  "security": [
+    {
+      "SCIMBearer": []
+    }
+  ]
 }
 ```
 
@@ -494,9 +566,9 @@ Scim Resource Types
 
 SCIM 2.0: List provisionable resource types.
 
-Source: [backend/app/routers/scim.py:345](../../../backend/app/routers/scim.py#L345).
+Source: [backend/app/routers/scim.py:357](../../../backend/app/routers/scim.py#L357).
 
-Dependency chain: `get_db`, `verify_scim_bearer`.
+Dependency chain: `HTTPBearer`, `get_db`, `verify_scim_bearer`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
@@ -511,17 +583,6 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 ```json
 {
   "operationId": "scim_resource_types_api_v1_scim_v2_ResourceTypes_get",
-  "parameters": [
-    {
-      "in": "header",
-      "name": "Authorization",
-      "required": true,
-      "schema": {
-        "title": "Authorization",
-        "type": "string"
-      }
-    }
-  ],
   "responses": {
     "200": {
       "content": {
@@ -531,17 +592,30 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       },
       "description": "Successful Response"
     },
-    "422": {
+    "401": {
       "content": {
-        "application/json": {
+        "application/scim+json": {
           "schema": {
-            "$ref": "#/components/schemas/HTTPValidationError"
+            "$ref": "#/components/schemas/SCIMErrorResponse"
           }
         }
       },
-      "description": "Validation Error"
+      "description": "Missing or invalid SCIM bearer token",
+      "headers": {
+        "WWW-Authenticate": {
+          "schema": {
+            "const": "Bearer",
+            "type": "string"
+          }
+        }
+      }
     }
-  }
+  },
+  "security": [
+    {
+      "SCIMBearer": []
+    }
+  ]
 }
 ```
 
@@ -559,9 +633,9 @@ Scim Resource Type
 
 SCIM 2.0: Retrieve one provisionable resource type.
 
-Source: [backend/app/routers/scim.py:354](../../../backend/app/routers/scim.py#L354).
+Source: [backend/app/routers/scim.py:366](../../../backend/app/routers/scim.py#L366).
 
-Dependency chain: `get_db`, `verify_scim_bearer`.
+Dependency chain: `HTTPBearer`, `get_db`, `verify_scim_bearer`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
@@ -591,15 +665,6 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         "title": "Resource Type",
         "type": "string"
       }
-    },
-    {
-      "in": "header",
-      "name": "Authorization",
-      "required": true,
-      "schema": {
-        "title": "Authorization",
-        "type": "string"
-      }
     }
   ],
   "responses": {
@@ -611,6 +676,24 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       },
       "description": "Successful Response"
     },
+    "401": {
+      "content": {
+        "application/scim+json": {
+          "schema": {
+            "$ref": "#/components/schemas/SCIMErrorResponse"
+          }
+        }
+      },
+      "description": "Missing or invalid SCIM bearer token",
+      "headers": {
+        "WWW-Authenticate": {
+          "schema": {
+            "const": "Bearer",
+            "type": "string"
+          }
+        }
+      }
+    },
     "422": {
       "content": {
         "application/json": {
@@ -621,7 +704,12 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       },
       "description": "Validation Error"
     }
-  }
+  },
+  "security": [
+    {
+      "SCIMBearer": []
+    }
+  ]
 }
 ```
 
@@ -640,9 +728,9 @@ Scim Schemas
 
 SCIM 2.0: List supported resource schemas.
 
-Source: [backend/app/routers/scim.py:368](../../../backend/app/routers/scim.py#L368).
+Source: [backend/app/routers/scim.py:380](../../../backend/app/routers/scim.py#L380).
 
-Dependency chain: `get_db`, `verify_scim_bearer`.
+Dependency chain: `HTTPBearer`, `get_db`, `verify_scim_bearer`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
@@ -657,17 +745,6 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 ```json
 {
   "operationId": "scim_schemas_api_v1_scim_v2_Schemas_get",
-  "parameters": [
-    {
-      "in": "header",
-      "name": "Authorization",
-      "required": true,
-      "schema": {
-        "title": "Authorization",
-        "type": "string"
-      }
-    }
-  ],
   "responses": {
     "200": {
       "content": {
@@ -677,17 +754,30 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       },
       "description": "Successful Response"
     },
-    "422": {
+    "401": {
       "content": {
-        "application/json": {
+        "application/scim+json": {
           "schema": {
-            "$ref": "#/components/schemas/HTTPValidationError"
+            "$ref": "#/components/schemas/SCIMErrorResponse"
           }
         }
       },
-      "description": "Validation Error"
+      "description": "Missing or invalid SCIM bearer token",
+      "headers": {
+        "WWW-Authenticate": {
+          "schema": {
+            "const": "Bearer",
+            "type": "string"
+          }
+        }
+      }
     }
-  }
+  },
+  "security": [
+    {
+      "SCIMBearer": []
+    }
+  ]
 }
 ```
 
@@ -721,15 +811,6 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         "title": "Schema Uri",
         "type": "string"
       }
-    },
-    {
-      "in": "header",
-      "name": "Authorization",
-      "required": true,
-      "schema": {
-        "title": "Authorization",
-        "type": "string"
-      }
     }
   ],
   "responses": {
@@ -741,6 +822,24 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       },
       "description": "Successful Response"
     },
+    "401": {
+      "content": {
+        "application/scim+json": {
+          "schema": {
+            "$ref": "#/components/schemas/SCIMErrorResponse"
+          }
+        }
+      },
+      "description": "Missing or invalid SCIM bearer token",
+      "headers": {
+        "WWW-Authenticate": {
+          "schema": {
+            "const": "Bearer",
+            "type": "string"
+          }
+        }
+      }
+    },
     "422": {
       "content": {
         "application/json": {
@@ -751,7 +850,12 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       },
       "description": "Validation Error"
     }
-  }
+  },
+  "security": [
+    {
+      "SCIMBearer": []
+    }
+  ]
 }
 ```
 
@@ -763,9 +867,9 @@ Scim Service Provider Config
 
 SCIM 2.0: Discover implemented protocol capabilities.
 
-Source: [backend/app/routers/scim.py:336](../../../backend/app/routers/scim.py#L336).
+Source: [backend/app/routers/scim.py:348](../../../backend/app/routers/scim.py#L348).
 
-Dependency chain: `get_db`, `verify_scim_bearer`.
+Dependency chain: `HTTPBearer`, `get_db`, `verify_scim_bearer`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
@@ -780,17 +884,6 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 ```json
 {
   "operationId": "scim_service_provider_config_api_v1_scim_v2_ServiceProviderConfig_get",
-  "parameters": [
-    {
-      "in": "header",
-      "name": "Authorization",
-      "required": true,
-      "schema": {
-        "title": "Authorization",
-        "type": "string"
-      }
-    }
-  ],
   "responses": {
     "200": {
       "content": {
@@ -800,17 +893,30 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       },
       "description": "Successful Response"
     },
-    "422": {
+    "401": {
       "content": {
-        "application/json": {
+        "application/scim+json": {
           "schema": {
-            "$ref": "#/components/schemas/HTTPValidationError"
+            "$ref": "#/components/schemas/SCIMErrorResponse"
           }
         }
       },
-      "description": "Validation Error"
+      "description": "Missing or invalid SCIM bearer token",
+      "headers": {
+        "WWW-Authenticate": {
+          "schema": {
+            "const": "Bearer",
+            "type": "string"
+          }
+        }
+      }
     }
-  }
+  },
+  "security": [
+    {
+      "SCIMBearer": []
+    }
+  ]
 }
 ```
 
@@ -828,9 +934,9 @@ Scim List
 
 SCIM 2.0: List users.
 
-Source: [backend/app/routers/scim.py:391](../../../backend/app/routers/scim.py#L391).
+Source: [backend/app/routers/scim.py:403](../../../backend/app/routers/scim.py#L403).
 
-Dependency chain: `get_db`, `verify_scim_bearer`.
+Dependency chain: `HTTPBearer`, `get_db`, `verify_scim_bearer`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
@@ -923,15 +1029,6 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         ],
         "title": "Excludedattributes"
       }
-    },
-    {
-      "in": "header",
-      "name": "Authorization",
-      "required": true,
-      "schema": {
-        "title": "Authorization",
-        "type": "string"
-      }
     }
   ],
   "responses": {
@@ -943,6 +1040,24 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       },
       "description": "Successful Response"
     },
+    "401": {
+      "content": {
+        "application/scim+json": {
+          "schema": {
+            "$ref": "#/components/schemas/SCIMErrorResponse"
+          }
+        }
+      },
+      "description": "Missing or invalid SCIM bearer token",
+      "headers": {
+        "WWW-Authenticate": {
+          "schema": {
+            "const": "Bearer",
+            "type": "string"
+          }
+        }
+      }
+    },
     "422": {
       "content": {
         "application/json": {
@@ -953,7 +1068,12 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       },
       "description": "Validation Error"
     }
-  }
+  },
+  "security": [
+    {
+      "SCIMBearer": []
+    }
+  ]
 }
 ```
 
@@ -972,9 +1092,9 @@ Scim Create
 
 SCIM 2.0: Create a user.
 
-Source: [backend/app/routers/scim.py:473](../../../backend/app/routers/scim.py#L473).
+Source: [backend/app/routers/scim.py:485](../../../backend/app/routers/scim.py#L485).
 
-Dependency chain: `get_db`, `verify_scim_bearer`.
+Dependency chain: `HTTPBearer`, `get_db`, `verify_scim_bearer`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
@@ -1031,15 +1151,6 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         ],
         "title": "Excludedattributes"
       }
-    },
-    {
-      "in": "header",
-      "name": "Authorization",
-      "required": true,
-      "schema": {
-        "title": "Authorization",
-        "type": "string"
-      }
     }
   ],
   "requestBody": {
@@ -1061,6 +1172,24 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       },
       "description": "Successful Response"
     },
+    "401": {
+      "content": {
+        "application/scim+json": {
+          "schema": {
+            "$ref": "#/components/schemas/SCIMErrorResponse"
+          }
+        }
+      },
+      "description": "Missing or invalid SCIM bearer token",
+      "headers": {
+        "WWW-Authenticate": {
+          "schema": {
+            "const": "Bearer",
+            "type": "string"
+          }
+        }
+      }
+    },
     "422": {
       "content": {
         "application/json": {
@@ -1071,7 +1200,12 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       },
       "description": "Validation Error"
     }
-  }
+  },
+  "security": [
+    {
+      "SCIMBearer": []
+    }
+  ]
 }
 ```
 
@@ -1102,9 +1236,9 @@ The last active administrator is never deactivated or erased over SCIM: the requ
 the account stays active. A token that is not bound to an identity provider reaches only accounts that SCIM
 created or that have a federated link; any other id answers 404.
 
-Source: [backend/app/routers/scim.py:806](../../../backend/app/routers/scim.py#L806).
+Source: [backend/app/routers/scim.py:818](../../../backend/app/routers/scim.py#L818).
 
-Dependency chain: `get_db`, `verify_scim_bearer`.
+Dependency chain: `HTTPBearer`, `get_db`, `verify_scim_bearer`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
@@ -1135,20 +1269,29 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         "title": "User Id",
         "type": "string"
       }
-    },
-    {
-      "in": "header",
-      "name": "Authorization",
-      "required": true,
-      "schema": {
-        "title": "Authorization",
-        "type": "string"
-      }
     }
   ],
   "responses": {
     "204": {
       "description": "Successful Response"
+    },
+    "401": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/SCIMErrorResponse"
+          }
+        }
+      },
+      "description": "Missing or invalid SCIM bearer token",
+      "headers": {
+        "WWW-Authenticate": {
+          "schema": {
+            "const": "Bearer",
+            "type": "string"
+          }
+        }
+      }
     },
     "422": {
       "content": {
@@ -1160,7 +1303,12 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       },
       "description": "Validation Error"
     }
-  }
+  },
+  "security": [
+    {
+      "SCIMBearer": []
+    }
+  ]
 }
 ```
 
@@ -1170,9 +1318,9 @@ Scim Get
 
 SCIM 2.0: Get a single user.
 
-Source: [backend/app/routers/scim.py:448](../../../backend/app/routers/scim.py#L448).
+Source: [backend/app/routers/scim.py:460](../../../backend/app/routers/scim.py#L460).
 
-Dependency chain: `get_db`, `verify_scim_bearer`.
+Dependency chain: `HTTPBearer`, `get_db`, `verify_scim_bearer`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
@@ -1235,15 +1383,6 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         ],
         "title": "Excludedattributes"
       }
-    },
-    {
-      "in": "header",
-      "name": "Authorization",
-      "required": true,
-      "schema": {
-        "title": "Authorization",
-        "type": "string"
-      }
     }
   ],
   "responses": {
@@ -1255,6 +1394,24 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       },
       "description": "Successful Response"
     },
+    "401": {
+      "content": {
+        "application/scim+json": {
+          "schema": {
+            "$ref": "#/components/schemas/SCIMErrorResponse"
+          }
+        }
+      },
+      "description": "Missing or invalid SCIM bearer token",
+      "headers": {
+        "WWW-Authenticate": {
+          "schema": {
+            "const": "Bearer",
+            "type": "string"
+          }
+        }
+      }
+    },
     "422": {
       "content": {
         "application/json": {
@@ -1265,7 +1422,12 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       },
       "description": "Validation Error"
     }
-  }
+  },
+  "security": [
+    {
+      "SCIMBearer": []
+    }
+  ]
 }
 ```
 
@@ -1283,9 +1445,9 @@ Scim Patch
 
 SCIM 2.0: Patch (partial update) a user.
 
-Source: [backend/app/routers/scim.py:616](../../../backend/app/routers/scim.py#L616).
+Source: [backend/app/routers/scim.py:628](../../../backend/app/routers/scim.py#L628).
 
-Dependency chain: `get_db`, `verify_scim_bearer`.
+Dependency chain: `HTTPBearer`, `get_db`, `verify_scim_bearer`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
@@ -1357,15 +1519,6 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         ],
         "title": "Excludedattributes"
       }
-    },
-    {
-      "in": "header",
-      "name": "Authorization",
-      "required": true,
-      "schema": {
-        "title": "Authorization",
-        "type": "string"
-      }
     }
   ],
   "requestBody": {
@@ -1387,6 +1540,24 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       },
       "description": "Successful Response"
     },
+    "401": {
+      "content": {
+        "application/scim+json": {
+          "schema": {
+            "$ref": "#/components/schemas/SCIMErrorResponse"
+          }
+        }
+      },
+      "description": "Missing or invalid SCIM bearer token",
+      "headers": {
+        "WWW-Authenticate": {
+          "schema": {
+            "const": "Bearer",
+            "type": "string"
+          }
+        }
+      }
+    },
     "422": {
       "content": {
         "application/json": {
@@ -1397,7 +1568,12 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       },
       "description": "Validation Error"
     }
-  }
+  },
+  "security": [
+    {
+      "SCIMBearer": []
+    }
+  ]
 }
 ```
 
@@ -1415,9 +1591,9 @@ Scim Replace
 
 SCIM 2.0: Replace (full update) a user.
 
-Source: [backend/app/routers/scim.py:540](../../../backend/app/routers/scim.py#L540).
+Source: [backend/app/routers/scim.py:552](../../../backend/app/routers/scim.py#L552).
 
-Dependency chain: `get_db`, `verify_scim_bearer`.
+Dependency chain: `HTTPBearer`, `get_db`, `verify_scim_bearer`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
@@ -1485,15 +1661,6 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         ],
         "title": "Excludedattributes"
       }
-    },
-    {
-      "in": "header",
-      "name": "Authorization",
-      "required": true,
-      "schema": {
-        "title": "Authorization",
-        "type": "string"
-      }
     }
   ],
   "requestBody": {
@@ -1515,6 +1682,24 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       },
       "description": "Successful Response"
     },
+    "401": {
+      "content": {
+        "application/scim+json": {
+          "schema": {
+            "$ref": "#/components/schemas/SCIMErrorResponse"
+          }
+        }
+      },
+      "description": "Missing or invalid SCIM bearer token",
+      "headers": {
+        "WWW-Authenticate": {
+          "schema": {
+            "const": "Bearer",
+            "type": "string"
+          }
+        }
+      }
+    },
     "422": {
       "content": {
         "application/json": {
@@ -1525,7 +1710,12 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       },
       "description": "Validation Error"
     }
-  }
+  },
+  "security": [
+    {
+      "SCIMBearer": []
+    }
+  ]
 }
 ```
 

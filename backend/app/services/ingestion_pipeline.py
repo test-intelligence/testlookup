@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 
 import structlog
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError, MultipleResultsFound
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -486,7 +486,8 @@ async def ingest_test_results(
     # payload omits one. Keeps the per-run TestCase.suite_name field populated for
     # downstream consumers (analytics, suite_sync_service, primary_suite_name
     # attribution) while CanonicalTestCase rows are reconciled in finalize_run.
-    # Lookup is hoisted out of the loop so it costs one query per ingest, not N.
+    # Resolve it once per ingest so an explicitly chosen default wins and
+    # the canonical sync cannot create a regular suite with the same name.
     # One report may name the same test more than once — parameterised cases,
     # and above all retry frameworks emitting the failed attempt and the passing
     # retry side by side. Persistence is keyed on (run, fingerprint), so the
@@ -512,8 +513,8 @@ async def ingest_test_results(
         )
         project = project_result.scalar_one_or_none()
         if project is not None:
-            from app.services.test_suite_service import default_suite_name_for
-            default_suite_name = default_suite_name_for(project.name)
+            from app.services.test_suite_service import get_or_create_default_suite
+            default_suite_name = (await get_or_create_default_suite(db, project)).name
 
     # P2-1 (audit doc): prefetch every existing TestCase row for this
     # run keyed by fingerprint, so the per-row upsert loop below can
@@ -743,6 +744,29 @@ async def _run_isolated_step(step_name: str, coro_factory) -> bool:
     return True
 
 
+async def _sync_live_history(db: AsyncSession, run_id: uuid.UUID) -> None:
+    """Record the final live result once, after every event has been drained.
+
+    The aggregate UPDATE holds the run row lock until this transaction
+    commits, serializing concurrent finalizers. Retries can refresh a
+    result without duplicating history or moving its original timestamp.
+    """
+    await db.execute(text("""
+        MERGE INTO test_case_history AS h
+        USING (
+            SELECT id, test_run_id, test_fingerprint, status, duration_ms, created_at
+            FROM test_cases WHERE test_run_id = :run_id
+        ) AS tc
+        ON h.test_run_id = :run_id AND h.test_case_id = tc.id
+        WHEN MATCHED AND (h.status, h.duration_ms) IS DISTINCT FROM (tc.status, tc.duration_ms)
+            THEN UPDATE SET status = tc.status, duration_ms = tc.duration_ms
+        WHEN NOT MATCHED THEN
+            INSERT (id, test_case_id, test_run_id, test_fingerprint, status, duration_ms, created_at)
+            VALUES (gen_random_uuid(), tc.id, tc.test_run_id, tc.test_fingerprint,
+                    tc.status, tc.duration_ms, tc.created_at)
+    """), {"run_id": run_id})
+
+
 async def finalize_run(
     run_id: str,
     project_id: str,
@@ -775,6 +799,8 @@ async def finalize_run(
             project_for_dispatch = project_result.scalar_one_or_none()
             if run_for_dispatch is None or project_for_dispatch is None:
                 raise RuntimeError("finalized run or project disappeared before outbox staging")
+            if run_for_dispatch.ingestion_source == IngestionSource.LIVE.value:
+                await _sync_live_history(db, rid)
             from app.services.run_downstream_outbox import stage_finalize_operations
 
             # Children remain non-dispatchable until every required finalize

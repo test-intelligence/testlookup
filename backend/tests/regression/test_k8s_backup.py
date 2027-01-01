@@ -94,6 +94,8 @@ def box(tmp_path: Path):
 def _run(box: Path, script: str, phase: str, **env: str) -> subprocess.CompletedProcess:
     base = {
         "PATH": f"{box / 'shims'}{os.pathsep}{os.environ.get('PATH', '')}",
+        # Like Alpine's tar, skip macOS AppleDouble metadata entries.
+        "COPYFILE_DISABLE": "1",
         "STAGING": _posix(box / "staging"),
         "BACKUP_DIR": _posix(box / "backups"),
         "SHIM_LOG": _posix(box / "shim.log"),
@@ -695,3 +697,52 @@ def test_rendered_backup_waits_before_every_dump(overlay: str) -> None:
     assert _before(minio, 'wait_for("minio", minio_ready)', "(dump if argv", "def main(")
     assert 'limit="${BACKUP_WAIT_SECONDS:-120}"' in lib
     assert 'os.environ.get("BACKUP_WAIT_SECONDS", "120")' in minio
+
+
+def test_documented_copy_and_exec_do_not_require_finished_pods():
+    for directory in ("k8s", "docs/operations", "user-guide"):
+        for path in (REPO_ROOT / directory).rglob("*.md"):
+            for block in path.read_text(encoding="utf-8").split("```")[1::2]:
+                if re.search(r"\bkubectl\b[^\n]*\b(cp|exec)\b", block):
+                    assert not re.search(r"status\.phase\s*==?\s*Succeeded", block), path
+
+
+@needs_sh
+@pytest.mark.parametrize("failure", ["", "wait", "cp"])
+def test_documented_off_cluster_copy_uses_a_live_read_only_mount(tmp_path, failure):
+    guide = (COMPONENT / "README.md").read_text(encoding="utf-8")
+    script = guide.split("## Off-cluster copy")[1].split("```sh\n")[1].split("```")[0]
+    # Define kubectl as a function so the example never contacts a real cluster.
+    stub = r"""
+kubectl() {
+    [ "$1 $2" = "-n testlookup" ] || return 90
+    shift 2
+    printf '%s\n' "$*" >> calls
+    [ "$1" != "$FAILURE" ] || return 1
+    case "$1" in
+        get) echo registry.example/postgres:16-alpine ;;
+        create) cat > pod.yaml; echo testlookup-copy-abc ;;
+        cp) touch "$3/testlookup-backup-20270101T020000Z.tar.gz" ;;
+        wait|delete) : ;;
+        *) return 91 ;;
+    esac
+}
+"""
+    result = subprocess.run([SH, "-c", stub + script], cwd=tmp_path, env={**os.environ, "FAILURE": failure},
+                            text=True, capture_output=True, timeout=10)
+    assert result.returncode == (1 if failure else 0), result.stderr
+    pod = yaml.safe_load((tmp_path / "pod.yaml").read_text(encoding="utf-8"))
+    assert pod["kind"] == "Pod" and pod["spec"]["restartPolicy"] == "Never"
+    assert pod["spec"]["automountServiceAccountToken"] is False
+    [volume] = pod["spec"]["volumes"]
+    assert volume["persistentVolumeClaim"] == {"claimName": "testlookup-backups", "readOnly": True}
+    [reader] = pod["spec"]["containers"]
+    assert reader["image"] == "registry.example/postgres:16-alpine"
+    assert reader["volumeMounts"] == [{"name": volume["name"], "mountPath": "/backups", "readOnly": True}]
+    calls = (tmp_path / "calls").read_text(encoding="utf-8").splitlines()
+    expected = ["get", "create", "wait", *(["cp"] if failure != "wait" else []), "delete"]
+    assert [command.split()[0] for command in calls] == expected
+    assert "--for=condition=Ready" in calls[2] and "pod/testlookup-copy-abc" in calls[2]
+    if failure != "wait":
+        assert "cp testlookup-copy-abc:/backups " in calls[3]
+    assert "delete pod testlookup-copy-abc" in calls[-1]

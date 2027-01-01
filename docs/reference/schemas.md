@@ -53543,6 +53543,50 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## SCIMErrorResponse
+
+```json
+{
+  "properties": {
+    "detail": {
+      "title": "Detail",
+      "type": "string"
+    },
+    "schemas": {
+      "default": [
+        "urn:ietf:params:scim:api:messages:2.0:Error"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "title": "Schemas",
+      "type": "array"
+    },
+    "scimType": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Scimtype"
+    },
+    "status": {
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "status",
+    "detail"
+  ],
+  "title": "SCIMErrorResponse",
+  "type": "object"
+}
+```
+
 ## SCIMGroup
 
 ```json

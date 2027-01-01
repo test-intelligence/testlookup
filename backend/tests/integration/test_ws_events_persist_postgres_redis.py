@@ -8,8 +8,8 @@ through the SDK stream's own ingest path.
 
 These drive the real route against real Postgres and Redis, up to the hand-off
 every SDK run reaches when it completes: a completed LiveSession, its TestRun,
-and a staged ``persist_live_session`` operation. What happens after that
-hand-off is the SDK path's own, and is tested where it lives.
+and a staged ``persist_live_session`` operation. History and suite tests continue
+through the worker's drain and the relevant finalization steps.
 
 Requires ``TESTLOOKUP_POSTGRES_TEST_DSN`` and ``REDIS_URL``, with the database
 migrated to head.
@@ -58,7 +58,9 @@ async def infra(monkeypatch):
         "app.services.stream_service.get_redis",
     ):
         monkeypatch.setattr(target, lambda: client, raising=False)
-    monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", sessions, raising=False)
+    # Keep the lazy session proxy intact so modules imported by the worker
+    # cannot retain this test's event loop after the fixture has closed it.
+    monkeypatch.setattr("app.db.postgres.get_session_factory", lambda: sessions)
 
     archived: list[dict] = []
 
@@ -102,6 +104,7 @@ async def infra(monkeypatch):
         engine=engine,
         sessions=sessions,
         project=project_id,
+        user=user_id,
         key_id=key_id,
         raw_key=raw_key,
         archived=archived,
@@ -126,6 +129,114 @@ async def _post(infra, run_id: str, event: dict) -> dict:
         )
         await db.commit()  # what get_db does when the request ends
     return result
+
+
+@pytest.fixture
+async def pipeline(infra, monkeypatch):
+    """Keep aggregates, history, library and assignment real. Skip unrelated side effects."""
+    from app.services import ingestion_pipeline, live_session_drainer
+
+    step = ingestion_pipeline._run_isolated_step
+
+    async def run_step(name, operation):
+        if name in {"canonical_sync", "assign_failed_tests"}:
+            assert await step(name, operation), name
+        return False
+
+    monkeypatch.setattr(live_session_drainer, "AsyncSessionLocal", infra.sessions)
+    monkeypatch.setattr(live_session_drainer, "get_redis", lambda: infra.client)
+    monkeypatch.setattr(ingestion_pipeline, "AsyncSessionLocal", infra.sessions)
+    monkeypatch.setattr(ingestion_pipeline, "_run_isolated_step", run_step)
+    monkeypatch.setattr("app.worker.downstream_dispatch.publish_staged_now", AsyncMock(return_value="deferred"))
+    for operation in (
+        "cache_service.bump_analytics_epoch", "cache_service.invalidate_analytics_cache",
+        "github_checks_service.post_check_run_for_run", "github_pr_comment_service.post_pr_summary_for_run",
+        "gitlab_integration_service.post_mr_note_for_run", "gitlab_integration_service.post_commit_status_for_run",
+        "run_downstream_outbox.stage_finalize_operations", "run_downstream_outbox.activate_finalize_operations",
+    ):
+        monkeypatch.setattr(f"app.services.{operation}", AsyncMock(return_value=None))
+    return ingestion_pipeline
+
+
+async def _stream_and_finish(infra, pipeline, build, *outcomes):
+    from app.worker.tasks import _drain_live_evidence_before_finalize
+
+    slug = _slug()
+    started = await _post(infra, slug, {"type": "run_start", "build_number": build})
+    session_id = started["session_id"]
+    for index, status in enumerate(outcomes):
+        await _post(infra, slug, {
+            "type": "test_result", "test_name": "checkout", "status": status, "duration_ms": 12 + index,
+        })
+    await _post(infra, slug, {"type": "run_complete"})
+    await _drain_live_evidence_before_finalize(
+        run_id=session_id, project_id=str(infra.project), build_number=build, suite_name=None,
+    )
+    await pipeline.finalize_run(session_id, str(infra.project), build, run_ai=False)
+    return uuid.UUID(session_id)
+
+
+async def test_live_history_tracks_final_results_once_and_drives_flaky_detection(infra, pipeline):
+    from app.models.postgres import TestCase, TestCaseHistory
+    from app.services.analytics_service import flaky_tests
+
+    first = await _stream_and_finish(infra, pipeline, "1", "PASSED")
+    second = await _stream_and_finish(infra, pipeline, "2", "FAILED")
+    third = await _stream_and_finish(infra, pipeline, "3", "FAILED", "PASSED")
+    # Redelivery of a completed run must not add another observation.
+    await pipeline.finalize_run(str(third), str(infra.project), "3", run_ai=False)
+
+    async with infra.sessions() as db:
+        history = (await db.execute(
+            select(TestCaseHistory.test_run_id, TestCaseHistory.status, TestCaseHistory.duration_ms)
+            .join(TestCase, TestCase.id == TestCaseHistory.test_case_id)
+            .where(TestCase.test_run_id.in_([first, second, third]))
+            .order_by(TestCaseHistory.created_at)
+        )).all()
+        assert history == [(first, "PASSED", 12), (second, "FAILED", 12), (third, "PASSED", 13)]
+        result = await flaky_tests(db, str(infra.project), days=7, limit=10)
+        assert [(row["test_name"], row["total_runs"]) for row in result["items"]] == [("checkout", 3)]
+
+
+async def test_finalizing_a_recovered_live_result_refreshes_history_without_redating_it(infra, pipeline):
+    from app.models.postgres import TestCase, TestCaseHistory
+
+    run_id = await _stream_and_finish(infra, pipeline, "recovered", "FAILED")
+    history = select(TestCaseHistory).where(TestCaseHistory.test_run_id == run_id)
+    async with infra.sessions.begin() as db:
+        before = (await db.scalars(history)).one()
+        result = (await db.scalars(select(TestCase).where(TestCase.test_run_id == run_id))).one()
+        result.status, result.duration_ms = "PASSED", 99
+
+    await pipeline.finalize_run(str(run_id), str(infra.project), "recovered", run_ai=False)
+    async with infra.sessions() as db:
+        after = (await db.scalars(history)).one()
+        assert (after.id, after.created_at) == (before.id, before.created_at)
+        assert (after.status, after.duration_ms) == ("PASSED", 99)
+
+
+async def test_batch_then_live_without_suites_share_one_default_and_assign_the_failure(infra, pipeline):
+    from app.models.postgres import CanonicalTestCase, Project, TestCase, TestSuite
+
+    async with infra.sessions.begin() as db:
+        project = await db.get(Project, infra.project)
+        project.default_qa_lead_user_id = infra.user
+        run = await pipeline.create_run_from_payload(
+            db, project_id=str(infra.project), build_number="batch", ingestion_source="sdk",
+        )
+        assert await pipeline.ingest_test_results(db, run, [{"test_name": "browse", "status": "PASSED"}]) == 1
+    await pipeline.finalize_run(str(run.id), str(infra.project), "batch", run_ai=False)
+    live_id = await _stream_and_finish(infra, pipeline, "live", "FAILED")
+    async with infra.sessions() as db:
+        suite = (await db.scalars(select(TestSuite).where(TestSuite.project_id == infra.project))).one()
+        assert suite.is_default
+        cases = (await db.execute(
+            select(TestCase.test_name, TestCase.assigned_to_user_id, CanonicalTestCase.test_suite_id)
+            .join(CanonicalTestCase, CanonicalTestCase.id == TestCase.canonical_test_case_id)
+            .where(TestCase.test_run_id.in_([run.id, live_id]))
+            .order_by(TestCase.test_name)
+        )).all()
+        assert cases == [("browse", None, suite.id), ("checkout", infra.user, suite.id)]
 
 
 async def test_a_ws_events_run_is_persisted_like_an_sdk_run(infra):

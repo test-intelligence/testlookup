@@ -64,44 +64,40 @@ async def get_or_create_default_suite(
 ) -> TestSuite:
     """Return the project's default suite, creating it on first access.
 
-    Migration 0075 backfills one per project, but a project created after
-    migration runs still needs this lazy path. The partial unique index
-    means concurrent callers race safely: the loser gets an IntegrityError
-    and we re-select.
+    Migration 0075 backfills one per project. Newer projects may already
+    have a suite with the generated name, but no suite marked as default.
+    A configured default always takes precedence over the generated name.
     """
-    result = await db.execute(
-        select(TestSuite).where(
-            TestSuite.project_id == project.id,
-            TestSuite.is_default.is_(True),
-        )
+    from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+    find_default = select(TestSuite).where(
+        TestSuite.project_id == project.id,
+        TestSuite.is_default.is_(True),
     )
-    suite = result.scalar_one_or_none()
+    suite = (await db.execute(find_default)).scalar_one_or_none()
     if suite is not None:
         return suite
 
-    suite = TestSuite(
+    # A previous upload (or a person) may already have created a regular
+    # suite with this name. Adopt that row, preserving its id and metadata.
+    create = pg_insert(TestSuite).values(
         project_id=project.id,
         name=default_suite_name_for(project.name),
         is_default=True,
         description="Auto-created. New test cases without an explicit suite land here.",
-    )
-    # SAVEPOINT, not a bare db.rollback(): this is an injected session whose
-    # caller owns the transaction. A full rollback here would discard the
-    # caller's pending work; begin_nested() unwinds only the failed insert
-    # when the partial unique index rejects a concurrent duplicate.
+    ).on_conflict_do_update(
+        index_elements=["project_id", "name"],
+        set_={"is_default": True, "updated_at": func.now()},
+    ).returning(TestSuite).execution_options(populate_existing=True)
+    # A concurrent choice of a *different* default can still win the
+    # partial unique index. Roll back only this write, never the ingest.
     try:
         async with db.begin_nested():
-            db.add(suite)
-            await db.flush()
+            suite = (await db.execute(create)).scalar_one()
     except IntegrityError:
-        # Re-select after the partial unique index rejected our insert.
-        result = await db.execute(
-            select(TestSuite).where(
-                TestSuite.project_id == project.id,
-                TestSuite.is_default.is_(True),
-            )
-        )
-        suite = result.scalar_one()
+        suite = (await db.execute(find_default)).scalar_one_or_none()
+        if suite is None:
+            raise
     else:
         await _maybe_seed_default_owner(db, project.id, suite.name)
     return suite

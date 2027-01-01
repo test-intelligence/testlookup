@@ -650,6 +650,26 @@ def _in_or_eq(column: ColumnElement, keys: tuple[str, ...]) -> ColumnElement:
     return column.in_(keys) if len(keys) > 1 else column == keys[0]
 
 
+def _suite_label_expr(column: Any) -> ColumnElement:
+    return func.lower(func.trim(column))
+
+
+def same_primary_suite_clause(project_id: str, run_id: str) -> ColumnElement:
+    """Compare whole-run rates only for runs with the same nonblank primary label.
+
+    A shared secondary suite does not make two run totals comparable.
+    """
+    from app.models.postgres import TestRun
+
+    label = _suite_label_expr(TestRun.primary_suite_name)
+    current_suite = (
+        select(func.nullif(label, ""))
+        .where(TestRun.project_id == project_id, TestRun.id == run_id)
+        .scalar_subquery()
+    )
+    return label == current_suite
+
+
 def suite_label_clause(column: Any, suite_name: SuiteArg) -> Optional[ColumnElement]:
     """Core: ``LOWER(TRIM(<column>))`` is one of the requested suites.
 
@@ -660,7 +680,7 @@ def suite_label_clause(column: Any, suite_name: SuiteArg) -> Optional[ColumnElem
     keys = suite_keys(suite_name)
     if not keys:
         return None
-    return _in_or_eq(func.lower(func.trim(column)), keys)
+    return _in_or_eq(_suite_label_expr(column), keys)
 
 
 def row_or_live_label_clause(suite_name: SuiteArg) -> Optional[ColumnElement]:

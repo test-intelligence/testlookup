@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from k8s_network_policy_contract import admits, overlay_files, policies_for, template_labels
+from k8s_network_policy_contract import admits, migration_job_pod_labels, overlay_files, policies_for, template_labels
 from tests.regression.test_compose_and_ops_deploy_gaps import APP, PINNED, ROOT, TAG, TAGGED, _run_with_stubs
 
 pytestmark = pytest.mark.regression
@@ -260,12 +260,9 @@ def test_the_wrappers_can_be_started(name):
 
 
 def test_the_migration_pod_never_answers_for_the_api():
-    """It carries the API's label for the network policies, so the API's Service selects it. Kept out by never being
-    ready: until 2026-12-29 the Service sent it live requests for as long as the migrations ran."""
-    script = (ROOT / "scripts" / "run-k8s-migrations.sh").read_text(encoding="utf-8")
-    manifest = script.split('cat <<EOF | "$KCLI" create -f -\n', 1)[1].split("\nEOF\n", 1)[0]
-    job = yaml.safe_load(re.sub(r"\$\{[A-Za-z_]+\}", "x", manifest))
-    template = job["spec"]["template"]
-    assert template["metadata"]["labels"]["app"] == "testlookup-backend"
-    [migrate] = template["spec"]["containers"]
-    assert migrate["readinessProbe"]["exec"]["command"] == ["false"]
+    """A never-ready probe cannot exclude a pod from the diagnostics Service."""
+    labels = migration_job_pod_labels()
+    services = yaml.safe_load_all((ROOT / "k8s/base/services.yaml").read_text(encoding="utf-8"))
+    for service in filter(None, services):
+        selector = service["spec"].get("selector")
+        assert not selector or not selector.items() <= labels.items(), service["metadata"]["name"]

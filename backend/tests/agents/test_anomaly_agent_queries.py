@@ -121,7 +121,7 @@ class World:
         return pid
 
     async def run(
-        self, project_id, at: datetime, *, pass_rate=None, branch=None
+        self, project_id, at: datetime, *, pass_rate=None, branch=None, suite="Orders", status="PASSED"
     ) -> uuid.UUID:
         self._build += 1
         rid = uuid.uuid4()
@@ -131,6 +131,8 @@ class World:
                 project_id=project_id,
                 build_number=str(self._build),
                 branch=branch,
+                primary_suite_name=suite,
+                status=status,
                 pass_rate=pass_rate,
                 created_at=at,
                 updated_at=at,
@@ -272,7 +274,7 @@ async def test_baseline_needs_min_history_runs(world, monkeypatch):
     ) == (None, [], None)
 
 
-async def test_baseline_prefers_the_branch_and_falls_back_to_the_project(
+async def test_baseline_prefers_the_branch_and_falls_back_within_the_suite(
     world, monkeypatch
 ):
     p = await world.project("p")
@@ -284,6 +286,9 @@ async def test_baseline_prefers_the_branch_and_falls_back_to_the_project(
         await world.run(p, NOW - timedelta(hours=h), pass_rate=100.0, branch="main")
         for h in (6, 5, 4)
     ]
+    for h in (3, 2):
+        await world.run(p, NOW - timedelta(hours=h), pass_rate=10.0, branch="feature", suite="Payments")
+    await world.run(p, NOW - timedelta(minutes=80), pass_rate=10.0, branch="feature", status="IN_PROGRESS")
     current = await world.run(p, NOW - timedelta(hours=1), branch="feature")
     agent = _agent(monkeypatch)
 
@@ -292,11 +297,25 @@ async def test_baseline_prefers_the_branch_and_falls_back_to_the_project(
     )
     assert (median, ids) == (50.0, [str(r) for r in reversed(feat)])
 
-    # Only two runs on this branch: not enough, so the project-wide baseline is used.
+    # A missing branch can fall back to other branches of this suite only.
+    scope = {"baseline_type": "branch=hotfix"}
     median, ids, _ = await agent._get_baseline_pass_rate(
-        world.db, str(p), str(current), "hotfix"
+        world.db, str(p), str(current), "hotfix", scope
     )
+    assert scope["baseline_type"] == "suite"
     assert (median, ids) == (100.0, [str(r) for r in reversed(main)])
+
+
+@pytest.mark.parametrize("suite", [None, "  ", "Billing"])
+async def test_missing_or_new_suite_has_no_baseline(world, monkeypatch, suite):
+    p = await world.project("p")
+    for hours in (6, 5, 4):
+        await world.run(p, NOW - timedelta(hours=hours), pass_rate=100.0)
+        await world.run(p, NOW - timedelta(minutes=hours), pass_rate=100.0, suite=None)
+    current = await world.run(p, NOW, suite=suite)
+    assert await _agent(monkeypatch)._get_baseline_pass_rate(
+        world.db, str(p), str(current)
+    ) == (None, [], None)
 
 
 # ── _classify_failure_diff ───────────────────────────────────────────────────
@@ -795,7 +814,7 @@ async def test_run_reports_every_finding_from_the_real_queries(
     summary = result["anomaly_summary"]
     assert summary.startswith("⚠️ 6 anomaly(ies) detected (2 high-severity).")
     assert "Pass rate: 40.0%." in summary
-    assert "Top issue: Pass rate dropped 50.0% (from 90.0% to 40.0%)" in summary
+    assert "50.0 percentage points below the 90.0% median of 3 prior runs of this suite" in summary
 
     decisions = agent._stage_decisions[PIPELINE]
     assert [d["decision_point"] for d in decisions] == ["pass_rate_regression"]

@@ -1,0 +1,48 @@
+# Keep the migration grants together. On an upgrade, the runner installs
+# this file before the Job, while the previous default-deny is still active.
+# Leave namespace to Kustomize or the runner's -n.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-migration-to-postgres
+  labels:
+    testlookup.io/migration-policy: allow-migration-to-postgres
+spec:
+  podSelector:
+    matchLabels:
+      app: testlookup-postgres
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: testlookup-migrate
+      ports:
+        - protocol: TCP
+          port: 5432
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-migration-egress
+  labels:
+    testlookup.io/migration-policy: allow-migration-egress
+spec:
+  podSelector:
+    matchLabels:
+      app: testlookup-migrate
+  policyTypes: [Egress]
+  egress:
+    # PostgreSQL can be in this namespace, another namespace or a managed
+    # service. DNS is already allowed separately for every pod.
+    - to:
+        - namespaceSelector: {}
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [169.254.169.254/32]
+        - ipBlock:
+            cidr: ::/0
+            except: [fd00:ec2::254/128]
+      ports:
+        - protocol: TCP
+          port: 5432

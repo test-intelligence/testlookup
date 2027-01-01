@@ -789,6 +789,22 @@ class AnalysisAgent(BaseAgent):
         if answers is None or tc_id not in (state.get("_same_failure_as") or {}).values():
             return
         if not is_shareable(analysis):
+            # The tiered path already spent the group's classifier and
+            # explanation calls. Record the review requirement for the
+            # siblings without copying the failed reply or its tool evidence.
+            routing = analysis.get("_routing") or {}
+            if routing.get("fallback_reason") == "invalid_explanation" and tc_id not in answers:
+                answers[tc_id] = ({
+                    "root_cause_summary": "AI analysis could not complete. Review this group of failures manually.",
+                    "failure_category": AnalysisAgent.UNKNOWN_CATEGORY,
+                    "confidence_score": 0,
+                    "requires_human_review": True,
+                    "schema_validated": False,
+                    "_routing": {
+                        "mode_used": None, "mode_resolved": "llm",
+                        "fallback_from": "llm", "fallback_reason": "invalid_explanation",
+                    },
+                }, meta.get("test_name"))
             return
         kept = answers.get(tc_id)
         # Asked twice (a low-confidence retry): the better answer, as for the test itself.

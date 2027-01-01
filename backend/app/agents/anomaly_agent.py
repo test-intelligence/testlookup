@@ -2,7 +2,7 @@
 Anomaly Detection Agent — Stage 2 of the offline pipeline.
 
 Improvements vs v1:
-  - Branch-aware baseline selection (falls back to project-wide)
+  - Branch-aware baseline selection within the run's primary suite
   - Median-based pass-rate regression (robust to outliers)
   - _classify_failure_diff FIXES: returns current-run IDs; uses correct most-recent run
   - Failure diff categorises: new / reopened / persistent (not just "new")
@@ -34,7 +34,8 @@ from app.models.agent_contracts import (
     AnomalyDetectionAgentOutput,
     validate_agent_contract,
 )
-from app.models.postgres import TestCase, TestCaseHistory, TestRun, TestStatus
+from app.models.postgres import LaunchStatus, TestCase, TestCaseHistory, TestRun, TestStatus
+from app.services.analytics_scope import same_primary_suite_clause
 from app.services.flaky_signals import count_flips
 from app.services.llm_factory import get_llm
 from app.services.prompt_registry import get_prompt_text
@@ -81,8 +82,9 @@ class AnomalyDetectionAgent(BaseAgent):
         try:
             async with AsyncSessionLocal() as db:
                 # ── 1. Pass-rate regression (branch-aware, median-based) ──────────
+                scope = {"baseline_type": f"branch={branch}" if branch else "suite"}
                 baseline_rate, prior_run_ids, baseline_run_id = await self._get_baseline_pass_rate(
-                    db, project_id, test_run_id, branch
+                    db, project_id, test_run_id, branch, scope
                 )
                 # Baseline facts are scalar values. Return this read connection
                 # before log_decision opens its independent SQL outbox session;
@@ -91,17 +93,13 @@ class AnomalyDetectionAgent(BaseAgent):
                 await release_read_connection(db)
 
                 if baseline_rate is None or not prior_run_ids:
-                    # No baseline means every check below is skipped and the run
-                    # reports "no anomalies" -- which reads identically to a
-                    # clean run. Say which one it was.
+                    # Other checks (duration, flakiness) can still run.
                     await self.log_decision(
                         pipeline_run_id,
                         decision_point="baseline_availability",
                         chosen="no_baseline",
                         rationale=(
-                            f"no comparable prior run for "
-                            f"{('branch=' + branch) if branch else 'this project'}; "
-                            "regression checks were not run"
+                            "insufficient history for this suite in this project to compare pass rates and failures"
                         ),
                         alternatives=["compare_to_baseline"],
                     )
@@ -116,17 +114,17 @@ class AnomalyDetectionAgent(BaseAgent):
                         decision_point="pass_rate_regression",
                         chosen="regression" if drop >= settings.ANOMALY_REGRESSION_THRESHOLD else "within_tolerance",
                         rationale=(
-                            f"pass rate {current_pass_rate:.1f}% vs baseline "
-                            f"{baseline_rate:.1f}% (drop {drop:.1f}%) against threshold "
-                            f"{settings.ANOMALY_REGRESSION_THRESHOLD}%, over "
-                            f"{len(prior_run_ids)} prior run(s)"
+                            f"pass rate {current_pass_rate:.1f}% vs suite median "
+                            f"{baseline_rate:.1f}% over {len(prior_run_ids)} prior run(s), "
+                            f"drop {drop:.1f} points against a threshold of "
+                            f"{settings.ANOMALY_REGRESSION_THRESHOLD} points"
                         ),
                         context={
                             "drop": round(drop, 2),
                             "threshold": settings.ANOMALY_REGRESSION_THRESHOLD,
                             "baseline_pass_rate": round(baseline_rate, 2),
                             "sample_size": len(prior_run_ids),
-                            "baseline_type": f"branch={branch}" if branch else "project-wide",
+                            **scope,
                         },
                     )
                     if drop >= settings.ANOMALY_REGRESSION_THRESHOLD:
@@ -136,20 +134,22 @@ class AnomalyDetectionAgent(BaseAgent):
                             "severity": "HIGH" if drop >= 20 else "MEDIUM",
                             "confidence": min(95, int(50 + drop * 2)),
                             "description": (
-                                f"Pass rate dropped {drop:.1f}% "
-                                f"(from {baseline_rate:.1f}% to {current_pass_rate:.1f}%)"
+                                f"Pass rate {current_pass_rate:.1f}% is {drop:.1f} percentage points "
+                                f"below the {baseline_rate:.1f}% median of {len(prior_run_ids)} "
+                                f"prior {'run' if len(prior_run_ids) == 1 else 'runs'} of this suite"
                             ),
                             "value": round(drop, 2),
+                            "baseline_pass_rate": round(baseline_rate, 2),
                             "baseline_run_id": baseline_run_id,
                             "sample_size": len(prior_run_ids),
-                            "baseline_type": f"branch={branch}" if branch else "project-wide",
+                            **scope,
                         })
 
                 # ── 2. Failure diff: new / reopened / persistent ──────────────────
                 if prior_run_ids:
                     # prior_run_ids is ordered desc → index 0 = most recent prior
                     # run, index 1 = the run before it, from the same baseline
-                    # scope (branch or project-wide, pass rate recorded).
+                    # scope (same suite, pass rate recorded).
                     most_recent_run_id = prior_run_ids[0]
                     older_run_id = prior_run_ids[1] if len(prior_run_ids) > 1 else None
                     failure_diff = await self._classify_failure_diff(
@@ -333,18 +333,20 @@ class AnomalyDetectionAgent(BaseAgent):
         project_id: str,
         current_run_id: str,
         branch: Optional[str] = None,
+        scope: dict[str, str] | None = None,
     ) -> tuple[Optional[float], list[str], Optional[str]]:
         """
         Returns (median_pass_rate, [run_ids_desc], most_recent_run_id).
 
         Baseline selection hierarchy:
-        1. Same project + same branch  (when branch is provided and sufficient history exists)
-        2. Same project, any branch    (fallback)
+        1. Same project, primary suite and branch (when sufficient history exists)
+        2. Same project and primary suite, any branch (fallback)
 
         Uses the statistical median (not mean) to reduce outlier sensitivity.
         Requires ANOMALY_MIN_HISTORY_RUNS prior runs before flagging anything.
         """
         limit = settings.ANOMALY_MIN_HISTORY_RUNS
+        same_suite = same_primary_suite_clause(project_id, current_run_id)
 
         async def _query(with_branch: bool) -> list:
             q = (
@@ -352,6 +354,8 @@ class AnomalyDetectionAgent(BaseAgent):
                 .where(
                     TestRun.project_id == project_id,
                     TestRun.id != current_run_id,
+                    TestRun.status != LaunchStatus.IN_PROGRESS,
+                    same_suite,
                     TestRun.pass_rate.is_not(None),
                     # PRIOR runs only. Without this bound a pipeline that ran
                     # late (a queued AI backlog, a re-trigger, a bulk re-run)
@@ -366,13 +370,13 @@ class AnomalyDetectionAgent(BaseAgent):
                         .scalar_subquery()
                     ),
                 )
-                .order_by(TestRun.created_at.desc())
+                .order_by(TestRun.created_at.desc(), TestRun.id)
                 .limit(limit)
             )
             if with_branch and branch:
                 q = q.where(TestRun.branch == branch)
             result = await db.execute(q)
-            return result.all()
+            return list(result.all())
 
         if branch:
             rows = await _query(with_branch=True)
@@ -380,7 +384,9 @@ class AnomalyDetectionAgent(BaseAgent):
                 rates = [r.pass_rate for r in rows]
                 return statistics.median(rates), [str(r.id) for r in rows], str(rows[0].id)
 
-        # Fallback: project-wide
+        # Fallback across branches only, never across suites.
+        if scope is not None:
+            scope["baseline_type"] = "suite"
         rows = await _query(with_branch=False)
         if len(rows) < limit:
             return None, [], None
@@ -695,6 +701,10 @@ class AnomalyDetectionAgent(BaseAgent):
                 f"Pass rate: {pass_rate:.1f}% across {total_tests} tests.",
                 0,
             )
+        # The first finding for a regression names the exact suite median
+        # and sample size. A paraphrase can turn it into a single prior run.
+        if anomalies[0].get("type") == "pass_rate_regression":
+            return self._deterministic_summary(anomalies, pass_rate, total_tests), 0
 
         # Cap prompt size to prevent runaway token usage
         items = anomalies[:settings.ANOMALY_SUMMARY_MAX_ITEMS]

@@ -32,6 +32,14 @@ logger = structlog.get_logger("services.confidence_validation")
 UNKNOWN_CATEGORY = "UNKNOWN"
 
 
+def failed_explanation(analysis: dict) -> bool:
+    """Recognise a failed model answer, including older rows missing the schema flag."""
+    return (
+        (analysis.get("schema_validated") is False and not analysis.get("human_corrected"))
+        or str(analysis.get("root_cause_summary") or "").lstrip().startswith("AI analysis could not complete.")
+    )
+
+
 def stringify_value(value) -> str:
     """Coerce an enum-like or scalar category value to a plain string."""
     if value is None:
@@ -161,8 +169,20 @@ def validate_confidence(analysis: dict) -> dict:
         })
         confidence = min(confidence, 60)
 
-    # Bonus: multiple evidence sources increase trustworthiness
-    if len(evidence) >= 3 and confidence < 90:
+    incomplete = failed_explanation(analysis)
+    if incomplete:
+        # Tool calls can succeed even when the final answer is unreadable.
+        # They supply no confidence in a category the model never returned.
+        analysis["failure_category"] = UNKNOWN_CATEGORY
+        adjustments.append({
+            "rule": "failed_explanation",
+            "from": confidence,
+            "to": 0,
+            "reason": "The explanation did not yield a valid answer",
+        })
+        confidence = 0
+    elif len(evidence) >= 3 and confidence < 90:
+        # Bonus: multiple evidence sources increase trustworthiness
         bonus_from = confidence
         confidence = min(confidence + 5, 100)
         adjustments.append({
@@ -266,7 +286,8 @@ def validate_confidence(analysis: dict) -> dict:
     source = prior_check.get("source")
     if not isinstance(threshold, int) or source not in ("ai_config", "env_default"):
         threshold, source = current_confidence_threshold()
-    check = build_threshold_check(confidence, threshold, source)
+    # No observed verdict must require review even if the threshold is zero.
+    check = build_threshold_check(None if incomplete else confidence, threshold, source)
     if isinstance(routing, dict):
         routing["threshold_check"] = check
     analysis["requires_human_review"] = not check["passed"]

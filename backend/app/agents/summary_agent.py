@@ -42,6 +42,7 @@ from app.models.llm_schemas import (
     validate_llm_output_with_error,
 )
 from app.services.category_normalizer import normalize_category
+from app.services.confidence_validation import failed_explanation
 from app.services.evidence_catalogue import (
     build_evidence_catalogue,
     coverage_summary,
@@ -196,12 +197,14 @@ FALLBACK_SENTENCES = {
     "no_model": "This summary was built from the stored results; no language model is in use.",
     "refused": "This summary was built from the stored results; the AI settings allow no language model for this step.",
     "budget": "This summary was built from the stored results; the language model budget for this run was used up.",
+    "unverified": "This summary uses stored results because the model's report conflicted with the evidence.",
 }
 FALLBACK_PROGRESS = {
     "model_failed": "Summary generated in fallback mode because the configured LLM was unavailable",
     "no_model": "Summary built from the stored results; no language model is in use",
     "refused": "Summary built from the stored results; the AI settings allow no language model for this step",
     "budget": "Summary built from the stored results; the language model budget for this run was used up",
+    "unverified": "Summary built from stored results after the model's report conflicted with the evidence",
 }
 # ``similar_failures_status`` of a stored evidence pack whose search for past
 # failures did not happen. Absent when it did, whatever it found.
@@ -239,6 +242,8 @@ def _confirmed_category(analysis: dict) -> str:
     """
     from app.services.kind_evidence import release_safe_analysis
 
+    if failed_explanation(analysis) and not analysis.get("human_corrected"):
+        return "UNKNOWN"
     if analysis.get("_audit") or analysis.get("_routing"):
         analysis = release_safe_analysis(analysis, history=analysis.get("flakiness_data"))
     return normalize_category(analysis.get("failure_category"))
@@ -252,7 +257,11 @@ def _category_sentence(analyses: dict[str, dict]) -> str:
     top, _ = confirmed.most_common(1)[0]
     if top != "UNKNOWN":
         return f"The dominant failure category was {top.replace('_', ' ').lower()}."
-    suggested = Counter(normalize_category(a.get("failure_category")) for a in analyses.values())
+    if len(confirmed) > 1:
+        return f"{confirmed['UNKNOWN']} of {len(analyses)} failures have no confirmed category."
+    suggested = Counter(
+        normalize_category(a.get("failure_category")) for a in analyses.values() if not failed_explanation(a)
+    )
     suggested.pop("UNKNOWN", None)
     if not suggested:
         return "No failure category was determined."
@@ -304,7 +313,52 @@ def _layer_has_content(layer: object) -> bool:
     return any(value for value in layer.values())
 
 
-_FAILED_EXPLANATION_PREFIX = "AI analysis could not complete."
+def _failure_breakdown(counts: dict[str, int]) -> dict[str, int]:
+    """The incident view and the executive panel count the same confirmed categories."""
+    return {
+        "product_bugs": counts.get("PRODUCT_BUG", 0),
+        "infrastructure": counts.get("INFRASTRUCTURE", 0),
+        "test_data": counts.get("TEST_DATA", 0),
+        "automation_defect": counts.get("AUTOMATION_DEFECT", 0),
+        "flaky": counts.get("FLAKY", 0),
+        "unknown": counts.get("UNKNOWN", 0),
+    }
+
+
+def _unverified_narrative(analyses: dict[str, dict], anomalies: list[dict], *layers: Any) -> bool:
+    """Check model prose across *all* layers before we add server-owned facts and citations."""
+    def prose(value: Any):
+        if isinstance(value, str):
+            yield value
+        elif isinstance(value, dict):
+            for key, field in value.items():
+                if key not in {"failure_breakdown", "citations", "evidence_ids"}:
+                    yield from prose(field)
+        elif isinstance(value, (list, tuple)):
+            for item in value:
+                yield from prose(item)
+
+    # The model sometimes promoted a withheld category even when the
+    # prompt explicitly described it as a suggestion. Use the stored report
+    # in that case, where the qualifier is under server control.
+    confirmed = {_confirmed_category(a) for a in analyses.values()}
+    withheld = {normalize_category(a.get("failure_category")) for a in analyses.values()} - confirmed - {"UNKNOWN"}
+    incomplete = any(failed_explanation(a) for a in analyses.values())
+    regression = any(a.get("type") == "pass_rate_regression" for a in anomalies)
+    for text in prose(layers):
+        words = re.sub(r"[_-]+", " ", text.lower())
+        if any(re.search(r"\b" + name.lower().replace("_", " ") + r"s?\b", words) for name in withheld):
+            return True
+        if incomplete and re.search(r"\b(?:invalid json|ai (?:analysis|explanation)|parse structured output)\b", words):
+            return True
+        # No individual prior rate is supplied to the model. A drop can
+        # only be attributed to the suite median measured by this stage.
+        if re.search(r"\b(?:previous|prior|last)\b[^.!?%]{0,35}\d+(?:\.\d+)?\s*%", words):
+            return True
+        if "pass rate" in words and re.search(r"\b(?:drop(?:ped)?|fell|declin(?:e|ed)|decreas(?:e|ed))\b", words):
+            if not regression or "median" not in words:
+                return True
+    return False
 
 
 def _usable_root_cause(analysis: dict) -> str:
@@ -319,7 +373,9 @@ def _usable_root_cause(analysis: dict) -> str:
     2026-10-10).
     """
     text = str(analysis.get("root_cause_summary") or "").strip()
-    if analysis.get("schema_validated") is False or text.startswith(_FAILED_EXPLANATION_PREFIX):
+    if failed_explanation(analysis):
+        return ""
+    if _confirmed_category(analysis) == "UNKNOWN" != normalize_category(analysis.get("failure_category")):
         return ""
     return text
 
@@ -729,12 +785,12 @@ class SummaryAgent(BaseAgent):
         for tc_id, analysis in sorted_analyses[:15]:
             if analysis.get("confidence_score", 0) >= 50:
                 cat = _confirmed_category(analysis)
-                if cat == "UNKNOWN" != normalize_category(analysis.get("failure_category")):
-                    cat = f"UNKNOWN, suggested {normalize_category(analysis.get('failure_category'))}"
-                conf = analysis.get("confidence_score", 0)
+                # A suggested category, its score and even a note about an
+                # explanation failure were being repeated as established causes.
+                conf = "" if cat == "UNKNOWN" else f"conf={analysis.get('confidence_score', 0)}%: "
                 summary = (
                     _usable_root_cause(analysis)[:200]
-                    or "root cause not determined (the AI explanation step failed)"
+                    or "root cause not determined"
                 )
                 is_flaky = " [FLAKY]" if analysis.get("is_flaky") else ""
                 name = (
@@ -774,7 +830,7 @@ class SummaryAgent(BaseAgent):
                 )
                 analysis_bullets.append(
                     f"- {safe_name}{where} [{safe_category}]{is_flaky} "
-                    f"conf={conf}%: {safe_summary}"
+                    f"{conf}{safe_summary}"
                 )
                 kept += 1
             else:
@@ -1327,6 +1383,9 @@ class SummaryAgent(BaseAgent):
         ):
             raise SummaryLLMUnavailable(layer1_error)
 
+        if _unverified_narrative(analyses, anomalies, layer1, layer2, layer3, layer4):
+            raise SummaryLLMUnavailable("summary_conflicts_with_evidence", fallback_kind="unverified")
+
         # Post-processing: attach similar_failures to layer3
         if isinstance(layer3, dict) and similar_failures:
             layer3["similar_historical_failures"] = [
@@ -1410,10 +1469,15 @@ class SummaryAgent(BaseAgent):
             category_counts[cat] = category_counts.get(cat, 0) + 1
             if analysis.get("is_flaky"):
                 flaky_count += 1
+            if cat == "UNKNOWN":
+                continue
             for a in (analysis.get("recommended_actions") or [])[:2]:
                 a_text = str(a).strip()
                 if a_text and a_text not in ep_actions:
                     ep_actions.append(a_text)
+
+        if layer2 and category_counts:
+            layer2["failure_breakdown"] = _failure_breakdown(category_counts)
 
         # No release signal at this stage (D-145): the read fills it from the
         # stored decision, or the panel shows none.
@@ -1829,7 +1893,7 @@ class SummaryAgent(BaseAgent):
             if analysis.get("is_flaky"):
                 flaky_test_ids.append(str(test_id))
 
-            for action in analysis.get("recommended_actions") or []:
+            for action in (analysis.get("recommended_actions") or []) if category != "UNKNOWN" else []:
                 action_text = str(action).strip()
                 if action_text and action_text not in recommended_actions:
                     recommended_actions.append(action_text)
@@ -1858,13 +1922,27 @@ class SummaryAgent(BaseAgent):
         # D-119: no release verdict in the sentence. This stage runs before the release-risk stage, so it could
         # only guess one from the pass rate, and the guess outlived the stored decision and any override.
         inline = run_data.get("status") == SEEDED_STATUS
+        comparison = ""
+        for finding in anomalies:
+            if finding.get("type") == "pass_rate_regression" and not inline:
+                median = finding.get("baseline_pass_rate")
+                sample = finding.get("sample_size")
+                if median is not None and sample:
+                    comparison = (
+                        f"The rate is below the {median:.1f}% median of {sample} "
+                        f"prior {'run' if sample == 1 else 'runs'} of this suite. "
+                    )
+                break
         summary_sentence = (
             f"Build {build} on branch {branch} — {_format_results_line(run_data)} "
-            f"{_category_sentence(analyses)} "
+            f"{comparison}{_category_sentence(analyses)} "
             + FALLBACK_SENTENCES.get(fallback_kind, FALLBACK_SENTENCES["model_failed"])
         )
 
-        log_anomalies = [str(item.get("summary") or item.get("message") or item) for item in anomalies[:5]]
+        log_anomalies = [
+            str(item.get("description") or item.get("summary") or item.get("message") or item)
+            for item in anomalies[:5]
+        ]
         if anomaly_summary and not log_anomalies:
             log_anomalies = [anomaly_summary]
 
@@ -1914,14 +1992,7 @@ class SummaryAgent(BaseAgent):
                 "scope": run_data.get("jenkins_job") or run_data.get("ocp_namespace") or "test run scope not recorded",
                 "criticality": criticality,
                 "release_impact": release_impact,
-                "failure_breakdown": {
-                    "product_bugs": category_counts.get("PRODUCT_BUG", 0),
-                    "infrastructure": category_counts.get("INFRASTRUCTURE", 0),
-                    "test_data": category_counts.get("TEST_DATA", 0),
-                    "automation_defect": category_counts.get("AUTOMATION_DEFECT", 0),
-                    "flaky": category_counts.get("FLAKY", 0),
-                    "unknown": category_counts.get("UNKNOWN", 0),
-                },
+                "failure_breakdown": _failure_breakdown(category_counts),
             },
             "layer3_evidence_pack": {
                 "top_stack_traces": stack_traces,
