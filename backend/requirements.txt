@@ -128,7 +128,7 @@ flower==2.2.0
 # the versions the tests run against.
 scikit-learn==1.10.0
 scipy==1.18.1
-numpy==2.5.5
+numpy==2.6.0
 joblib==1.6.0
 threadpoolctl==3.8.0
 narwhals==2.31.0
