@@ -2543,7 +2543,24 @@ def _make_checkpointed_node(
                             capability_stage=capability_stage or stage_name,
                         )
 
-                node = asyncio.ensure_future(invoke_bound_node())
+                # Enforce per-stage capability timeout_seconds so a hung stage
+                # degrades/fails cleanly instead of stalling until Celery soft limit.
+                stage_timeout: float | None = None
+                try:
+                    cap_timeout = float(
+                        get_capability(capability_stage or stage_name).timeout_seconds or 0
+                    )
+                    if cap_timeout > 0:
+                        stage_timeout = cap_timeout
+                except (KeyError, ValueError, TypeError):
+                    stage_timeout = None
+
+                async def invoke_timed_node() -> dict[str, Any]:
+                    if stage_timeout is not None:
+                        return await asyncio.wait_for(invoke_bound_node(), timeout=stage_timeout)
+                    return await invoke_bound_node()
+
+                node = asyncio.ensure_future(invoke_timed_node())
                 if lease_lost is None:
                     result = cast(dict[str, Any], await node)
                 else:

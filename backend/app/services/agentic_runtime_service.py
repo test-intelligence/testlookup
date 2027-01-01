@@ -272,6 +272,8 @@ def build_agentic_run_projection(pipeline: Any, stages: Iterable[Any]) -> Agenti
             "cluster_child_failed",
             "cluster_child_dispatch_exhausted",
             "project_child_capacity_exhausted",
+            "pipeline_deadline_exceeded",
+            "planner_not_selected",
         }:
             enrichment_stop_reason = None
         input_tokens = _nonnegative_int(stage.input_tokens)

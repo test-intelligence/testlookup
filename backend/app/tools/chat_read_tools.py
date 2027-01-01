@@ -393,7 +393,7 @@ async def _fetch_quarantine_status(state: ChatToolState, test_name: str) -> tupl
                 )
                 .where(
                     FlakyQuarantineRequest.project_id == project_uuid,
-                    FlakyQuarantineRequest.test_name.ilike(f"%{test_name}%"),
+                    FlakyQuarantineRequest.test_name.ilike(_like(test_name), escape="\\"),
                 )
                 .order_by(FlakyQuarantineRequest.updated_at.desc())
                 .limit(5)
@@ -409,7 +409,7 @@ async def _fetch_quarantine_status(state: ChatToolState, test_name: str) -> tupl
                 .join(TestRun, TestRun.id == TestCase.test_run_id)
                 .where(
                     TestRun.project_id == project_uuid,
-                    TestCase.test_name.ilike(f"%{test_name}%"),
+                    TestCase.test_name.ilike(_like(test_name), escape="\\"),
                     AIAnalysis.is_flaky.is_(True),
                 )
                 .order_by(AIAnalysis.created_at.desc())
@@ -546,7 +546,7 @@ async def _fetch_failure_history(state: ChatToolState, test_name: str) -> tuple[
                 .join(TestRun, TestRun.id == TestCase.test_run_id)
                 .where(
                     TestRun.project_id == project_uuid,
-                    TestCase.test_name.ilike(f"%{test_name}%"),
+                    TestCase.test_name.ilike(_like(test_name), escape="\\"),
                     TestCase.status.in_(
                         [TestStatus.FAILED.value, TestStatus.BROKEN.value]
                     ),
