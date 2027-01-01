@@ -535,15 +535,24 @@ async def _acquire_turn_lock(session_id: str) -> Optional[str]:
     return token if acquired else None
 
 
+_RELEASE_LOCK_LUA = (
+    "if redis.call('GET', KEYS[1]) == ARGV[1] then "
+    "return redis.call('DEL', KEYS[1]) else return 0 end"
+)
+
+
 async def _release_turn_lock(session_id: str, token: str) -> None:
     try:
         from app.db import redis_client
 
         redis = redis_client.get_redis()
         key = _TURN_LOCK_PREFIX + str(session_id)
-        held = await redis.get(key)
-        if held is not None and (held.decode() if isinstance(held, bytes) else str(held)) == token:
-            await redis.delete(key)
+        if hasattr(redis, "eval"):
+            await redis.eval(_RELEASE_LOCK_LUA, 1, key, token)
+        else:
+            held = await redis.get(key)
+            if held is not None and (held.decode() if isinstance(held, bytes) else str(held)) == token:
+                await redis.delete(key)
     except Exception as exc:  # noqa: BLE001 -- the lock expires on its own
         logger.debug("chat_turn_lock_release_failed", error=str(exc)[:200])
 
@@ -602,10 +611,14 @@ def _tool_budgets(llm: Any) -> tuple[int, int]:
 
 
 def _prompt_budget_tokens(llm: Any) -> Optional[int]:
-    """Tokens the system prompt plus history may use, or ``None`` (no limit)."""
-    if getattr(llm, "provider_name", None) != "ollama":
+    """Tokens the system prompt plus history may use."""
+    provider = str(getattr(llm, "provider_name", "") or "").lower()
+    if provider == "ollama":
+        context = int(getattr(settings, "OLLAMA_NUM_CTX", 8192) or 8192)
+    elif provider in ("openai", "anthropic", "gemini", "openrouter"):
+        context = 100_000
+    else:
         return None
-    context = int(getattr(settings, "OLLAMA_NUM_CTX", 8192) or 8192)
     # Leave room for the answer, the tool schemas (~1.5k) and observations.
     return max(0, context - int(settings.LLM_MAX_TOKENS) - 1_500 - _tool_budgets(llm)[0])
 
@@ -800,9 +813,11 @@ class ConversationAgent:
             emit("done", done)
         except asyncio.CancelledError:
             # The reader went away (Stop, a closed tab). Keep what they saw,
-            # unless the complete answer is already being saved.
+            # unless the complete answer is already being saved. Shield so a
+            # second cancellation does not leave the session without a record.
             if not state.saving:
-                await self._save_stopped(session_id, state)
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await asyncio.shield(self._save_stopped(session_id, state))
             raise
         except Exception as exc:  # noqa: BLE001 -- every failure becomes an error event
             failure = classify_failure(exc)
@@ -1095,10 +1110,36 @@ class ConversationAgent:
         max_rounds = max(0, int(settings.CHAT_MAX_TOOL_ROUNDS))
         while True:
             last = stats["rounds"] >= max_rounds
+            call_messages = messages
             if not use_tools:
                 model = llm
             elif last:
-                model = llm.bind_tools(tools, tool_choice="none") if provider in _TOOL_CHOICE_PROVIDERS else llm
+                if provider in _TOOL_CHOICE_PROVIDERS:
+                    model = llm.bind_tools(tools, tool_choice="none")
+                else:
+                    # Non-OpenAI providers (Anthropic, Gemini, Bedrock) reject
+                    # ToolMessage / AIMessage(tool_calls=...) when tools are not
+                    # declared on the request. Collapse tool observations into a
+                    # plain HumanMessage so the final forced-answer round succeeds.
+                    model = llm
+                    if any(isinstance(m, ToolMessage) or getattr(m, "tool_calls", None) for m in messages):
+                        collapsed: list[BaseMessage] = []
+                        tool_notes: list[str] = []
+                        for m in messages:
+                            if isinstance(m, ToolMessage):
+                                tool_notes.append(f"[{getattr(m, 'name', 'tool')}] {_text_of(m.content)}")
+                            elif isinstance(m, AIMessage) and getattr(m, "tool_calls", None):
+                                text = _text_of(m.content).strip()
+                                if text:
+                                    collapsed.append(AIMessage(content=text))
+                            else:
+                                collapsed.append(m)
+                        if tool_notes:
+                            collapsed.append(HumanMessage(
+                                content="Tool lookup results:\n" + "\n\n".join(tool_notes)
+                                + "\n\nNow provide your final answer using the results above."
+                            ))
+                        call_messages = collapsed
             elif require_tool and stats["rounds"] == 0 and provider in _TOOL_CHOICE_PROVIDERS:
                 model = llm.bind_tools(tools, tool_choice="required")
             else:
@@ -1106,7 +1147,7 @@ class ConversationAgent:
             stats["rounds"] += 1
             try:
                 aggregate = await self._stream_once(
-                    model, messages, emit, state,
+                    model, call_messages, emit, state,
                     # Ollama does not stream a call that declares tools: its
                     # answer arrives whole, after the full generation, so
                     # only the turn deadline bounds it.
@@ -1420,6 +1461,9 @@ class ConversationAgent:
                         "no failed or broken tests."
                     )
 
+                if len(_RUN_CONTEXT_CACHE) >= 500:
+                    oldest_key = min(_RUN_CONTEXT_CACHE, key=lambda k: _RUN_CONTEXT_CACHE[k][0])
+                    _RUN_CONTEXT_CACHE.pop(oldest_key, None)
                 _RUN_CONTEXT_CACHE[cache_key] = (time.monotonic(), result_text, src)
                 return result_text, src
         except Exception as exc:

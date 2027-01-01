@@ -2668,9 +2668,16 @@ def _stage_tool_allowlist(
 
 
 # Compile once at module load (compilation is expensive; instances are thread-safe)
-_offline_app = _build_offline_graph().compile()
-_live_app = _build_live_graph().compile()
-_deep_app = _build_deep_graph().compile()
+# Legacy attributes kept as None for monkeypatch compatibility; runtime execution
+# compiles frozen WorkflowBodyV1 graphs via workflow_compiler.compile_workflow.
+_offline_app: Any = None
+_live_app: Any = None
+_deep_app: Any = None
+
+
+def _legacy_compiled_apps() -> tuple[Any, Any, Any]:
+    """Return the legacy compiled-app slots retained for test monkeypatch compatibility."""
+    return (_offline_app, _live_app, _deep_app)
 
 
 async def _persist_deep_outputs(
@@ -3047,6 +3054,12 @@ async def run_deep_pipeline(
             # already does for durable deliveries.
             async with AsyncSessionLocal() as db:
                 existing = await db.get(AgentPipelineRun, pipeline_run_id)
+            if existing is not None and existing.status == "completed":
+                return {
+                    "pipeline_run_id": str(existing.id),
+                    "status": "completed",
+                    "duplicate": True,
+                }
             if not create_if_missing or existing is not None:
                 raise ValueError("pipeline_not_resumable")
             if not test_run_id or not project_id:

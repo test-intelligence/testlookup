@@ -28,7 +28,6 @@ measured, gating here would be theatre.
 from __future__ import annotations
 
 import base64
-import json
 import re
 import uuid
 from datetime import datetime, timezone
@@ -333,18 +332,10 @@ async def generate_candidate_patch(
 
 
 def _extract_json(text: str) -> Optional[dict[str, Any]]:
-    if text.startswith("```"):
-        text = text.strip("`")
-        if text.lower().startswith("json"):
-            text = text[4:]
-    start, end = text.find("{"), text.rfind("}")
-    if start < 0 or end <= start:
-        return None
-    try:
-        obj = json.loads(text[start:end + 1])
-        return obj if isinstance(obj, dict) else None
-    except (ValueError, TypeError):
-        return None
+    from app.services.llm_json_parser import parse_llm_json  # noqa: PLC0415
+
+    parsed, err = parse_llm_json(text, context="fixer_generate_patch")
+    return parsed if (not err and isinstance(parsed, dict)) else None
 
 
 # ── Test-code-only glob rejection (structural — BEFORE any execution) ─────────
