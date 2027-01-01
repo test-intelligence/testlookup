@@ -25,7 +25,7 @@ import AISuggestion, {
 import CorrectClassificationModal from '@/components/ai/CorrectClassificationModal'
 import { aiFeedbackService } from '@/services/aiFeedbackService'
 import { confidenceLevel, confidenceText } from '@/components/charts/scoreScale'
-import { engineName, llmProviderLabel, plainLabel } from '@/content/labels'
+import { engineName, failureCategoryLabel, llmProviderLabel, plainLabel } from '@/content/labels'
 
 interface Props {
   testCaseId: string
@@ -486,7 +486,7 @@ export default function AIAnalysisPanel({
       <div className="flex flex-wrap gap-2">
         <span className="badge gap-1 border text-[var(--color-text-secondary)]" style={categoryStyle}>
           <FailureCategoryMark category={result.failure_category} size={8} />
-          {result.failure_category.replace('_', ' ')}
+          <span title={result.failure_category}>{failureCategoryLabel(result.failure_category)}</span>
         </span>
         {result.is_flaky && (
           <span className="badge bg-[var(--status-flaky-bg)]/40 text-[var(--status-flaky-ink)] border border-[var(--status-flaky-bd)]/50">

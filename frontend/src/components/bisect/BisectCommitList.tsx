@@ -35,7 +35,7 @@ export default function BisectCommitList({ commits }: { commits: BisectCommit[] 
                       target="_blank"
                       rel="noopener noreferrer"
                       data-commit-link=""
-                      className="flex-none font-mono text-sm font-medium text-[var(--color-accent)] hover:underline"
+                      className="flex-none font-mono text-sm font-medium text-[var(--color-accent-ink)] hover:underline"
                     >
                       {sha || 'no sha'}
                     </a>

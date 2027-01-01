@@ -30,6 +30,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import AbstractSet, Any, Iterable, Mapping, Optional, Sequence
 
+from app.core.display_labels import engine_label, failure_category_label, verdict_label
 from app.services.flaky_signals import error_signature
 from app.services.privacy_service import sanitize_for_persistence
 
@@ -649,6 +650,13 @@ def _pair(frm: Any, to: Any) -> Optional[dict]:
 
 
 def _engine_word(value: Any) -> str:
+    """An engine by the name the web app gives it (``rules`` -> ``Rules-Based``; issue 1075): the note
+    is stored with a comparison's summary and printed beside a banner that uses those names."""
+    return engine_label(value)
+
+
+def _model_word(value: Any) -> str:
+    """A model's own name is kept as it is."""
     return str(value) if value else "none"
 
 
@@ -682,8 +690,8 @@ def _diff_provenance(a: Mapping[str, Any], b: Mapping[str, Any], mode: str) -> d
         else:
             note = f"The analysis engine changed between these versions ({frm} -> {to})."
     elif model is not None:
-        frm = _engine_word(model["from"] or model["provider_from"])
-        to = _engine_word(model["to"] or model["provider_to"])
+        frm = _model_word(model["from"] or model["provider_from"])
+        to = _model_word(model["to"] or model["provider_to"])
         if mode == "cross_run":
             note = (
                 f"Baseline analysed with {frm}; current with {to}. "
@@ -1005,7 +1013,10 @@ def _num(value: Any) -> str:
 
 
 def build_ai_changes(diff: Mapping[str, Any], *, limit: int = 12) -> list[str]:
-    """Plain ASCII bullet lines, most important first (§3.3). Deterministic."""
+    """Plain ASCII bullet lines, most important first (§3.3). Deterministic.
+
+    Verdicts and categories read by the web app's labels (``Go`` / ``No-Go``, ``Product bug``;
+    issue 1075): the lines are stored with a comparison report and shown as written."""
     lines: list[str] = []
     prov = diff.get("provenance") or {}
     if prov.get("note"):
@@ -1013,7 +1024,7 @@ def build_ai_changes(diff: Mapping[str, Any], *, limit: int = 12) -> list[str]:
     verdict = diff.get("verdict") or {}
     fr, tr = verdict.get("from_risk"), verdict.get("to_risk")
     if verdict.get("changed"):
-        line = f"Verdict {_ascii(verdict.get('from') or 'none')} -> {_ascii(verdict.get('to') or 'none')}"
+        line = f"Verdict {_ascii(verdict_label(verdict.get('from')))} -> {_ascii(verdict_label(verdict.get('to')))}"
         if fr is not None and tr is not None:
             line += f" (risk {fr} -> {tr})"
         lines.append(line)
@@ -1032,7 +1043,7 @@ def build_ai_changes(diff: Mapping[str, Any], *, limit: int = 12) -> list[str]:
         cat = t["category"]
         lines.append(
             f"{_ascii(t.get('test_name') or t.get('test_fingerprint'))}: "
-            f"{_ascii(cat.get('from') or 'none')} -> {_ascii(cat.get('to') or 'none')} "
+            f"{_ascii(failure_category_label(cat.get('from')))} -> {_ascii(failure_category_label(cat.get('to')))} "
             f"(confidence {_num(t.get('previous_confidence'))} -> {_num(t.get('current_confidence'))})"
         )
     limit = max(1, int(limit))

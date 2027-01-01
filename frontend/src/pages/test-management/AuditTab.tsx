@@ -145,7 +145,7 @@ export default function AuditTab({ projectId }: AuditTabProps) {
     updated:          'text-[var(--color-text)]',
     deleted:          'text-[var(--status-failed-ink)]',
     status_changed:   'text-[var(--status-broken-ink)]',
-    review_requested: 'text-[var(--color-purple)]',
+    review_requested: 'text-[var(--color-purple-ink)]',
     approved:         'text-[var(--status-passed-ink)]',
     rejected:         'text-[var(--status-failed-ink)]',
   }

@@ -65,7 +65,7 @@ describe('TestStepsPanel', () => {
     })
     render(<TestStepsPanel detail={detail} />)
     const message = screen.getByText('card declined')
-    expect(message.className).toContain('text-[var(--ui-danger)]')
+    expect(message.className).toContain('text-[var(--ui-danger-ink)]')
     expect(message.className).not.toContain('--color-danger')
     const row = screen.getByText('Pay').closest('div.rounded-md') as HTMLElement
     expect(row.className).toContain('border-[var(--ui-danger)]')

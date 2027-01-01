@@ -25,7 +25,7 @@ const PHASE_TYPE_VALUES = new Set(PHASE_TYPE_OPTIONS.map(o => o.value))
 /** The badge's second half for a rules draft (= the server's `FALLBACK_REASON_TEXT`). */
 export const FALLBACK_REASON_TEXT: Readonly<Record<string, string>> = {
   offline_mode: 'the deployment is offline (AI_OFFLINE_MODE)',
-  rules_mode: 'AI analysis mode is set to rules',
+  rules_mode: 'Analysis mode is set to Rules-Based',
   llm_unavailable: 'the AI model is not available',
   llm_timeout: 'the AI model did not answer in time',
   llm_error: 'the AI model call failed',

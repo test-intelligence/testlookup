@@ -853,11 +853,14 @@ describe('RunsPage — Upload report stays the primary action (MRU-4, MRU-17)', 
 })
 
 describe('RunsPage — below the table, collapsed (P3 Disclosures)', () => {
-  it('"How this verdict is computed": the health gauge, its four weighted dimensions, the metadata gap', async () => {
+  it('"How this score is computed": the health gauge, its four weighted dimensions, the metadata gap', async () => {
     renderRunsPage(brokenWindow())
     await waitFor(() => expect(primary().querySelectorAll('[data-signature-chip]')).toHaveLength(3))
     expect(screen.queryByRole('meter', { name: 'Pipeline health' })).toBeNull()
-    const toggle = disclosureButton('How this verdict is computed')
+    const toggle = disclosureButton('How this score is computed')
+    // Issue 992: it explains the pipeline health score, in the title Coverage, Trends and a run's Analysis tab use; no "verdict".
+    expect(toggle.textContent).toMatch(/^How this score is computed\s*pipeline health 30 \/ 100/)
+    expect(screen.queryByRole('button', { name: /verdict is computed/i })).toBeNull()
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     fireEvent.click(toggle)
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
@@ -1074,7 +1077,7 @@ describe('RunsPage — the failure signatures open in a side panel (P3 drill-dow
   it('Signature diversity is "—" while the signatures load, and the composite re-weights the other three', () => {
     api.signaturesPending = true
     renderRunsPage(brokenWindow())
-    fireEvent.click(disclosureButton('How this verdict is computed'))
+    fireEvent.click(disclosureButton('How this score is computed'))
     const tile = document.querySelector('[data-dimension="signature_diversity"]') as HTMLElement
     expect(tile).toHaveAttribute('data-dimension-measured', 'false')
     expect(tile.querySelector('[data-dimension-value]')).toHaveTextContent(/^—$/)
@@ -1292,7 +1295,7 @@ describe('RunsPage — the one table, the one panel, the one tile (W29b)', () =>
     const panel = primary().querySelector('[data-panel]') as HTMLElement
     expect(panel).toHaveClass('card')
     expect(within(panel).getByRole('heading', { level: 3, name: /^Runs/ })).toBeInTheDocument()
-    fireEvent.click(disclosureButton('How this verdict is computed'))
+    fireEvent.click(disclosureButton('How this score is computed'))
     const tiles = Array.from(document.querySelectorAll<HTMLElement>('[data-dimension]'))
     expect(tiles).toHaveLength(4)
     for (const tile of tiles) {

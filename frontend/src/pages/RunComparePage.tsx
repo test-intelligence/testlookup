@@ -40,6 +40,7 @@ import { describeLoadError } from '@/utils/loadError'
 import { runIdent } from '@/utils/runOption'
 import { measuredRunPassRate, noPassRateReason } from '@/utils/runPassRate'
 import { aiChangeText } from '@/components/ai/aiDigestDiff.model'
+import { verdictWordsIn } from '@/content/labels'
 
 /**
  * Two-run compare page — Tier 2 item 8.
@@ -264,7 +265,7 @@ export default function RunComparePage() {
         {runsError && !runsData && (
           <p role="alert" className="text-xs text-[var(--color-text-muted)] m-0">
             The list of suites could not be read. {describeLoadError(runsError).message}{' '}
-            <button type="button" onClick={() => void retryRuns()} className="text-[var(--color-accent)] hover:underline">Retry</button>
+            <button type="button" onClick={() => void retryRuns()} className="text-[var(--color-accent-ink)] hover:underline">Retry</button>
           </p>
         )}
       </section>
@@ -342,7 +343,7 @@ export default function RunComparePage() {
                 </div>
               )}
               {reportRequestError && (
-                <p role="alert" className="text-xs text-[var(--ui-danger)] m-0">{reportRequestError}</p>
+                <p role="alert" className="text-xs text-[var(--ui-danger-ink)] m-0">{reportRequestError}</p>
               )}
               {/* W03 AIH-03/04: both runs' AI analyses side by side and what changed between them. */}
               <AIAnalysisCompareSection
@@ -430,7 +431,7 @@ function RunsInSuiteSummary({ suiteName, onPickBaseline }: { suiteName: string; 
       {error && !data ? (
         <p role="alert" className="mt-1 mb-0 text-[var(--color-text-muted)]">
           {describeLoadError(error).message}{' '}
-          <button type="button" onClick={() => void mutate()} className="text-[var(--color-accent)] hover:underline">Retry</button>
+          <button type="button" onClick={() => void mutate()} className="text-[var(--color-accent-ink)] hover:underline">Retry</button>
         </p>
       ) : (
       <div className="mt-1 flex items-center justify-between gap-2 px-2 py-1.5 text-sm rounded border border-[var(--color-border)] bg-[var(--color-bg-secondary)]">
@@ -439,7 +440,7 @@ function RunsInSuiteSummary({ suiteName, onPickBaseline }: { suiteName: string; 
           <button
             type="button"
             onClick={onPickBaseline}
-            className="shrink-0 text-xs text-[var(--color-accent)] hover:underline"
+            className="shrink-0 text-xs text-[var(--color-accent-ink)] hover:underline"
           >
             Pick a different baseline
           </button>
@@ -581,7 +582,7 @@ function AIReportPanel({ report }: { report: RunCompareAIReport }) {
       </div>
       {report.status === 'queued' ? null : (
         <>
-          <p className="text-sm text-[var(--color-text-secondary)] m-0">{report.executive_summary}</p>
+          <p className="text-sm text-[var(--color-text-secondary)] m-0">{verdictWordsIn(report.executive_summary)}</p>
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
             <MiniList title="Key differences" items={report.key_differences} />
             <MiniList title="New risks" items={report.new_risks} />
@@ -745,7 +746,7 @@ function DeltaFilterBar({
             title={opt.key === 'coverage_change' ? 'Tests whose skipped or unknown status changed between runs' : undefined}
             className={`text-xs px-2 py-1 rounded border ${
               active
-                ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/10 text-[var(--color-accent)]'
+                ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/10 text-[var(--color-accent-ink)]'
                 : 'border-[var(--color-border)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >
@@ -864,10 +865,10 @@ function ClassificationBadge({ c }: { c: RunCompareClassification }) {
     duration_spike: { label: 'duration spike', tone: 'border-[var(--status-broken-bd)]/40 text-[var(--status-broken-ink)]' },
     fixed: { label: 'fixed', tone: 'border-[var(--status-passed-bd)]/40 text-[var(--status-passed-ink)] bg-[var(--status-passed-bg)]/10' },
     improved: { label: 'improved', tone: 'border-[var(--status-passed-bd)]/40 text-[var(--status-passed-ink)]' },
-    new_test: { label: 'new test', tone: 'border-[var(--color-accent)]/40 text-[var(--color-accent)]' },
+    new_test: { label: 'new test', tone: 'border-[var(--color-accent)]/40 text-[var(--color-accent-ink)]' },
     removed_test: { label: 'removed', tone: 'border-[var(--color-border)] text-[var(--color-text-muted)]' },
     coverage_change: { label: 'coverage change', tone: 'border-[var(--color-border)] text-[var(--color-text-muted)]' },
-    renamed: { label: 'renamed', tone: 'border-[var(--color-accent)]/40 text-[var(--color-accent)]' },
+    renamed: { label: 'renamed', tone: 'border-[var(--color-accent)]/40 text-[var(--color-accent-ink)]' },
   }
   const cfg = map[c]
   const Icon = c === 'new_failure' || c === 'regressed' ? XCircle

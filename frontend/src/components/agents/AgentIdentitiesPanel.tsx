@@ -36,7 +36,7 @@ function Unread({ what, error, onRetry }: { what: string; error: unknown; onRetr
   return (
     <p role="alert" className="text-sm text-[var(--color-text-muted)] m-0">
       {what} {describeLoadError(error).message}{' '}
-      <button type="button" className="text-[var(--color-accent)] hover:underline" onClick={onRetry}>Retry</button>
+      <button type="button" className="text-[var(--color-accent-ink)] hover:underline" onClick={onRetry}>Retry</button>
     </p>
   )
 }

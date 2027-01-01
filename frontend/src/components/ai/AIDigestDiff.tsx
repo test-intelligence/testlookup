@@ -188,7 +188,7 @@ export default function AIDigestDiff({
                     <li
                       key={row.category}
                       data-ai-diff-category={row.category}
-                      title={`${row.from} -> ${row.to}`}
+                      title={`${row.category}: ${row.from} -> ${row.to}`}
                       className="inline-flex items-center gap-1 rounded border border-[var(--color-border)] px-1.5 py-0.5 text-2xs text-[var(--color-text-secondary)]"
                     >
                       <FailureCategoryMark category={row.category} size={8} />

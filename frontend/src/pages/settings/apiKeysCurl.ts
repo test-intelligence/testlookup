@@ -25,7 +25,7 @@
 export function streamIngestCommand(apiKey: string, baseUrl: string): string {
   return (
     `# Send test results AND a final run_complete event so the run finalises
-# (creates the TestRun row + triggers AI analysis). Without run_complete
+# (creates the run + starts the analysis pipeline). Without run_complete
 # the session stays active and the run won't appear in Runs / Overview.
 curl -sS --fail-with-body -X POST ${baseUrl}/api/v1/stream/ingest \\
   -H "X-API-Key: ${apiKey}" \\

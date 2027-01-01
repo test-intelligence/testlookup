@@ -4,14 +4,14 @@ An instance admin dismisses a failed row whose work should not run again. The
 row stays, still ``failed``, and leaves the failed-work metric and the requeue.
 Who dismissed it and why is in ``access_audit_logs``. No row is rewritten.
 
-Revision ID: 0323
-Revises: 0322
+Revision ID: 0325
+Revises: 0324
 """
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0323"
-down_revision = "0322"
+revision = "0325"
+down_revision = "0324"
 branch_labels = None
 depends_on = None
 

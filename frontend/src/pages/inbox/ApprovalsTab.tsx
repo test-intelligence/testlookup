@@ -99,7 +99,7 @@ function Approvals({ projectId }: { projectId: string }) {
             count={counts.quarantine}
             heading={source === 'all'}
             more={
-              <ScopedLink to="/flaky?tab=proposed" className="text-xs text-[var(--color-accent)] hover:underline">
+              <ScopedLink to="/flaky?tab=proposed" className="text-xs text-[var(--color-accent-ink)] hover:underline">
                 Open in Flaky tests
               </ScopedLink>
             }
@@ -119,7 +119,7 @@ function Approvals({ projectId }: { projectId: string }) {
             count={counts.defects}
             heading={source === 'all'}
             more={
-              <ScopedLink to="/defects" className="text-xs text-[var(--color-accent)] hover:underline">
+              <ScopedLink to="/defects" className="text-xs text-[var(--color-accent-ink)] hover:underline">
                 Open Defects
               </ScopedLink>
             }
@@ -134,7 +134,7 @@ function Approvals({ projectId }: { projectId: string }) {
             count={counts.actions}
             heading={source === 'all'}
             more={
-              <ScopedLink to="/settings/ai-agents" className="text-xs text-[var(--color-accent)] hover:underline">
+              <ScopedLink to="/settings/ai-agents" className="text-xs text-[var(--color-accent-ink)] hover:underline">
                 Open AI agents settings
               </ScopedLink>
             }

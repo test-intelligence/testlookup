@@ -40,7 +40,7 @@ import {
 } from './insightsModel'
 
 /** A link-styled action (the app's text link: accent, underline on hover); `.btn-link` does not exist. */
-export const INSIGHT_LINK_CLASS = 'text-xs text-[var(--color-accent)] hover:underline'
+export const INSIGHT_LINK_CLASS = 'text-xs text-[var(--color-accent-ink)] hover:underline'
 
 function serverSentence(err: unknown): string {
   const response = err && typeof err === 'object' ? (err as { response?: { data?: { detail?: unknown } } }).response : undefined

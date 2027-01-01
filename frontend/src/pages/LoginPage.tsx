@@ -437,7 +437,7 @@ export default function LoginPage() {
                   href={GET_TESTLOOKUP_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="font-medium text-[var(--color-accent)] hover:underline"
+                  className="font-medium text-[var(--color-accent-ink)] hover:underline"
                 >
                   Install TestLookup
                 </a>
@@ -472,7 +472,7 @@ export default function LoginPage() {
                     Password
                   </label>
                   {/* W17b ADM-02: the email form when SMTP is set up, else "ask an administrator". */}
-                  <Link to="/forgot-password" className="text-xs text-[var(--color-accent)] hover:underline">
+                  <Link to="/forgot-password" className="text-xs text-[var(--color-accent-ink)] hover:underline">
                     Forgot password?
                   </Link>
                 </div>

@@ -522,7 +522,7 @@ export default function AIConfigPage() {
                         type="button"
                         data-engine-test-connection=""
                         onClick={(e) => { e.preventDefault(); void refreshModelStatus() }}
-                        className="ml-2 text-2xs text-[var(--color-accent)] hover:underline"
+                        className="ml-2 text-2xs text-[var(--color-accent-ink)] hover:underline"
                       >
                         Test connection
                       </button>
@@ -856,7 +856,7 @@ export default function AIConfigPage() {
                 <p className="text-xs text-[var(--color-text-muted)]" data-testid="faithfulness-gate-off">
                   Not in use: the <code>rag_faithfulness_gate</code> feature flag is off, so generated
                   cases are not scored. Turn it on in{' '}
-                  <Link to="/settings/feature-flags" className="text-[var(--color-accent)] hover:underline">
+                  <Link to="/settings/feature-flags" className="text-[var(--color-accent-ink)] hover:underline">
                     Admin → System → Feature flags
                   </Link>{' '}
                   to choose the evaluator.

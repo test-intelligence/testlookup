@@ -55,7 +55,7 @@ export default function ReleaseVerdictStrip({ releaseId, gate, error, linked = f
         {verdict && <> · {verdict}</>}
       </span>
       {canReadReleases && (
-        <Link to={`/releases/${releaseId}#gate`} className="font-medium text-[var(--color-accent)] hover:underline">
+        <Link to={`/releases/${releaseId}#gate`} className="font-medium text-[var(--color-accent-ink)] hover:underline">
           Open release →
         </Link>
       )}

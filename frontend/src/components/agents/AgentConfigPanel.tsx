@@ -200,7 +200,7 @@ function AgentConfigForm({
         <div
           role="alert"
           className="rounded-lg p-3 text-sm"
-          style={{ background: 'var(--gate-conditional-bg)', border: '1px solid var(--gate-conditional-border)', color: 'var(--gate-conditional)' }}
+          style={{ background: 'var(--gate-conditional-bg)', border: '1px solid var(--gate-conditional-border)', color: 'var(--ui-warning-ink)' }}
         >
           <div className="flex items-center gap-2 font-medium">
             <AlertTriangle className="h-4 w-4" /> The stored configuration no longer validates. Invocations are refused until it is fixed.
@@ -361,7 +361,7 @@ function AgentConfigForm({
       </div>
 
       {serverErrors.length > 0 && (
-        <div role="alert" className="rounded-lg p-3 text-sm" style={{ border: '1px solid var(--gate-no-go)', color: 'var(--gate-no-go)' }}>
+        <div role="alert" className="rounded-lg p-3 text-sm" style={{ border: '1px solid var(--gate-no-go)', color: 'var(--ui-danger-ink)' }}>
           <div className="font-medium">The server refused this configuration:</div>
           <ul className="m-0 mt-1 pl-5 list-disc">
             {serverErrors.map((e) => <li key={e}>{e}</li>)}
@@ -371,7 +371,7 @@ function AgentConfigForm({
 
       <div className="flex items-center justify-end gap-3 pt-3" style={{ borderTop: '1px solid var(--color-border)' }}>
         {invalidFields.length > 0 && (
-          <p className="text-xs m-0 mr-auto" style={{ color: 'var(--gate-no-go)' }}>
+          <p className="text-xs m-0 mr-auto" style={{ color: 'var(--ui-danger-ink)' }}>
             Attempts and timeout must be at least 1; budgets must be zero or more (whole numbers except cost).
           </p>
         )}
@@ -397,7 +397,7 @@ function agentTab(c: AgentConfigView): TabItem {
   const name = agentLabel(c.agent_id)
   return {
     id: c.agent_id,
-    label: c.valid ? name : <span data-invalid-config="" style={{ color: 'var(--gate-no-go)' }}>{name}</span>,
+    label: c.valid ? name : <span data-invalid-config="" style={{ color: 'var(--ui-danger-ink)' }}>{name}</span>,
     badge: c.source === 'project'
       ? <span className="text-[var(--color-text-faint)]">v{c.config_version}</span>
       : undefined,

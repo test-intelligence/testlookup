@@ -297,7 +297,7 @@ export default function ReleaseCard({
                 <span
                   data-release-active=""
                   title="The project's active release: runs that no other rule matches land here"
-                  className="eyebrow px-1.5 py-0.5 rounded-sm border text-[var(--color-accent)] bg-[var(--color-accent-muted)]"
+                  className="eyebrow px-1.5 py-0.5 rounded-sm border text-[var(--color-accent-ink)] bg-[var(--color-accent-muted)]"
                   style={{ borderColor: 'color-mix(in srgb, var(--color-accent) 40%, transparent)' }}
                 >
                   ACTIVE
@@ -311,7 +311,7 @@ export default function ReleaseCard({
                   onClick={stopToCard}
                   data-release-external=""
                   title={`Open in ${sourceLabel}`}
-                  className="inline-flex items-center gap-1 text-2xs text-[var(--color-accent)] hover:underline"
+                  className="inline-flex items-center gap-1 text-2xs text-[var(--color-accent-ink)] hover:underline"
                 >
                   <ExternalLink aria-hidden className="h-3 w-3" />
                   {sourceLabel}
@@ -323,7 +323,7 @@ export default function ReleaseCard({
                 <>
                   <span
                     data-owner-chip="set"
-                    className="inline-flex items-center justify-center h-[1.8em] w-[1.8em] rounded-full bg-[var(--color-accent-muted)] text-[var(--color-accent)] text-2xs font-semibold"
+                    className="inline-flex items-center justify-center h-[1.8em] w-[1.8em] rounded-full bg-[var(--color-accent-muted)] text-[var(--color-accent-ink)] text-2xs font-semibold"
                     title={release.ownerName}
                   >{release.ownerInitials}</span>
                   <span>{release.ownerName}</span>

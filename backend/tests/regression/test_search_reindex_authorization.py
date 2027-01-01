@@ -198,7 +198,10 @@ class TestAnEmptyProjectIdIsNoProjectAtAll:
         with pytest.raises(HTTPException) as excinfo:
             _, queued = await _reindex(_user("QA_LEAD"), project_id="", accessible={_MINE})
         assert excinfo.value.status_code == 403
-        assert "instance ADMIN" in excinfo.value.detail
+        assert excinfo.value.detail == (
+            "A reindex of every project needs the Admin role, and cannot be started with a project-bound API key. "
+            "Pass project_id to reindex one project."
+        )
         assert queued == []
 
     @pytest.mark.asyncio

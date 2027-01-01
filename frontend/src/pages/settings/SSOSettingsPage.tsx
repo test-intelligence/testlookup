@@ -416,7 +416,7 @@ export default function SSOSettingsPage() {
                           <p>OIDC | Issuer: {config.oidc_issuer}</p>
                           <p>
                             Client: {config.oidc_client_id} · secret{' '}
-                            <span className={config.oidc_client_secret_set ? 'text-[var(--status-passed-ink)]' : 'text-[var(--ui-danger)]'}>
+                            <span className={config.oidc_client_secret_set ? 'text-[var(--status-passed-ink)]' : 'text-[var(--ui-danger-ink)]'}>
                               {config.oidc_client_secret_set ? '(set)' : '(not set)'}
                             </span>
                             {' '}· scopes: {config.oidc_scopes || 'openid email profile'}

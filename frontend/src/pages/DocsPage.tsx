@@ -209,7 +209,7 @@ export default function DocsPage() {
                         background: on
                           ? 'color-mix(in srgb, var(--color-accent) 12%, transparent)'
                           : 'transparent',
-                        color: on ? 'var(--color-accent)' : 'var(--color-text-muted)',
+                        color: on ? 'var(--color-accent-ink)' : 'var(--color-text-muted)',
                       }}
                     >
                       <Icon className="h-4 w-4 flex-none" aria-hidden="true" />
@@ -240,7 +240,7 @@ export default function DocsPage() {
                       <a
                         href={`#${h.id}`}
                         className="text-sm underline underline-offset-2"
-                        style={{ color: 'var(--color-accent)' }}
+                        style={{ color: 'var(--color-accent-ink)' }}
                       >
                         {h.text}
                       </a>

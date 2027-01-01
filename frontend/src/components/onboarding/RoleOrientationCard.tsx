@@ -80,7 +80,7 @@ export default function RoleOrientationCard() {
       </button>
 
       <div className="flex items-center gap-3 pr-8">
-        <div className="p-2 rounded-xl bg-[var(--color-accent-muted)] text-[var(--color-accent)]">
+        <div className="p-2 rounded-xl bg-[var(--color-accent-muted)] text-[var(--color-accent-ink)]">
           <Compass className="h-5 w-5" />
         </div>
         <div className="min-w-0">
@@ -96,7 +96,7 @@ export default function RoleOrientationCard() {
           <li key={link.to} className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2.5">
             <ScopedLink
               to={link.to}
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--color-accent)] hover:underline"
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--color-accent-ink)] hover:underline"
             >
               {link.label} <ArrowRight className="h-3.5 w-3.5" />
             </ScopedLink>
@@ -108,14 +108,14 @@ export default function RoleOrientationCard() {
       <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-[var(--color-text-muted)]">
         <span>
           New to TestLookup?{' '}
-          <Link to="/getting-started" className="text-[var(--color-accent)] hover:underline">
+          <Link to="/getting-started" className="text-[var(--color-accent-ink)] hover:underline">
             Help → Getting started
           </Link>{' '}
           has the setup steps.
         </span>
         <span>
           Guide for your role:{' '}
-          <Link to={orientation.guide.to} className="text-[var(--color-accent)] hover:underline">
+          <Link to={orientation.guide.to} className="text-[var(--color-accent-ink)] hover:underline">
             {orientation.guide.label}
           </Link>
         </span>

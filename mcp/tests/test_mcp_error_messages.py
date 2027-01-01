@@ -19,6 +19,7 @@ and nothing of the configured credentials is ever repeated.
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import re
 import socket
@@ -221,6 +222,46 @@ def test_the_known_scopes_are_the_ones_the_api_declares():
         pytest.skip("the API's source is not in this checkout")
     declared = set(re.findall(r'^[A-Z_]+_SCOPE = "([a-z:]+)"$', source.read_text(encoding="utf-8"), re.MULTILINE))
     assert declared and declared == set(backend_errors.KNOWN_SCOPES)
+
+
+def _api_scope_sentences() -> dict[str, str]:
+    """The API's scope refusals, evaluated from its source: name of the constant -> the sentence.
+
+    Read with ``ast`` and not imported, so this runs where only the MCP server's
+    requirements are installed. The constants are plain strings built from each other.
+    """
+    core = MCP_DIR.parent / "backend" / "app" / "core"
+    if not (core / "deps.py").is_file():
+        pytest.skip("the API's source is not in this checkout")
+    wanted = re.compile(r"^(?:[A-Z_]*SCOPE[A-Z_]*)$")
+    values: dict[str, object] = {}
+    for name in ("refusal_wording.py", "deps.py"):
+        for node in ast.parse((core / name).read_text(encoding="utf-8")).body:
+            if not isinstance(node, ast.Assign) or len(node.targets) != 1 or not isinstance(node.targets[0], ast.Name):
+                continue
+            target = node.targets[0].id
+            if wanted.match(target) and isinstance(node.value, (ast.Constant, ast.JoinedStr, ast.BinOp)):
+                values[target] = eval(compile(ast.Expression(node.value), name, "eval"), {"__builtins__": {}}, values)
+    return {name: text for name, text in values.items() if name.endswith("_DETAIL") and isinstance(text, str)}
+
+
+def test_the_next_step_names_the_scope_of_every_scope_refusal_the_api_writes(backend):
+    """The API rewords these (issue 1075 took "Mint a key" out); the scope must still be read out of each."""
+    sentences = _api_scope_sentences()
+    needed = {
+        "PROJECT_ADMIN_SCOPE_DETAIL": "project:admin",
+        "PROJECT_WRITE_SCOPE_DETAIL": "project:write",
+        "PROJECT_READ_SCOPE_DETAIL": "project:read",
+        "AI_SCOPE_DETAIL": "ai",
+        "INGEST_SCOPE_REQUIRED_DETAIL": "stream:write",
+    }
+    assert set(sentences) == set(needed), "the API has a scope refusal this test does not know"
+    for name, scope in needed.items():
+        sentence = sentences[name]
+        assert backend_errors.named_scope(sentence) == scope, sentence
+        assert f"needs the scope `{scope}`" in _refusal(backend, _answer(403, json={"detail": sentence})), sentence
+        assert len(sentence) <= backend_errors.REASON_SHOWN, "the reason would be cut short"
+        assert "Mint" not in sentence
 
 
 def test_a_validation_list_names_each_field_its_message_and_the_allowed_values(backend):

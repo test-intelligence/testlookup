@@ -1001,7 +1001,7 @@ class RunDownstreamOutbox(Base):
     )
     completion_detail: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     last_error: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
-    # 0323: an admin said this failed work is not to run again. The row stays ``failed``.
+    # 0325: an admin said this failed work is not to run again. The row stays ``failed``.
     dismissed_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

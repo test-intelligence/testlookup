@@ -435,7 +435,7 @@ export default function MyFailuresPage() {
               type="button"
               data-testid="inbox-elsewhere"
               onClick={() => setActiveProject(null)}
-              className="text-xs text-[var(--color-accent)] hover:underline"
+              className="text-xs text-[var(--color-accent-ink)] hover:underline"
               title="Show your failures from every project"
             >
               {elsewhere} more in other projects
@@ -1010,7 +1010,7 @@ function TriageReportBar({
         </button>
       )}
       {canUndo && onShowTriaged && (
-        <button type="button" className="text-xs text-[var(--color-accent)] hover:underline" onClick={onShowTriaged}>
+        <button type="button" className="text-xs text-[var(--color-accent-ink)] hover:underline" onClick={onShowTriaged}>
           Show triaged
         </button>
       )}

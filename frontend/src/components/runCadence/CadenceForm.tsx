@@ -31,7 +31,7 @@ import {
 
 const LABEL = 'mb-1 block text-xs font-medium text-[var(--color-text-secondary)]'
 const HELP = 'm-0 mt-1 text-xs text-[var(--color-text-muted)]'
-const LINK_BUTTON = 'text-xs font-medium text-[var(--color-accent)] hover:underline'
+const LINK_BUTTON = 'text-xs font-medium text-[var(--color-accent-ink)] hover:underline'
 
 function FormError({ message }: { message: string | null }) {
   if (!message) return null

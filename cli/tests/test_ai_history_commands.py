@@ -27,6 +27,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -307,12 +308,12 @@ def test_one_row_per_version_names_the_engine_the_verdict_and_the_failing_tests(
     result = _run("ai-history", RUN, env={"COLUMNS": "120"})
     assert result.exit_code == 0, result.output
     lines = result.stdout.splitlines()
-    assert any(line.startswith("v3  2026-10-14 10:00  llm llama3.1  NO_GO risk 72") and
+    assert any(line.startswith("v3  2026-10-14 10:00  LLM (AI Agent) llama3.1  NO_GO risk 72") and
                "failing 7  [fallback] [latest]" in line for line in lines), result.stdout
     v2 = next(line for line in lines if line.startswith("v2"))
     assert "2026-10-14 09:30" in v2, "times are printed in UTC"
     v1 = next(line for line in lines if line.startswith("v1"))
-    assert "rules" in v1 and "[deterministic] [backfilled]" in v1
+    assert "Rules-Based" in v1 and "rules" not in v1 and "[deterministic] [backfilled]" in v1
     assert " - " in v1 and "risk 0" not in v1, "no verdict is '-', never a made-up risk"
 
 
@@ -368,9 +369,10 @@ def test_the_diff_puts_provenance_first(api):
     assert result.exit_code == 0, result.output
     lines = [line for line in result.stdout.splitlines() if line]
     assert lines[0] == "AI diff · run #1234 · v1 → v3"
-    assert lines[1] == "Engines: rules → llm llama3.1"
-    assert lines[2].startswith("Provenance changed: engine rules → llm · model - → llama3.1")
-    assert lines[3] == "  The analysis engine changed between these versions (rules -> llm)."
+    assert lines[1] == "Engines: Rules-Based → LLM (AI Agent) llama3.1"
+    assert lines[2].startswith("Provenance changed: engine Rules-Based → LLM (AI Agent) · model - → llama3.1")
+    # The fixture's note is what an older server stored; it is printed with the engines' names.
+    assert lines[3] == "  The analysis engine changed between these versions (Rules-Based -> LLM (AI Agent))."
     assert lines[4] == "Verdict GO → NO_GO (worse) · risk 35 → 72 (+37)"
     out = result.stdout
     assert "Categories: PRODUCT_BUG 2 → 5 (+3) · INFRASTRUCTURE 3 → 1 (-2)" in out
@@ -666,3 +668,43 @@ def test_an_ascii_console_gets_ascii_separators(tmp_path):
         b"vs #1233 (checkout | main): verdict GO -> NO_GO | new root causes 1 | resolved 1 | "
         b"3 tests changed category"
     )
+
+
+# ── issue 998: engine names in the table view, stored keys in structured output ──
+
+_ENGINE_NAMES = ("Rules-Based", "LLM (AI Agent)", "Machine Learning", "Small model")
+
+
+@pytest.mark.parametrize("argv", [
+    ("ai-history", RUN), ("ai-history", RUN, "--diff", "1..3"), ("compare-ai", RUN),
+], ids=["history", "diff", "compare"])
+@pytest.mark.parametrize("structured", [("--json",), ("-o", "json"), ("-o", "yaml")], ids=["--json", "-o json", "-o yaml"])
+def test_structured_output_keeps_the_stored_engine_keys(api, argv, structured):
+    """Scripts read these: ``rules`` and ``llm`` stay as the API stores them, and no display name appears."""
+    result = _run(*argv, *structured)
+    assert result.exit_code == 0, result.output
+    assert not [name for name in _ENGINE_NAMES if name in result.stdout], result.stdout
+    assert "llm" in result.stdout and "rules" in result.stdout
+
+
+def test_the_table_views_name_the_engines_as_the_web_app_does(api):
+    history = _run("ai-history", RUN, env={"COLUMNS": "120"}).stdout
+    assert "LLM (AI Agent) llama3.1" in history and "Rules-Based" in history
+    assert not re.search(r"\b(llm|rules)\b", history), history
+    diff = _run("ai-history", RUN, "--diff", "1..3", env={"COLUMNS": "160"}).stdout
+    assert "Engines: Rules-Based → LLM (AI Agent) llama3.1" in diff
+    assert not re.search(r"\b(llm|rules)\b", diff.split("Verdict")[0]), diff
+    compare = _run("compare-ai", RUN, env={"COLUMNS": "160"}).stdout
+    assert "Baseline analysed by Rules-Based; current by LLM (AI Agent)." in compare
+
+
+def test_tests_per_engine_and_an_engine_no_map_names(api):
+    _, state = api
+    body = _diff_body()
+    body["from"]["analysis_mode"] = "quantum_oracle"
+    body["diff"]["provenance"]["engine"] = {"from": "quantum_oracle", "to": "slm"}
+    body["diff"]["provenance"]["mode_counts"] = {"from": {"rules": 8}, "to": {"llm": 5, "ml": 2, "hint": 1}}
+    state["bodies"][DIFF_PATH] = body
+    out = _run("ai-history", RUN, "--diff", "1..3", env={"COLUMNS": "200"}).stdout
+    assert "engine quantum_oracle → Small model" in out, "an unnamed engine is printed as it was stored"
+    assert "tests per engine Rules-Based 8 → Project hint 1, LLM (AI Agent) 5, Machine Learning 2" in out

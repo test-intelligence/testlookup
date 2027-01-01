@@ -179,11 +179,13 @@ async def test_invite_memberships_carry_their_extra_roles():
 def test_a_lead_may_add_a_developer_extra_role_but_not_a_manager_one():
     lead = _person(UserRole.QA_LEAD)
     users_router._enforce_grant_ceiling(lead, UserRole.QA_ENGINEER, uuid.uuid4(), additional_roles=["DEVELOPER"])
-    for manager in ("RELEASE_MANAGER", "PROJECT_MANAGER", "PRODUCT_MANAGER"):
+    for manager, shown in (
+        ("RELEASE_MANAGER", "Release Manager"), ("PROJECT_MANAGER", "Project Manager"), ("PRODUCT_MANAGER", "Product Manager"),
+    ):
         with pytest.raises(HTTPException) as exc:
             users_router._enforce_grant_ceiling(lead, UserRole.QA_ENGINEER, uuid.uuid4(), additional_roles=[manager])
         assert exc.value.status_code == 403
-        assert exc.value.detail == f"Only an administrator can give the {manager} role"
+        assert exc.value.detail == f"Only an administrator can give the {shown} role"
 
 
 def test_a_mixed_refusal_names_both_reasons():
@@ -191,7 +193,8 @@ def test_a_mixed_refusal_names_both_reasons():
         users_router._enforce_grant_ceiling(
             _person(UserRole.QA_LEAD), UserRole.ADMIN, uuid.uuid4(), additional_roles=["PROJECT_MANAGER"],
         )
-    assert "ADMIN needs" in exc.value.detail and "PROJECT_MANAGER is given only by an administrator" in exc.value.detail
+    assert "(Admin needs " in exc.value.detail and "Project Manager is given only by an administrator" in exc.value.detail
+    assert "ADMIN" not in exc.value.detail and "PROJECT_MANAGER" not in exc.value.detail
 
 
 def test_the_project_role_caps_what_a_lead_hands_out_there():
@@ -202,14 +205,14 @@ def test_the_project_role_caps_what_a_lead_hands_out_there():
     # In a project where they are only a TESTER, the intersection lacks quarantine.propose.
     with pytest.raises(HTTPException) as exc:
         users_router._enforce_grant_ceiling(lead, UserRole.DEVELOPER, target, granter_project_roles=(UserRole.TESTER,))
-    assert "DEVELOPER needs" in exc.value.detail
+    assert "(Developer needs " in exc.value.detail
     users_router._enforce_grant_ceiling(lead, UserRole.DEVELOPER, target, granter_project_roles=(UserRole.QA_LEAD,))
 
 
 def test_a_long_list_of_missing_permissions_is_shortened():
     with pytest.raises(HTTPException) as exc:
         users_router._enforce_grant_ceiling(_person(UserRole.TESTER), UserRole.ADMIN, uuid.uuid4())
-    assert "ADMIN needs" in exc.value.detail and "more)" in exc.value.detail
+    assert "(Admin needs " in exc.value.detail and "more)" in exc.value.detail
 
 
 async def test_adding_a_member_stores_and_audits_the_extra_roles(audit, monkeypatch):
@@ -296,7 +299,7 @@ async def test_a_lead_keeps_an_extra_role_an_admin_gave_but_cannot_add_one(audit
             lead, lead_row,
         )
     assert exc.value.status_code == 403
-    assert exc.value.detail == "Only an administrator can give the RELEASE_MANAGER, PRODUCT_MANAGER role"
+    assert exc.value.detail == "Only an administrator can give the Release Manager and Product Manager role"
     # DEVELOPER is inside the lead's own permissions.
     await _update_member(
         plain, UpdateProjectMemberRoleRequest(role=UserRole.TESTER, additional_roles=["DEVELOPER"]), lead, lead_row,
@@ -312,7 +315,7 @@ async def test_the_route_caps_a_lead_by_their_role_in_that_project(audit, monkey
     payload = UpdateProjectMemberRoleRequest(role=UserRole.TESTER, additional_roles=["DEVELOPER"])
     with pytest.raises(HTTPException) as exc:
         await _update_member(_member(), payload, lead, granter_row=("TESTER", None))
-    assert exc.value.status_code == 403 and "DEVELOPER needs" in exc.value.detail
+    assert exc.value.status_code == 403 and "(Developer needs " in exc.value.detail
     member = _member()
     await _update_member(member, payload, lead, granter_row=("QA_LEAD", None))
     assert member.additional_roles == ["DEVELOPER"]
@@ -332,7 +335,7 @@ async def test_adding_a_member_is_capped_by_the_granters_project_role(audit, mon
     payload = AddProjectMemberRequest(user_id=target.id, role=UserRole.TESTER, additional_roles=["DEVELOPER"])
     with pytest.raises(HTTPException) as exc:
         await users_router.add_project_member(project_id=uuid.uuid4(), payload=payload, db=db, current_user=lead)
-    assert exc.value.status_code == 403 and "DEVELOPER needs" in exc.value.detail
+    assert exc.value.status_code == 403 and "(Developer needs " in exc.value.detail
     assert audit == []
 
 

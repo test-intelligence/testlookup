@@ -281,3 +281,55 @@ describe('the tones: no ink is a bright status colour (issue 986)', () => {
     expect(contrast(resolve('var(--status-failed)'), resolve('var(--color-bg-card)'))).toBeLessThan(TEXT_FLOOR)
   })
 })
+
+// Issue 1075 (issue 986's remainder): the inks the all-files rule (`statusColourUse.test.ts`) sends words to.
+// `--color-accent-ink` is each theme's own value; `--color-purple-ink` and `--color-cyan-ink` are derived like the
+// status inks; the `--ui-*-ink` aliases are measured by name because that is how a page reads them.
+const WORD_INKS: readonly { ink: string; hue: string }[] = [
+  { ink: '--color-accent-ink', hue: '--color-accent' },
+  { ink: '--color-purple-ink', hue: '--color-purple' },
+  { ink: '--color-cyan-ink', hue: '--color-cyan' },
+  { ink: '--ui-danger-ink', hue: '--ui-danger' },
+  { ink: '--ui-warning-ink', hue: '--ui-warning' },
+  { ink: '--ui-success-ink', hue: '--ui-success' },
+  { ink: '--ui-info-ink', hue: '--ui-info' },
+]
+
+describe.each(THEME_IDS)('%s: the inks a word is painted with (issue 1075)', (theme) => {
+  it('every ink reads >= 4.5:1 on the card, the page, the secondary well and the hover surface', () => {
+    const resolve = resolver(theme)
+    for (const { ink } of WORD_INKS) {
+      for (const surface of SURFACES) {
+        expect(contrast(resolve(`var(${ink})`), resolve(`var(${surface})`)), `${ink} on ${surface}`).toBeGreaterThanOrEqual(TEXT_FLOOR)
+      }
+    }
+  })
+
+  it('every ink reads >= 4.5:1 on the darkest chip tint of its own hue, and the hue stays a mark (>= 3:1)', () => {
+    const resolve = resolver(theme)
+    for (const { ink, hue } of WORD_INKS) {
+      const tint = resolve(`color-mix(in srgb, var(${hue}) ${TONE_TINT_MAX_PCT}%, transparent)`)
+      expect(contrast(resolve(`var(${ink})`), tint), `${ink} on its ${TONE_TINT_MAX_PCT} % tint`).toBeGreaterThanOrEqual(TEXT_FLOOR)
+      for (const surface of ['--color-bg-card', '--color-bg'] as const) {
+        expect(contrast(resolve(`var(${hue})`), resolve(`var(${surface})`)), `${hue} on ${surface}`).toBeGreaterThanOrEqual(MARK_FLOOR)
+      }
+    }
+  })
+})
+
+describe('why a word is not painted with the accent (positive control, issue 1075)', () => {
+  it('the accent as text misses 4.5:1 on a Console card and on a hovered row in Signal, Lab and Midnight', () => {
+    expect(contrast(resolver('console')('var(--color-accent)'), resolver('console')('var(--color-bg-card)'))).toBeLessThan(TEXT_FLOOR)
+    for (const theme of ['signal', 'lab', 'midnight'] as const) {
+      const resolve = resolver(theme)
+      expect(contrast(resolve('var(--color-accent)'), resolve('var(--color-bg-hover)')), theme).toBeLessThan(TEXT_FLOOR)
+    }
+  })
+
+  it("Lab's accent ink was the accent itself: 4.25:1 on a hovered row, 4.1:1 on a 16 % accent chip", () => {
+    const lab = resolver('lab')
+    expect(contrast(rgbOfHex('#2563eb'), lab('var(--color-bg-hover)'))).toBeLessThan(TEXT_FLOOR)
+    expect(contrast(rgbOfHex('#2563eb'), lab('color-mix(in srgb, var(--color-accent) 16%, transparent)'))).toBeLessThan(TEXT_FLOOR)
+    expect(lab('var(--color-accent-ink)')).not.toEqual(lab('var(--color-accent)'))
+  })
+})

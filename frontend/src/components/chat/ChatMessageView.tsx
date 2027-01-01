@@ -67,7 +67,7 @@ export const SavedAnswer = memo(function SavedAnswer({
         <div className="mt-2 flex items-center gap-2 text-xs text-[var(--color-text-muted)]">
           <Square className="w-3 h-3" /> Stopped before the answer was finished.
           {onRegenerate && (
-            <button type="button" onClick={onRegenerate} className="ml-1 inline-flex items-center gap-1 text-[var(--color-accent)] hover:underline">
+            <button type="button" onClick={onRegenerate} className="ml-1 inline-flex items-center gap-1 text-[var(--color-accent-ink)] hover:underline">
               <RotateCcw className="w-3 h-3" /> Regenerate
             </button>
           )}
@@ -155,7 +155,7 @@ export function PendingAnswer({
       {pending.phase === 'stopped' && (
         <div className="mt-1 flex items-center gap-2 text-xs text-[var(--color-text-muted)]" data-testid="chat-stopped">
           <Square className="w-3 h-3" /> {pending.answer ? 'Stopped.' : 'Stopped before any answer.'}
-          <button type="button" onClick={onRetry} className="ml-1 inline-flex items-center gap-1 text-[var(--color-accent)] hover:underline">
+          <button type="button" onClick={onRetry} className="ml-1 inline-flex items-center gap-1 text-[var(--color-accent-ink)] hover:underline">
             <RotateCcw className="w-3 h-3" /> Regenerate
           </button>
         </div>

@@ -34,7 +34,7 @@ export default function CaseVersionLabel({ caseId, version, canLabel, onLabelled
     return (
       <>
         <span
-          className="inline-flex max-w-full items-center gap-1 rounded-full border border-[var(--color-accent)] px-1.5 py-0.5 text-2xs font-semibold text-[var(--color-accent)]"
+          className="inline-flex max-w-full items-center gap-1 rounded-full border border-[var(--color-accent)] px-1.5 py-0.5 text-2xs font-semibold text-[var(--color-accent-ink)]"
           data-version-label=""
         >
           <Tag className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -50,7 +50,7 @@ export default function CaseVersionLabel({ caseId, version, canLabel, onLabelled
     return (
       <button
         type="button"
-        className="text-xs text-[var(--color-accent)] hover:underline"
+        className="text-xs text-[var(--color-accent-ink)] hover:underline"
         aria-label={`Add label to v${version.version}`}
         onClick={() => { setText(''); setError(null); setOpen(true) }}
       >

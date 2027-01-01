@@ -378,7 +378,7 @@ function NewFailureNarrowRow({
 /** W10 FAIL-09: why the commit list is empty, and where to fix it when somewhere can. */
 function CommitRangeReason({ status, isAdmin }: { status: CommitRangeStatus; isAdmin: boolean }) {
   const link = reasonLink(status.reason, isAdmin)
-  const linkClass = 'text-[var(--color-accent)] hover:underline'
+  const linkClass = 'text-[var(--color-accent-ink)] hover:underline'
   return (
     <p data-commit-range-reason={status.reason ?? ''} className="text-sm text-[var(--color-text-muted)]">
       {reasonLine(status)}

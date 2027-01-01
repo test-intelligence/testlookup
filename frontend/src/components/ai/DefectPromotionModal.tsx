@@ -226,7 +226,7 @@ export default function DefectPromotionModal({
                       to={DEFECT_APPROVALS_URL}
                       onClick={handleClose}
                       data-defect-approvals-link=""
-                      className="mt-1.5 inline-block text-xs text-[var(--color-accent)] hover:underline"
+                      className="mt-1.5 inline-block text-xs text-[var(--color-accent-ink)] hover:underline"
                     >
                       Review it in Inbox › Approvals
                     </Link>

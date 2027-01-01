@@ -33,6 +33,8 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any
 
+from testlookup_cli.engine_labels import engine_name, engine_words_in
+
 #: A cell or figure the API did not have (``null``).
 MISSING = "-"
 #: Rows listed per section of a diff (the REST body keeps every row).
@@ -93,9 +95,27 @@ def _plural(count: int, singular: str, plural: str | None = None) -> str:
 
 
 def engine_text(version: dict, clean: Clean = _identity) -> str:
-    """``llm llama3.1`` / ``rules`` / ``-``: the analysis engine and model."""
-    parts = [one_line(version.get(key), clean) for key in ("analysis_mode", "llm_model") if version.get(key)]
+    """``LLM (AI Agent) llama3.1`` / ``Rules-Based`` / ``-``: the analysis engine, by the name the
+    web app shows (issue 998), and the model. ``-o json`` prints the stored key, not this."""
+    parts = []
+    if version.get("analysis_mode"):
+        parts.append(engine_label(version["analysis_mode"], clean))
+    if version.get("llm_model"):
+        parts.append(one_line(version["llm_model"], clean))
     return " ".join(parts) or MISSING
+
+
+def engine_label(value: Any, clean: Clean = _identity) -> str:
+    """An engine's name; a value no map names is printed as it was before, through ``clean``."""
+    return engine_name(value) or one_line(value, clean)
+
+
+def _engine_sentence(sentence: Any, provenance: Any) -> Any:
+    """A note an older server stored around two engine keys, with the engines' names."""
+    engine = provenance.get("engine") if isinstance(provenance, dict) else None
+    if not isinstance(sentence, str) or not isinstance(engine, dict):
+        return sentence
+    return engine_words_in(sentence, engine.get("from"), engine.get("to"))
 
 
 def verdict_text(version: dict) -> str:
@@ -120,7 +140,7 @@ def version_flags(version: dict) -> str:
 
 
 def version_rows(versions: list[dict], clean: Clean = _identity) -> list[str]:
-    """``v3  2026-10-14 10:00  llm llama3.1  NO_GO risk 72  failing 7  [fallback]``,
+    """``v3  2026-10-14 10:00  LLM (AI Agent) llama3.1  NO_GO risk 72  failing 7  [fallback]``,
     one per version, columns aligned."""
     rows: list[list[str]] = []
     for version in versions:
@@ -181,16 +201,19 @@ def ref_label(ref: Any) -> str:
     return f"v{version}" if version is not None else one_line(ref.get("ref"))
 
 
-def _pair(block: Any, arrow: str, clean: Clean = _identity) -> str | None:
+def _pair(block: Any, arrow: str, clean: Clean = _identity, *, engines: bool = False) -> str | None:
+    """``from -> to`` of one provenance field. ``engines``: the values are engine keys (issue 998)."""
     if not isinstance(block, dict):
         return None
+    word = engine_label if engines else one_line
 
     def side(value: Any) -> str:
         if isinstance(value, bool):
             return "yes" if value else "no"
         if isinstance(value, dict):
-            return ", ".join(f"{k} {v}" for k, v in sorted(value.items())) or MISSING
-        return one_line(value, clean)
+            # ``mode_counts``: tests per engine, keyed by the engine.
+            return ", ".join(f"{engine_label(k, clean)} {v}" for k, v in sorted(value.items())) or MISSING
+        return word(value, clean)
 
     return f"{side(block.get('from'))} {arrow} {side(block.get('to'))}"
 
@@ -201,12 +224,12 @@ def provenance_lines(provenance: Any, *, arrow: str, separator: str, clean: Clea
     parts = []
     for key, label in (("engine", "engine"), ("model", "model"), ("fallback_used", "fallback"),
                        ("deterministic", "deterministic"), ("mode_counts", "tests per engine")):
-        pair = _pair(provenance.get(key), arrow, clean)
+        pair = _pair(provenance.get(key), arrow, clean, engines=key == "engine")
         if pair:
             parts.append(f"{label} {pair}")
     lines = ["Provenance changed: " + (separator.join(parts) if parts else "yes")]
     if provenance.get("note"):
-        lines.append(f"  {one_line(provenance['note'], clean)}")
+        lines.append(f"  {one_line(_engine_sentence(provenance['note'], provenance), clean)}")
     if provenance.get("engine_only"):
         lines.append("  Only the analysis engine changed: nothing else material differs.")
     return lines
@@ -446,8 +469,9 @@ def compare_lines(body: dict, *, arrow: str = "->", separator: str = " · ", cle
     label = one_line(narrative.get("label") or narrative.get("source"), clean)
     summary = narrative.get("executive_summary")
     lines.append(f"{label}: {one_line(summary, clean)}" if summary else label)
+    diff = body.get("diff") if isinstance(body.get("diff"), dict) else {}
     for change in narrative.get("ai_changes") or []:
-        lines.append(f"  - {one_line(change, clean, limit=160)}")
+        lines.append(f"  - {one_line(_engine_sentence(change, diff.get('provenance')), clean, limit=160)}")
     return lines
 
 

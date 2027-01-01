@@ -81,7 +81,7 @@ export interface UploadReportParams {
   branch?: string
   commitHash?: string
   releaseName?: string
-  /** Run the AI analysis pipeline on the upload (default true). */
+  /** Run the analysis pipeline on the upload (default true). */
   runAi?: boolean
   /** 0–100 upload progress callback (multipart transfer, not parse progress). */
   onProgress?: (percent: number) => void

@@ -28,9 +28,9 @@ export const EXPORT_POLL_MS = 3_000
 
 const STATUS_COLOUR: Record<ReportExport['status'], string> = {
   queued: 'var(--color-text-muted)',
-  running: 'var(--color-accent)',
-  completed: 'var(--status-passed)',
-  failed: 'var(--status-failed)',
+  running: 'var(--ui-info-ink)',
+  completed: 'var(--status-passed-ink)',
+  failed: 'var(--status-failed-ink)',
 }
 
 export async function downloadReportExport(exp: ReportExport): Promise<void> {
@@ -138,7 +138,7 @@ export default function ReportExportsPanel({ projectId, refreshToken }: ReportEx
                 type="button"
                 onClick={() => void downloadReportExport(exp)}
                 className="inline-flex items-center gap-1 px-2 py-1 rounded-md border text-xs"
-                style={{ borderColor: 'var(--color-border)', color: 'var(--color-accent)' }}
+                style={{ borderColor: 'var(--color-border)', color: 'var(--color-accent-ink)' }}
               >
                 <Download className="h-3.5 w-3.5" />
                 Download

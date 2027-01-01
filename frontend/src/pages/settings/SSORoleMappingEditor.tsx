@@ -108,13 +108,13 @@ export default function SSORoleMappingEditor({ config, onSaved }: { config: SSOC
               {MAPPABLE.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
             <button type="button" aria-label={`Remove group ${i + 1}`} onClick={() => { setRows((rs) => rs.filter((_, k) => k !== i)); setPreview(null) }}
-              className="p-1 text-[var(--color-text-muted)] hover:text-[var(--ui-danger)]">
+              className="p-1 text-[var(--color-text-muted)] hover:text-[var(--ui-danger-ink)]">
               <Trash2 className="h-3.5 w-3.5" />
             </button>
           </div>
         ))}
         <button type="button" onClick={() => setRows((rs) => [...rs, { group: '', role: 'VIEWER' }])}
-          className="flex items-center gap-1 text-xs text-[var(--color-accent)] hover:underline">
+          className="flex items-center gap-1 text-xs text-[var(--color-accent-ink)] hover:underline">
           <Plus className="h-3.5 w-3.5" /> Add group
         </button>
       </div>
@@ -134,8 +134,8 @@ export default function SSORoleMappingEditor({ config, onSaved }: { config: SSOC
           {saving ? 'Saving…' : 'Save role mapping'}
         </button>
       </div>
-      {duplicate && <p role="alert" className="text-xs text-[var(--ui-danger)]">The group "{duplicate}" is listed twice.</p>}
-      {message && <p role={message.ok ? 'status' : 'alert'} className={`text-xs ${message.ok ? 'text-[var(--status-passed-ink)]' : 'text-[var(--ui-danger)]'}`}>{message.text}</p>}
+      {duplicate && <p role="alert" className="text-xs text-[var(--ui-danger-ink)]">The group "{duplicate}" is listed twice.</p>}
+      {message && <p role={message.ok ? 'status' : 'alert'} className={`text-xs ${message.ok ? 'text-[var(--status-passed-ink)]' : 'text-[var(--ui-danger-ink)]'}`}>{message.text}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <input aria-label="Groups to preview" placeholder="Preview: a user in groups (comma separated)" value={groupsInput}
           onChange={(e) => setGroupsInput(e.target.value)} className={`${field} flex-1 min-w-[16rem]`} />

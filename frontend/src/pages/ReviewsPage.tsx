@@ -191,14 +191,14 @@ function ReviewRow({
           <div className="text-xs">
             {invocation && review.test_run_id ? (
               // The run's Analysis tab does not show an inline invocation's output: the invocation itself does.
-              <Link to={invocationHref(review.test_run_id, review.subject_id)} className="text-[var(--color-accent)] hover:underline">
+              <Link to={invocationHref(review.test_run_id, review.subject_id)} className="text-[var(--color-accent-ink)] hover:underline">
                 Open invocation
               </Link>
             ) : review.test_run_id ? (
               <Link
                 // P4: the run's Analysis tab (the old `/runs/:id/intelligence` redirects there).
                 to={`/runs/${encodeURIComponent(review.test_run_id)}?tab=analysis`}
-                className="text-[var(--color-accent)] hover:underline"
+                className="text-[var(--color-accent-ink)] hover:underline"
               >
                 Open report
               </Link>

@@ -79,7 +79,7 @@ function PersonalEditor({ projectId, userId }: { projectId: string; userId: stri
     <p className="text-xs text-[var(--color-text-muted)]">Each email includes the selected sections it has data for. Failure messages and summaries can mention related tests or builds.</p>
     <SectionEditor key={data.available_sections.join(',')} available={data.available_sections} selected={data.selected_sections}
       usingDefaults={data.using_defaults} save={store} reset={() => store(null)} />
-    {data.can_manage_roles && <Link to="/settings/notifications" className="text-xs text-[var(--color-accent)] underline">Manage sections by role</Link>}
+    {data.can_manage_roles && <Link to="/settings/notifications" className="text-xs text-[var(--color-accent-ink)] underline">Manage sections by role</Link>}
   </div>
 }
 

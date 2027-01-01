@@ -106,7 +106,7 @@ Contents (`RunsPage.tsx:1-48` header comment and lines below):
 - Pipeline verdict banner: Last green, Red streak, Avg pass rate (`:601-603`); "Bisect from last green".
 - Table columns (8): Build, Signature, Status, Verdict, Tests, Pass rate, Timing, Actions (`:1149-1163`).
 - Failure signatures section (from `/runs/failure-signatures`, up to 50 failed builds).
-- Disclosure "How this verdict is computed": pipeline-health gauge weights Build success 40% / Signature diversity 15% / Fix velocity 25% / Metadata coverage 20%; marks Blocked 0 / At risk 33 / Stable 66 (`:632-634`). Disclosure "Build history": last 14 builds.
+- Disclosure "How this score is computed": pipeline-health gauge weights Build success 40% / Signature diversity 15% / Fix velocity 25% / Metadata coverage 20%; marks Blocked 0 / At risk 33 / Stable 66 (`:632-634`). Disclosure "Build history": last 14 builds.
 
 API limits (`backend/app/routers/runs.py:85-135`): `days` default 30, range 0-365 (0 = all time); page size up to 500; `q` up to 100 characters; `branch` repeatable; `recommendation`; `order` = build or newest.
 

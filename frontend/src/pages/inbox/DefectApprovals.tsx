@@ -206,7 +206,7 @@ export default function DefectApprovals({ projectId }: { projectId: string }) {
                     {defect.run_id && (
                       <Link
                         to={`/runs/${encodeURIComponent(defect.run_id)}?tab=analysis`}
-                        className="text-[var(--color-accent)] hover:underline"
+                        className="text-[var(--color-accent-ink)] hover:underline"
                       >
                         Open run
                       </Link>
@@ -214,7 +214,7 @@ export default function DefectApprovals({ projectId }: { projectId: string }) {
                     {defect.plan_run_id && (
                       <Link
                         to={`/test-management?tab=plans&planRun=${encodeURIComponent(defect.plan_run_id)}`}
-                        className="text-[var(--color-accent)] hover:underline"
+                        className="text-[var(--color-accent-ink)] hover:underline"
                       >
                         Open test plan run
                       </Link>

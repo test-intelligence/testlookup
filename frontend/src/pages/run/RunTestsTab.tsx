@@ -582,7 +582,7 @@ export default function RunTestsTab({
                     )}
                     <Link
                       to={`/runs/${runId}/tests/${openTestId}`}
-                      className="ml-auto inline-flex items-center gap-1 text-xs font-medium text-[var(--color-accent)] hover:underline"
+                      className="ml-auto inline-flex items-center gap-1 text-xs font-medium text-[var(--color-accent-ink)] hover:underline"
                     >
                       Open full page <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                     </Link>

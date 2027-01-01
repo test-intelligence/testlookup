@@ -86,7 +86,7 @@ function PairCard({ pair, now, onLabel }: CardProps) {
         <span className="font-medium text-[var(--color-text)]">{pair.agent_label}</span>
         <span aria-hidden className={MUTED}>·</span>
         {href && linkText ? (
-          <Link to={href} className="text-[var(--color-accent)] hover:underline" data-pair-source="">{linkText}</Link>
+          <Link to={href} className="text-[var(--color-accent-ink)] hover:underline" data-pair-source="">{linkText}</Link>
         ) : (
           <span className={MUTED} data-pair-source-gone="">{COPY.sourceGone}</span>
         )}
@@ -179,7 +179,7 @@ export default function ShadowPairLabelling({ projectId }: { projectId: string }
           key={agent.id ?? 'all'}
           type="button"
           aria-pressed={agentId === agent.id}
-          className={clsx('btn-ghost btn-sm', agentId === agent.id && 'text-[var(--color-accent)]')}
+          className={clsx('btn-ghost btn-sm', agentId === agent.id && 'text-[var(--color-accent-ink)]')}
           onClick={() => pick(agent.id)}
         >
           {agent.label}

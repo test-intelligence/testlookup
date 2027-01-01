@@ -16,7 +16,7 @@ import { isSafeExternalUrl } from '@/utils/safeUrl'
 
 type Children = { children?: React.ReactNode }
 
-const LINK_CLASS = 'text-[var(--color-accent)] underline underline-offset-2'
+const LINK_CLASS = 'text-[var(--color-accent-ink)] underline underline-offset-2'
 
 // A link in an answer is model output, and the model reads test logs anyone can
 // write. An address that is not a safe http(s) URL is shown as plain text, and a

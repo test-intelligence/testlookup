@@ -132,7 +132,7 @@
     --color-bg-input:#eceef2; --color-bg-hover:#e6e9ee;
     --color-border:#d9dde4; --color-border-light:#c8cdd6;
     --color-text:#1a1d23; --color-text-secondary:#454a54; --color-text-muted:#5f6672; --color-text-faint:#676c75;
-    --color-accent:#2563eb; --color-accent-ink:#2563eb;
+    --color-accent:#2563eb; --color-accent-ink:#1d4ed8;
     --color-btn-primary-bg:#2563eb; --color-btn-primary-text:#ffffff;
     --status-passed:#1f7a48; --status-failed:#b3352c; --status-broken:#a05509; --status-skipped:#7b6806; --status-flaky:#6742ad;
     --color-purple:#6742ad; --color-cyan:#0e7490;
@@ -154,7 +154,7 @@
     --color-bg-input:#eeece7; --color-bg-hover:#e6e3dc;
     --color-border:#dbd7ce; --color-border-light:#cac5ba;
     --color-text:#26292e; --color-text-secondary:#45494f; --color-text-muted:#5f636a; --color-text-faint:#65686e;
-    --color-accent:#2f5fb3; --color-accent-ink:#2a56a5;
+    --color-accent:#2f5fb3; --color-accent-ink:#27509b;
     --color-btn-primary-bg:#2a56a5; --color-btn-primary-text:#ffffff;
     --status-passed:#1b673e; --status-failed:#a8333d; --status-broken:#984c00; --status-skipped:#6a6010; --status-flaky:#5f40a2;
     --color-purple:#5f40a2; --color-cyan:#0d6982;
@@ -305,6 +305,9 @@
     --color-purple-soft:   color-mix(in srgb, var(--color-purple) 14%, transparent);
     --color-purple-strong: color-mix(in srgb, var(--color-purple) 50%, transparent);
     --color-cyan-soft:     color-mix(in srgb, var(--color-cyan) 14%, transparent);
+    /* Issue 986: the two graph hues as TEXT (the hue itself is a mark: an icon, a dot, a border). */
+    --color-purple-ink: color-mix(in srgb, var(--color-purple) 75%, var(--color-text));
+    --color-cyan-ink:   color-mix(in srgb, var(--color-cyan) 75%, var(--color-text));
     --pattern-compute-grid:
       radial-gradient(circle at 1px 1px, var(--grid-dot) 1px, transparent 1px) 0 0 / 24px 24px;
 

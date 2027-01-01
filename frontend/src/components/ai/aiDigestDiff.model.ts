@@ -22,7 +22,7 @@ import type {
 import { formatDistanceStrict } from 'date-fns'
 import { fromNow } from '@/utils/formatters'
 import { decisionLabel } from '@/components/ui/statusVocabulary'
-import { engineName, engineWordsIn } from '@/content/labels'
+import { engineName, engineWordsIn, failureCategoryLabel, failureCategoryText, storedChangeLine } from '@/content/labels'
 
 export type DiffSectionId = 'provenance' | 'verdict' | 'categories' | 'clusters' | 'tests' | 'actions'
 
@@ -111,13 +111,14 @@ export const verdictWord = (value: string | null | undefined, empty = 'not decid
   value == null || value === '' ? empty : decisionLabel(value)
 
 /**
- * One line of the server's `ai_changes` for the screen. The server writes the verdict line with the stored
- * values ("Verdict GO -> NO_GO (risk 35 -> 72)"); only that line is reworded. Every other line carries a
- * root-cause or test name a person wrote, and is printed as it came.
+ * One line of the server's `ai_changes` for the screen. A summary stored before issue 1075 carries the stored
+ * values ("Verdict GO -> NO_GO (risk 35 -> 72)", "Baseline analysed by rules; current by llm.",
+ * "checkout total: INFRASTRUCTURE -> PRODUCT_BUG (confidence 60 -> 85)"); those three shapes read in the
+ * labels (`storedChangeLine`). Every other line carries a root-cause or test name a person wrote, and is
+ * printed as it came.
  */
 export function aiChangeText(line: string): string {
-  if (!/^Verdict\b/.test(line)) return line
-  return line.replace(/\b(NO[_-]?GO|CONDITIONAL[_-]GO|CONDITIONAL|GO)\b/g, (stored) => decisionLabel(stored))
+  return storedChangeLine(line)
 }
 
 /** `+3` / `-2` / `0`. */
@@ -277,7 +278,7 @@ function verdictModel(diff: AIDigestDiff): DiffVerdictModel | null {
 function categoryRows(diff: AIDigestDiff): DiffCategoryRow[] {
   return list(diff.categories?.changed)
     .filter((c) => c.delta !== 0)
-    .map((c) => ({ category: c.category, from: c.from, to: c.to, delta: c.delta, text: `${c.category} ${signed(c.delta)}` }))
+    .map((c) => ({ category: c.category, from: c.from, to: c.to, delta: c.delta, text: `${failureCategoryLabel(c.category)} ${signed(c.delta)}` }))
     .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta) || byText(a.category, b.category))
 }
 
@@ -321,7 +322,7 @@ function clusterGroups(diff: AIDigestDiff, mode: AIDiffMode): DiffClusterGroup[]
 }
 
 function refDetail(t: AIDiffTestRef): string {
-  return `${word(t.category, 'UNCATEGORIZED')}${t.confidence != null ? ` (confidence ${t.confidence})` : ''}`
+  return `${failureCategoryText(t.category)}${t.confidence != null ? ` (confidence ${t.confidence})` : ''}`
 }
 
 function refRow(t: AIDiffTestRef, group: 'added' | 'removed'): DiffTestRow {
@@ -342,7 +343,7 @@ function changeDetail(c: AIDiffTestChange): string {
   const parts: string[] = []
   const confidence = c.confidence ? `confidence ${c.confidence.from ?? '-'} -> ${c.confidence.to ?? '-'}` : ''
   if (c.category) {
-    parts.push(`${word(c.category.from, 'UNCATEGORIZED')} -> ${word(c.category.to, 'UNCATEGORIZED')}${confidence ? ` (${confidence})` : ''}`)
+    parts.push(`${failureCategoryText(c.category.from)} -> ${failureCategoryText(c.category.to)}${confidence ? ` (${confidence})` : ''}`)
   } else if (confidence) {
     parts.push(confidence)
   }

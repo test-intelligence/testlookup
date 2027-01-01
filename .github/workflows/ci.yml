@@ -1501,6 +1501,7 @@ jobs:
           tests/integration/test_migration_0306_postgres.py
           tests/integration/test_migration_0308_postgres.py
           tests/integration/test_migration_0315_postgres.py
+          tests/integration/test_migration_0324_postgres.py
           tests/integration/test_migration_0230_postgres.py
           tests/integration/test_workflow_default_service_postgres.py
           tests/integration/test_pipeline_compare_postgres.py

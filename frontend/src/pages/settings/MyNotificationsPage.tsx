@@ -152,7 +152,7 @@ function EventCheckboxes({
                   {policyContext.canChange && (
                     <>
                       {' · '}
-                      <Link to={POLICY_LINK_PATH} className="text-[var(--color-accent)] hover:underline">
+                      <Link to={POLICY_LINK_PATH} className="text-[var(--color-accent-ink)] hover:underline">
                         {POLICY_LINK_TEXT}
                       </Link>
                     </>
@@ -512,7 +512,7 @@ function HistoryPanel() {
       {!logs && error ? (
         <p role="alert" className="text-xs text-[var(--color-text-muted)]">
           {describeLoadError(error).message}{' '}
-          <button type="button" onClick={() => void refreshLogs()} className="text-[var(--color-accent)] hover:underline">Retry</button>
+          <button type="button" onClick={() => void refreshLogs()} className="text-[var(--color-accent-ink)] hover:underline">Retry</button>
         </p>
       ) : !logs ? (
         <LoadingSpinner size="sm" />
@@ -634,7 +634,7 @@ export default function MyNotificationsPage() {
       )}
       <p className="text-xs text-[var(--color-text-muted)]">
         For a daily or weekly summary by email, subscribe under{' '}
-        <Link to="/settings/digests" className="text-[var(--color-accent)] hover:underline">Digests &amp; views</Link>.
+        <Link to="/settings/digests" className="text-[var(--color-accent-ink)] hover:underline">Digests &amp; views</Link>.
       </p>
       <EmailReportContentCard />
       <ConsolidatedEmailCard />

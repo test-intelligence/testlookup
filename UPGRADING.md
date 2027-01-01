@@ -89,9 +89,16 @@ Nothing here needs a migration. Each item is a default or a name that a script, 
 - **API: the library health tag uses the bands of every other health score** (issue 992). The `tag` of the test library health answer is `Healthy` from 66, `At risk` from 33 and `Blocked` below. It was `Healthy` from 85, `Needs attention` from 70 and `At risk` below, so `Needs attention` is no longer sent and `At risk` now names the middle band.
 - **Web: Pipeline runs is in the sidebar** (issue 991), as a tab of **Ask AI**, or as its own item where Ask AI cannot run. It was under **Admin → AI**. The address `/agents` is unchanged.
 
+### Sentences and stored texts that changed (issue 1075)
+
+- **API key and scope refusals.** Clients that compare the whole `detail` of a 401 for an API key, of a scope 403, or of a role refusal must compare the new text or, better, the status code. The three key refusals keep their opening words, so a prefix match on "Invalid API key", "API key is inactive" or "API key has expired" still works. The `blocked_reason` of a test case's switched-off action changed from "Requires QA_LEAD or ADMIN" and "Insufficient permissions" to "Needs the QA Lead role or higher in this project" and "Your role in this project does not allow this action".
+- **Run comparison sentences.** The sentences in `diff.provenance.note`, `narrative.executive_summary` and `ai_changes` (run AI history diff, AI compare, run compare report) name engines, verdicts and categories by their labels ("Rules-Based", "No-Go", "Product bug") for comparisons made after the upgrade. A script that reads a stored value out of those sentences should read the structured fields beside them (`provenance.engine`, `verdict.from` and `verdict.to`, each test's `category`), which are unchanged. Reports stored before the upgrade keep their text.
+- **Migration `0324`** rewrites three stored texts and no data: the descriptions of the feature flags `suite_membership_legacy_writes` and `agent_principals`, and the hint of the audit protection's refusal, now "An administrator can turn the protection off under Admin > Security & access > Audit dashboard." A description an administrator changed is kept. If a script matches the old hint text ("Settings > Audit"), update it.
+- **CLI tables.** Scripts that parse the table output of `testlookup ai-history` or `compare-ai` should read `-o json`, where the engine keys are unchanged.
+
 ### Smaller changes to check
 
-- **Migration `0323`** adds the empty column `dismissed_at` to the table of follow-up work. No row is rewritten, and the downgrade drops the column.
+- **Migration `0325`** adds the empty column `dismissed_at` to the table of follow-up work. No row is rewritten, and the downgrade drops the column.
 - **Alerts for old failures end when you dismiss the failure.** A dead letter or failed follow-up work from before the upgrade keeps its alert until an administrator retries it or dismisses it with a reason: `POST /api/v1/admin/dlq/{entry_id}/dismiss`, `POST /api/v1/admin/maintenance/outbox/dismiss`. The web UI has no button for it.
 - **`POST /ws/events/{run_id}` refuses what it does not know.** A client that sends another event type or status, or a `test_result` without a status, now gets 422 where it got 202 and lost the result.
 - **Audit records are kept 2,557 days by default** (2,555 before), as compliance packs are. A number you saved yourself does not change.

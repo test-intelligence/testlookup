@@ -54,7 +54,7 @@ export default function AttributionPreview({ preview, fieldLabel, targetName }: 
               {preview.sample.map((run) => (
                 <Tr key={run.run_id} interactive={false}>
                   <Td className="whitespace-nowrap">
-                    <Link to={`/runs/${encodeURIComponent(run.run_id)}`} className="text-[var(--color-accent)] hover:underline">
+                    <Link to={`/runs/${encodeURIComponent(run.run_id)}`} className="text-[var(--color-accent-ink)] hover:underline">
                       {run.build_number || run.run_id.slice(0, 8)}
                     </Link>
                   </Td>

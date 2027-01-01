@@ -9,6 +9,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AIAnalysisCompareSection from './AIAnalysisCompareSection'
 import { aiCompare, HOSTILE, PREV_RUN_ID, RUN_ID } from './aiHistory.fixtures'
+import { STORED_VOCABULARIES, findStoredValues } from '@/test/storedValues'
+
+const categoryHits = (root: Element) =>
+  findStoredValues(root).filter((hit) => (STORED_VOCABULARIES.failureCategories as readonly string[]).includes(hit.value))
 
 const state = vi.hoisted(() => ({
   data: undefined as unknown,
@@ -61,10 +65,17 @@ describe('AIAnalysisCompareSection', () => {
     expect(baseline).toHaveTextContent('Build #238')
     // Issue 992: the one verdict vocabulary, never the stored value.
     expect(baseline.querySelector('[data-ai-compare-verdict]')).toHaveTextContent(/^Go$/)
+    // Issue 1075 (issue 986's remainder): the verdict is a word, so it reads the decision's ink, never its hue.
+    expect((baseline.querySelector('[data-ai-compare-verdict]') as HTMLElement).style.color).toBe('var(--status-passed-ink)')
+    expect((current.querySelector('[data-ai-compare-verdict]') as HTMLElement).style.color).toBe('var(--status-failed-ink)')
     // Issue 998: one name per engine.
     expect(baseline).toHaveTextContent('Rules-Based')
     expect(baseline).toHaveTextContent('deterministic')
-    expect(baseline).toHaveTextContent('INFRASTRUCTURE 6')
+    expect(baseline).toHaveTextContent('Infrastructure 6')
+    // Issue 1075: a category by its label on both sides and in the diff; the stored value is the chip's title.
+    expect(within(baseline).getByTitle('INFRASTRUCTURE')).toHaveTextContent(/^Infrastructure$/)
+    expect(current).toHaveTextContent('Product bug 5')
+    expect(categoryHits(section)).toEqual([])
     expect(current).toHaveTextContent('Target')
     expect(current.querySelector('[data-ai-compare-verdict]')).toHaveTextContent(/^No-Go$/)
     expect(current).toHaveTextContent('LLM (AI Agent) llama3.1')

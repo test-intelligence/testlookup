@@ -1,6 +1,6 @@
 {
-  "attested_at": "2027-01-01T03:43:07.239961+00:00",
-  "change_id": "ai-agent-audit-1051-1059",
+  "attested_at": "2027-01-01T06:04:39.453026+00:00",
+  "change_id": "ai-agent-audit-p0-llm-factory",
   "database_review": {
     "baselines": 0,
     "checks": {
@@ -13,7 +13,7 @@
     "verdict": "fail"
   },
   "eval_gate_run_id": null,
-  "eval_manifest_checksum": "80c6f1df1e1d1dffcd2df2d59fc7329a3cc85a203940fcb8ce2ca3b7b5c21eb9",
+  "eval_manifest_checksum": "1b25b713a20b7081c9fa5bbd66c25099af2b37c149788cc02d3c038f084f85d7",
   "gate_results": [
     {
       "agent_name": "AnalysisAgent",
@@ -260,7 +260,7 @@
   "watched_sources": {
     "backend/app/agents/reviewer_agent.py": "0c1da523250cfb83619662c7c0fc86d4b9451c71becafd1a0760871fdc494c02",
     "backend/app/services/agent_capability_registry.py": "cd7574054793b43c875b2210535005fe93eaf662fd2deb40b165dbd724922438",
-    "backend/app/services/llm_factory.py": "8d2e7e0db71bc641713ff0fcba93483ac6bb11600bce7f9467a9dd0b1b99d9a0",
+    "backend/app/services/llm_factory.py": "9b40b062ae1febeadcd8f45ee2934222302c676bc205f5f3ce6e54cdf42fd2dd",
     "backend/app/services/model_router.py": "65048cdf67c973ca7413acf0c7e4be61282476d657d9c3ce38036911ba8ac87d"
   }
 }

@@ -223,7 +223,7 @@ export function layoutWeek(weekDays: readonly CalendarDay[], releases: readonly 
 
 /** The bar's colour classes by phase status (the `--ui-*` tokens; a release chip is the accent). */
 export function itemTone(item: Pick<CalendarItem, 'kind' | 'status'>): string {
-  if (item.kind === 'release') return 'bg-[var(--color-accent-muted)] text-[var(--color-accent)] font-semibold'
+  if (item.kind === 'release') return 'bg-[var(--color-accent-muted)] text-[var(--color-accent-ink)] font-semibold'
   switch ((item.status ?? '').toLowerCase()) {
     case 'completed':
     case 'complete':

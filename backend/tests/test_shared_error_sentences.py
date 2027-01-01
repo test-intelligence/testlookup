@@ -173,7 +173,7 @@ def test_a_bare_status_phrase_typed_in_a_route_is_replaced(client, status_code, 
 @pytest.mark.parametrize("text", [
     "You do not have access to this release",
     "Release not found",
-    "API key has expired",
+    wording.API_KEY_EXPIRED_DETAIL,
     "Forbidden for a project-bound key: this route spans every project.",
 ])
 def test_a_refusal_that_gives_its_reason_is_left_as_it_was_raised(client, text):

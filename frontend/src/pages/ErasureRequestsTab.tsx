@@ -140,7 +140,7 @@ export function ErasureRequestsTab() {
                             </button>
                             <button
                               type="button"
-                              className="text-xs px-2 py-1 rounded text-[var(--ui-danger)] hover:underline"
+                              className="text-xs px-2 py-1 rounded text-[var(--ui-danger-ink)] hover:underline"
                               aria-label={declineLabel(row)}
                               onClick={() => openSection(row, 'decline')}
                             >

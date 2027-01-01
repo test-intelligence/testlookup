@@ -15,7 +15,7 @@ import uuid
 import httpx
 import pytest
 
-from conftest import connecting_transport
+from conftest import API_KEY_INACTIVE, connecting_transport
 from test_integrated_journeys import account, data
 
 pytestmark = [pytest.mark.live, pytest.mark.ephemeral]
@@ -130,7 +130,7 @@ def test_paused_upload_is_read_resumed_and_replayed_by_others(project, role_clie
             refused = writer.post(
                 "ingest/file", data={**form, "build_number": build + "-paused"}, files={"file": report}
             )
-            assert (refused.status_code, refused.json()["detail"]) == (401, "API key is inactive")
+            assert (refused.status_code, refused.json()["detail"]) == (401, API_KEY_INACTIVE)
             assert writer.get(receipt).status_code == 401
             refused_resume = writer.post(resume)
             assert refused_resume.status_code == 401

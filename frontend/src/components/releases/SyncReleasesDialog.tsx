@@ -173,7 +173,7 @@ export default function SyncReleasesDialog({ projectId, onClose, onDone, slot }:
               <Link
                 to="/settings/integrations"
                 onClick={onClose}
-                className="mt-1 inline-block font-medium text-[var(--color-accent)] hover:underline"
+                className="mt-1 inline-block font-medium text-[var(--color-accent-ink)] hover:underline"
               >
                 Open Admin → Integrations → Integrations
               </Link>

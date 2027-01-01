@@ -19,7 +19,7 @@ import type {
   TestHistoryAIChange,
   TestHistoryAIPoint,
 } from '@/types/aiTestHistory'
-import { engineName } from '@/content/labels'
+import { engineName, failureCategoryText } from '@/content/labels'
 
 /**
  * The engine's name for an `analysis_mode`: the one name per engine of `content/labels.ts` (issue 998), so
@@ -43,9 +43,12 @@ export function confidenceText(confidence: number | null | undefined): string {
   return confidence == null || !Number.isFinite(confidence) ? 'confidence not reported' : `${Math.round(confidence)}%`
 }
 
-/** The category as the API names it, or "uncategorized" for a null category. */
+/**
+ * The category in words ("Product bug" for `PRODUCT_BUG`; issue 1075), or "Uncategorized" for a null category.
+ * The stored value stays in the chip's `data-` attribute and title.
+ */
 export function categoryText(category: string | null | undefined): string {
-  return category?.trim() || 'uncategorized'
+  return failureCategoryText(category)
 }
 
 /**
@@ -110,7 +113,7 @@ export interface StripChip {
   testId: string
   category: string | null
   confidence: number | null
-  /** The chip's text: "PRODUCT_BUG 85%" / "uncategorized". */
+  /** The chip's text: "Product bug 85%" / "Uncategorized". */
   text: string
   /** `{run_label} - {category} {confidence} - {engine} {model}`. */
   title: string

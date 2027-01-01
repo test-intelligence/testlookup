@@ -15,7 +15,7 @@ import uuid
 
 import httpx
 import pytest
-from conftest import connecting_transport
+from conftest import API_KEY_INACTIVE, connecting_transport
 from mcp import ClientSession
 from mcp.client.sse import sse_client
 from test_integrated_journeys import account
@@ -226,8 +226,8 @@ def test_a_pipeline_key_and_an_agent_key_are_admitted_where_their_rules_say(
                 response(admin, "POST", agent_route + "/revoke", json={"reason": "Release journey finished"})
                 revoked = response(admin, "GET", agent_route)
                 assert (revoked["is_active"], revoked["active_key_count"]) == (False, 0)
-                assert answer(agent_key, "GET", tests) == (401, "API key is inactive")
-                assert answer(agent_key, "POST", "stream/ingest", json=NOT_A_RUN) == (401, "API key is inactive")
+                assert answer(agent_key, "GET", tests) == (401, API_KEY_INACTIVE)
+                assert answer(agent_key, "POST", "stream/ingest", json=NOT_A_RUN) == (401, API_KEY_INACTIVE)
                 assert cli("agent") == (EXIT_AUTH, [])
 
             # The project's own ledger holds what was done to the agent, each step by the administrator.

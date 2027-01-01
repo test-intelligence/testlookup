@@ -223,7 +223,7 @@ describe('FailureAnalysisPage — the category card follows the one taxonomy map
     expect(style).toContain('var(--color-text-muted)')
     expect(style).not.toContain('#')
     const share = unknown.lastElementChild as HTMLElement
-    expect(share.style.color).toBe('var(--ui-warning)')
+    expect(share.style.color).toBe('var(--ui-warning-ink)')
   })
 
   it("writes the active kind chip's count in --color-text, not the kind colour", async () => {

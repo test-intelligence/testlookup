@@ -180,7 +180,26 @@ class LLMCircuitBreaker:
                 _state_metric(scope, state)
                 return True
             if state == _STATE_HALF_OPEN:
+                # If the previous probe crashed or expired its 30s lease without
+                # closing or re-opening the circuit, allow a new probe instead of
+                # locking out the endpoint for the full STATE_TTL_S (480s).
+                won_probe = await _store(
+                    redis.set(
+                        scope.probe_key,
+                        "1",
+                        ex=HALF_OPEN_PROBE_S,
+                        nx=True,
+                    )
+                )
                 _state_metric(scope, state)
+                if won_probe:
+                    await _store(redis.expire(scope.state_key, STATE_TTL_S))
+                    logger.info(
+                        "LLM circuit HALF_OPEN re-probe provider=%s endpoint=%s",
+                        scope.provider,
+                        scope.scope_id,
+                    )
+                    return True
                 return False
             if state != _STATE_OPEN:
                 logger.warning(

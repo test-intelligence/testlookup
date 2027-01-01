@@ -154,7 +154,10 @@ async def test_streaming_context_filters_out_an_archived_project_key():
         await deps.get_streaming_api_key_context(db=db, x_api_key="raw-key")
 
     assert exc.value.status_code == 401
-    assert exc.value.detail == "Invalid API key"
+    assert exc.value.detail == (
+        "Invalid API key. Check that the whole key was sent in the X-API-Key header. If it was, the key no "
+        "longer exists: create a new one under Admin → Account → My API keys."
+    )
     key_query = str(db.execute.await_args_list[0].args[0])
     assert "api_keys.project_id IS NULL OR api_keys.project_id IN" in key_query
     assert "projects.is_active IS true" in key_query
