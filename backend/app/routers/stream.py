@@ -221,6 +221,7 @@ async def close_session(
 async def ingest_event_batch(
     batch: LiveEventBatch,
     x_session_token: str = Header(..., alias="X-Session-Token"),
+    db: AsyncSession = Depends(get_db),
 ):
     # Two-layer admission gate. Order matters: backpressure first so a
     # red-line Redis short-circuits the rate-limit Redis op too. The
@@ -237,7 +238,23 @@ async def ingest_event_batch(
     )
     if project_id is not None:
         await enforce_ingest_rate_limit(str(project_id))
-    return await stream_service.ingest_event_batch(batch, x_session_token)
+    response = await stream_service.ingest_event_batch(batch, x_session_token)
+    if stream_service.completes_run(batch.events):
+        # Retry the close even for a duplicate batch. Its first admission
+        # may have succeeded in Redis before the SQL transaction failed.
+        from app.services.cache_service import bump_analytics_epoch
+        from app.worker.downstream_dispatch import publish_staged_now
+
+        session_id = response.session_id
+        closed_project = await stream_service.close_session(
+            db, session_id, bound_project_id=project_id,
+        )
+        await db.commit()
+        if closed_project is not None:
+            await bump_analytics_epoch(closed_project)
+        await stream_service.finalize_closed_session_redis(session_id)
+        await publish_staged_now(db, run_id=session_id)
+    return response
 
 
 @router.post("/ingest", response_model=stream_service.LiveStreamIngestResponse, status_code=202)

@@ -1658,20 +1658,6 @@ async def ingest_event_batch(batch, x_session_token: str) -> LiveEventBatchRespo
         session_closed=session.status != "active",
     )
 
-    if completes_run(batch.events):
-        # A retried completion must finish the close even if an earlier
-        # attempt committed admission but lost its PostgreSQL transaction.
-        from app.services.cache_service import bump_analytics_epoch
-        from app.worker.downstream_dispatch import publish_staged_now
-
-        async with AsyncSessionLocal() as db:
-            closed_project = await close_session(db, str(session.id), bound_project_id=session.project_id)
-            await db.commit()
-            if closed_project is not None:
-                await bump_analytics_epoch(closed_project)
-            await finalize_closed_session_redis(str(session.id))
-            await publish_staged_now(db, run_id=str(session.id))
-
     # Slide the token's lifetime, but never past the age limit.
     await redis.expire(token_key, max(1, min(SESSION_TTL, int(remaining))))
     return LiveEventBatchResponse(accepted=accepted, run_id=batch.run_id, session_id=batch.session_id)
