@@ -8,7 +8,9 @@ other. An adapter also says what its columns are read as when nobody maps
 them (:attr:`Sheet.reads`), and what the file holds that no column does.
 
 A tool's file is told by what it holds, not by its name: an ``.xml`` file is
-the export of the tool whose outermost element it has (:data:`ROOTS`).
+the export of the tool whose outermost element it has (:data:`ROOTS`). An
+adapter refuses a file that has its outermost element and is another
+program's (:class:`NotThisTool`).
 
 Pure: nothing here reads or writes the database, and no log line is written.
 """
@@ -17,7 +19,7 @@ from __future__ import annotations
 
 import io
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import ModuleType
 from typing import Iterator, Mapping, Optional
 
@@ -27,7 +29,7 @@ from fastapi import HTTPException
 from app.core.test_library_vocab import IMPORT_XML_NO_CASE, IMPORT_XML_UNKNOWN, IMPORT_XML_UNREADABLE
 
 #: The outermost element of an XML file -> the adapter that reads it.
-ROOTS: dict[str, str] = {"suite": "testrail", "sections": "testrail"}
+ROOTS: dict[str, str] = {"suite": "testrail", "sections": "testrail", "project": "zephyr_scale"}
 #: What a parser raises for a file that is no XML, has a document type definition or an entity, or names an
 #: encoding nobody knows.
 PARSE_ERRORS = (SyntaxError, ValueError, LookupError)
@@ -60,6 +62,10 @@ class Sheet:
     left_out: list[str] = field(default_factory=list)
     #: Case number -> what the reader has to say about it. Filled as the rows are read.
     notes: dict[int, list[str]] = field(default_factory=dict)
+    #: What the tool is called, as a report names it.
+    label: str = ""
+    #: Column -> one of the tool's own words in it (``header_key``) -> what it is read as when nobody maps it.
+    words: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
 
 
 def type_like(text: str) -> Optional[str]:
@@ -95,17 +101,23 @@ def root_of(head: bytes) -> Optional[str]:
 
 
 def _adapter(root: Optional[str]) -> Optional[ModuleType]:
-    if ROOTS.get(root or "") == "testrail":
+    tool = ROOTS.get(root or "")
+    if tool == "testrail":
         from app.services import test_case_import_testrail
 
         return test_case_import_testrail
+    if tool == "zephyr_scale":
+        from app.services import test_case_import_zephyr_scale
+
+        return test_case_import_zephyr_scale
     return None
 
 
 def refuse_unknown(head: bytes) -> None:
     """422 when the start of an ``.xml`` upload already shows that no adapter reads it.
 
-    A start that ends before the outermost element says nothing, and is let through."""
+    A start that ends before the outermost element says nothing, and is let through. So is one whose outermost
+    element an adapter reads: whether the file is that tool's is judged when the whole of it is read."""
     try:
         root = root_of(cleaned(head))
     except Unreadable:
@@ -129,8 +141,7 @@ def open_sheet(content: bytes) -> Sheet:
         raise HTTPException(status_code=422, detail=IMPORT_XML_UNREADABLE) from None
     except NotThisTool:
         raise HTTPException(status_code=422, detail=IMPORT_XML_UNKNOWN) from None
-    return Sheet(tool=sheet.tool, reads=sheet.reads, rows=_guarded(sheet.rows), left_out=sheet.left_out,
-                 notes=sheet.notes)
+    return replace(sheet, rows=_guarded(sheet.rows))
 
 
 def _guarded(rows: Iterator[list[str]]) -> Iterator[list[str]]:

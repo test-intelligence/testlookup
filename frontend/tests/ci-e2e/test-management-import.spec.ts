@@ -23,7 +23,8 @@
  *    several feature files chosen together go the same way, and a mixed choice says why it does not;
  *  - TM-1 I5: a TestRail XML export is shown as its cases, with what TestRail's columns were read as and which were
  *    not imported; "Update existing cases" updates the case that an earlier import made, with no ID or Version help;
- *    an XML file that is no TestRail export says so in the section.
+ *    an XML file that is no TestRail export says so in the section. A Zephyr Scale XML export is shown the same way,
+ *    under its own name: its key finds a case again, and its word for a priority is said with what it was read as.
  *
  * Harness: `tests/lib/rollout.ts` (fail closed, pinned clock). Fixtures: `importWorld()` (`fixtures-test-library.ts`).
  */
@@ -46,6 +47,10 @@ import {
   CASE_DIFFERS, SHARED_CASE_ID, TESTRAIL_FILE, TESTRAIL_FOLDERS, TESTRAIL_NOT_IMPORTED, TESTRAIL_READ, TESTRAIL_TEXT, TESTRAIL_TEXT_UPSERT,
   TESTRAIL_XML, testrailAnswer,
 } from '../visual/production/fixtures-testrail-import'
+import {
+  WRONG_PASSWORD_CASE_ID, ZEPHYR_CASE_DIFFERS, ZEPHYR_FILE, ZEPHYR_FOLDERS, ZEPHYR_LEFT_OUT, ZEPHYR_NOT_IMPORTED, ZEPHYR_PICTURE, ZEPHYR_READ,
+  ZEPHYR_READ_VALUES, ZEPHYR_TEXT, ZEPHYR_TEXT_UPSERT, ZEPHYR_XML, zephyrAnswer,
+} from '../visual/production/fixtures-zephyr-scale-import'
 import {
   CASE_IMPORTS_API,
   CASES_API,
@@ -324,8 +329,41 @@ test('TM-1 I5 a TestRail export is shown as its cases with what its columns were
   assertHermetic(api, errors)
 })
 
-test('TM-1 I5 an XML file that is no TestRail export says so in the section', async ({ page }) => {
-  const sentence = "This XML file is not a TestRail export of test cases. Of XML files, the import reads the one that TestRail's Export to XML writes."
+test('TM-1 I5 a Zephyr Scale export is shown under its own name, with its word for a priority, and updates the case it made before', async ({ page }) => {
+  const { world, api, errors } = await open(page, 'TESTER', { answer: (mode, applied) => zephyrAnswer(mode, applied) })
+  await importButton(page).click()
+  const form = section(page)
+  await expect(form).toContainText('CSV (UTF-8), Excel or an XML export of TestRail or Zephyr Scale, up to 50 MB and 50,000 rows')
+  await form.locator('[data-import-file]').setInputFiles({ name: ZEPHYR_FILE, mimeType: 'text/xml', buffer: Buffer.from(ZEPHYR_XML, 'utf8') })
+  await expect(form.locator('[data-import-summary]')).toHaveText('4 rows: 3 to create · 1 duplicate · 0 invalid')
+  await expect(form.locator('[data-import-headers] p')).toHaveText([ZEPHYR_TEXT, ZEPHYR_READ, ZEPHYR_READ_VALUES, ZEPHYR_LEFT_OUT, ZEPHYR_NOT_IMPORTED])
+  await expect(form.locator('[data-import-folders]')).toHaveText(ZEPHYR_FOLDERS)
+  await expect(form.locator('[data-import-row="1"]')).toContainText(ZEPHYR_PICTURE)
+  await expect(form.locator('[data-import-row="3"]')).toContainText(ZEPHYR_CASE_DIFFERS)
+  // Normal is Zephyr Scale's word: the step shows what it is read as, and anybody can say otherwise.
+  await form.getByRole('button', { name: 'Map columns and values' }).click()
+  await expect(form.getByLabel('Import the column Owner (Zephyr Scale) as')).toBeVisible()
+  await form.getByRole('button', { name: 'Show all columns and values', exact: true }).click()
+  await expect(form.getByLabel('Import the priority Normal as').locator('option:checked')).toHaveText('Medium')
+  await form.locator('[data-import-mapping]').getByRole('button', { name: 'Hide', exact: true }).click()
+
+  await form.getByRole('radio', { name: /^Update existing cases/ }).check()
+  await expect(form.locator('[data-import-summary]')).toHaveText('4 rows: 3 to create · 1 to update · 0 unchanged · 0 conflicts · 0 duplicates · 0 invalid')
+  await expect(form.locator('[data-import-headers] p').first()).toHaveText(ZEPHYR_TEXT_UPSERT)
+  await expect(form.locator('[data-import-upsert-help]')).toHaveCount(0)
+
+  await form.getByRole('button', { name: 'Update 1 and add 3 cases', exact: true }).click()
+  await expect(form.locator('[data-import-summary]')).toHaveText('3 cases imported as Draft. 1 case updated.')
+  await expect(form.locator('[data-import-headers] p')).toHaveText([ZEPHYR_LEFT_OUT, ZEPHYR_NOT_IMPORTED])
+  await networkQuiet(page, api)
+  expect(importPosts(world).map((one) => (one.body as { fileName: string }).fileName)).toEqual(Array(3).fill(ZEPHYR_FILE))
+  await form.getByRole('button', { name: 'Sign in with a wrong password', exact: true }).click()
+  await expect.poll(() => new URL(page.url()).searchParams.get('case')).toBe(WRONG_PASSWORD_CASE_ID)
+  assertHermetic(api, errors)
+})
+
+test('TM-1 I5 an XML file that is no export the import reads says so in the section', async ({ page }) => {
+  const sentence = 'This XML file is not an export of test cases that the import reads. Of XML files, it reads the ones that Export to XML writes in TestRail and in Zephyr Scale.'
   const { api, errors } = await open(page, 'TESTER', { refuse: { status: 422, detail: sentence } })
   await importButton(page).click()
   const form = section(page)

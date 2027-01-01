@@ -223,7 +223,7 @@ describe('a large file', () => {
         { name: 'TestRail ID', state: 'read', reads_as: 'External Ref' }, { name: 'Title', state: 'read', reads_as: 'Title' },
         { name: 'Section', state: 'read', reads_as: 'Folder path' }, { name: 'Estimate', state: 'unknown', reads_as: null },
       ],
-      targets: ['Title', 'External Ref', 'Folder path'], values: [],
+      targets: ['Title', 'External Ref', 'Folder path'], values: [], tool: 'TestRail',
     } as CaseImport['mapping_report']
     const left = (over: Partial<CaseImport>) => checked({
       mode: 'upsert', summary: { ...ZERO, rows: 12000, create: 1, update: 11999 },

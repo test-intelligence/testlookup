@@ -286,4 +286,4 @@ def read(content: bytes) -> Sheet:
                 notes[number] = said
             yield row
 
-    return Sheet(tool=TOOL, reads=READS, rows=rows(), left_out=list(found.left_out), notes=notes)
+    return Sheet(tool=TOOL, label=LABEL, reads=READS, rows=rows(), left_out=list(found.left_out), notes=notes)

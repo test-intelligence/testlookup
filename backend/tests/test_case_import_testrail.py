@@ -328,8 +328,8 @@ JUNIT = '<?xml version="1.0"?><testsuites><testsuite name="s" tests="1"><testcas
 
 
 @pytest.mark.parametrize("content", [
-    JUNIT, "<testsuite/>", "<project><testcases/></project>", "<cases><case><title>T</title></case></cases>",
-    "<Suite><sections/></Suite>",
+    JUNIT, "<testsuite/>", "<testCases><testCase><name>T</name></testCase></testCases>",
+    "<cases><case><title>T</title></case></cases>", "<Suite><sections/></Suite>", "<Project><testCases/></Project>",
 ])
 def test_an_xml_file_that_is_no_testrail_export_is_refused_as_that(content):
     assert refusal(content) == v.IMPORT_XML_UNKNOWN
@@ -410,7 +410,8 @@ def test_more_cases_than_the_direct_import_takes_go_to_the_background():
 def test_the_name_of_the_file_says_xml_and_what_it_holds_says_whose():
     assert [reader.format_of(name) for name in ("suite.xml", "Suite.XML", "a.b.xml")] == ["xml", "xml", "xml"]
     assert v.XML in v.IMPORT_FORMATS and vocab.MEDIA_TYPES[v.XML] == "application/xml"
-    assert set(tools.ROOTS) == set(testrail.ROOTS) and set(tools.ROOTS.values()) == {testrail.TOOL}
+    # Its own outermost elements, and no other tool's (test_case_import_zephyr_scale.py holds the whole table).
+    assert {root for root, tool in tools.ROOTS.items() if tool == testrail.TOOL} == set(testrail.ROOTS)
     assert (tools.root_of(EXPORT), tools.root_of(DOCUMENTED), tools.root_of(JUNIT.encode())) == ("suite", "sections", "testsuites")
 
 

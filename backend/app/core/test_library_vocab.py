@@ -269,7 +269,11 @@ CASE_SEVERITIES: tuple[str, ...] = ("blocker", "critical", "major", "minor", "tr
 AUTOMATION_STATUSES: tuple[str, ...] = ("not_automated", "in_progress", "automated", "broken")
 #: = ``test_management_exports._excel_text``'s prefixes (pinned).
 FORMULA_PREFIXES: tuple[str, ...] = ("=", "+", "-", "@", "\t", "\r")
-IMPORT_NOT_A_FILE = "Upload a .csv, .xlsx or .feature file, a TestRail .xml export, or a .zip of feature files."
+#: TM-1 I5: the tools whose XML export of test cases the import reads, as a sentence names them.
+IMPORT_XML_TOOLS: tuple[str, ...] = ("TestRail", "Zephyr Scale")
+IMPORT_NOT_A_FILE = (
+    "Upload a .csv, .xlsx or .feature file, an .xml export of TestRail or Zephyr Scale, or a .zip of feature files."
+)
 #: TM-1 I3: the refusal of a file that only the background import takes: ``{"code": ..., "message": ...}``.
 IMPORT_TOO_LARGE_CODE = "import_too_large"
 IMPORT_IN_BACKGROUND = (
@@ -297,12 +301,13 @@ IMPORT_XLSX_TOO_BIG = f"The workbook expands to more than 50 MB. {IMPORT_IN_BACK
 #: TM-1 I5: an ``.xml`` file is the export of another tool.
 IMPORT_XML_UNREADABLE = "The file could not be read as XML."
 IMPORT_XML_UNKNOWN = (
-    "This XML file is not a TestRail export of test cases. Of XML files, the import reads the one that "
-    "TestRail's Export to XML writes."
+    "This XML file is not an export of test cases that the import reads. Of XML files, it reads the ones that "
+    "Export to XML writes in TestRail and in Zephyr Scale."
 )
 IMPORT_XML_NO_CASE = "The file has no test case."
 IMPORT_TOOL_NO_STEP_TEXT = "A step with an expected result and no text of its own was left out."
 IMPORT_TOOL_STEPS_TWICE = "The case has its steps as separate steps and as one text: the text was left out."
+IMPORT_TOOL_PICTURE = "A picture in the text of the case was left out: the file has only its address."
 #: Mirrored in ``frontend/src/pages/test-management/importCasesModel.ts`` (G-E),
 #: pinned by ``tests/test_import_template_parity.py``.
 IMPORT_TEMPLATE_HEADERS: tuple[str, ...] = (
