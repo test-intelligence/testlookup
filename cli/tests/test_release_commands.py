@@ -8,6 +8,7 @@ Frozen here (README: "Release gate exit codes"):
 from __future__ import annotations
 
 import json
+import re
 
 import httpx
 import pytest
@@ -266,5 +267,6 @@ def test_a_command_that_took_only_format_takes_output(monkeypatch, command):
 ])
 def test_a_command_that_took_only_json_takes_output(command):
     """Issue 635: the README says every command that prints data takes ``-o``; these nine did not."""
-    shown = _run(*command, "--help").output
+    # Typer forces colours when GITHUB_ACTIONS is set, and they split the option name.
+    shown = re.sub(r"\x1b\[[0-9;]*m", "", _run(*command, "--help").output)
     assert "--output" in shown and "--json" in shown
