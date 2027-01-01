@@ -234,9 +234,11 @@ export default function ReleaseGatePage() {
   const linkedRelease = isRestorableReleaseId(linked) && linked !== 'unattributed' ? linked : null
   const scopedRelease = useReleaseScope()
   const releaseId = linkedRelease ?? scopedRelease
+  // The top bar keeps its own release in `?release=` too: that one is not a link's.
+  const fromLink = linkedRelease !== null && linkedRelease !== scopedRelease
   const { data: releaseGate, error: releaseGateError } = useReleaseGate(releaseId)
   const releaseStrip = releaseId ? (
-    <ReleaseVerdictStrip releaseId={releaseId} linked={linkedRelease !== null} gate={releaseGate} error={releaseGateError} />
+    <ReleaseVerdictStrip releaseId={releaseId} linked={fromLink} gate={releaseGate} error={releaseGateError} />
   ) : null
 
   const { data: recentRunsData } = useRuns({ page: 1, size: 10 })

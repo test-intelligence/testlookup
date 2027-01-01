@@ -1293,6 +1293,23 @@ describe('ReleaseGatePage — the band policy and the top-bar release (W11)', ()
     expect(document.querySelector('[data-release-verdict-strip]')).toHaveTextContent('The linked release · release gate: Go')
   })
 
+  it('a release picked in the top bar stays "(top bar)" when the picker puts it in the address', async () => {
+    const PICKED = '11111111-1111-4111-8111-111111111111'
+    const { useReleaseCouncil } = await import('@/hooks/useReleaseCouncil')
+    ;(useReleaseCouncil as ReturnType<typeof vi.fn>).mockReturnValue({ council: flooredDecision(), isLoading: false, isError: false, refresh: vi.fn() })
+    releaseScope.releaseId = PICKED
+    releaseGateRead.useReleaseGate.mockReturnValue({ data: { release_id: PICKED, verdict: 'GO', decided_at: HOURS_AGO_2(), blocking_reasons: [] }, error: undefined })
+    render(
+      <MemoryRouter initialEntries={[`/release-gate/run-1?release=${PICKED}`]}>
+        <Routes>
+          <Route path="/release-gate/:runId" element={<ReleaseGatePage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByRole('heading', { name: 'Recommendation' })).toBeInTheDocument()
+    expect(document.querySelector('[data-release-verdict-strip]')).toHaveTextContent('The top-bar release · release gate: Go')
+  })
+
   it('a viewer reads the release verdict but gets no "Open release" link (D-118: QA engineer and above)', async () => {
     useAuthStore.setState({ user: { id: 'viewer', role: 'VIEWER' } as never })
     releaseScope.releaseId = 'rel-11'
