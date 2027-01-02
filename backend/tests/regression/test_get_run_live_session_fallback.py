@@ -29,9 +29,15 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 
-def _scalar_result(value):
+def _run_result(value):
     res = MagicMock()
-    res.scalar_one_or_none = MagicMock(return_value=value)
+    res.first.return_value = value
+    return res
+
+
+def _live_result(value):
+    res = MagicMock()
+    res.scalar_one_or_none.return_value = value
     return res
 
 
@@ -54,8 +60,8 @@ async def test_get_run_returns_none_when_neither_table_has_the_id():
 
     db = AsyncMock()
     db.execute = AsyncMock(side_effect=[
-        _scalar_result(None),  # TestRun lookup
-        _scalar_result(None),  # LiveSession lookup
+        _run_result(None),  # TestRun lookup
+        _live_result(None),  # LiveSession lookup
     ])
     result = await get_run_with_release(db, uuid.uuid4())
     assert result is None
@@ -74,13 +80,14 @@ async def test_get_run_falls_back_to_live_session_when_test_run_missing():
     # ``execute`` is called in this exact order: TestRun lookup,
     # LiveSession lookup, then fetch_release_map / project_map /
     # run_seq_map round-trips. Patch the helpers so we only need
-    # to stub the two scalar lookups.
+    # to stub the two lookups.
     db.execute = AsyncMock(side_effect=[
-        _scalar_result(None),     # TestRun → None triggers fallback
-        _scalar_result(live),     # LiveSession found
+        _run_result(None),     # TestRun → None triggers fallback
+        _live_result(live),    # LiveSession found
     ])
 
-    with patch("app.services.runs_service.fetch_release_map",
+    with patch("app.streams.live_run_state.RedisLiveRunState.for_runs", AsyncMock(return_value={})), \
+         patch("app.services.runs_service.fetch_release_map",
                AsyncMock(return_value={})), \
          patch("app.services.runs_service.fetch_project_name_map",
                AsyncMock(return_value={str(project_id): "GoogleSearch"})), \
@@ -98,6 +105,10 @@ async def test_get_run_falls_back_to_live_session_when_test_run_missing():
     assert result.get("release_name") is None
     assert result["project_name"] == "GoogleSearch"
     assert result["run_seq"] == 7
+    assert result["total_tests"] == 0
+    assert result["planned_tests"] == 10
+    assert result["passed_after_failure_tests"] == 0
+    assert result["failed_after_pass_tests"] == 0
     # Aggregates start at zero — the drainer will overwrite them once
     # it fires. A non-zero default would confuse the UI into showing
     # fake pass/fail counts.
@@ -129,7 +140,7 @@ async def test_get_run_prefers_real_test_run_over_live_session():
 
     db = AsyncMock()
     db.execute = AsyncMock(side_effect=[
-        _scalar_result(real_run),  # First lookup hits — no fallback fires.
+        _run_result((real_run, 3, 1)),  # First lookup hits — no fallback fires.
     ])
 
     with patch("app.services.runs_service.fetch_release_map",
@@ -147,3 +158,5 @@ async def test_get_run_prefers_real_test_run_over_live_session():
     # Asserting indirectly via the build_number that only the real row carries.
     assert result["build_number"] == "b-real"
     assert result["trigger_source"] == "ci"
+    assert result["passed_after_failure_tests"] == 3
+    assert result["failed_after_pass_tests"] == 1

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import uuid
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta, timezone
@@ -41,6 +40,7 @@ from app.models.postgres import (
     TestStepRun,
 )
 from app.services.flaky_step_flip import StepFlipReport, compute_step_flips
+from app.services.rerun_evidence import FAILURES, PREVIOUS_STATUS, previous_status, rerun_fields
 from app.services.run_time import run_time_column
 
 # Step status vocab (strict TestStatus values, see ingestion._map_step_status).
@@ -816,19 +816,77 @@ async def list_project_runs(
     run_seq_map = await fetch_run_seq_map(db, run_ids)
     suite_map = await fetch_run_suites_map(db, run_ids)
     pages = -(-total // size)
-    return (
-        enrich_runs_with_release(
-            runs, release_map, project_map,
-            run_seq_map=run_seq_map, suite_map=suite_map,
-        ),
-        total,
-        pages,
+    items = enrich_runs_with_release(
+        runs, release_map, project_map,
+        run_seq_map=run_seq_map, suite_map=suite_map,
     )
+    await _live_run_counts(db, items)
+    return items, total, pages
+
+
+async def _live_run_counts(db: AsyncSession, items: list[dict]) -> None:
+    """Overlay progress only on authorised response rows, never on tracked SQL objects."""
+    active = {
+        str(row["id"]): row for row in items
+        if row.get("status") == LaunchStatus.IN_PROGRESS
+        and (row.get("trigger_source") == "live_stream" or row.get("ingestion_source") == "live")
+    }
+    if not active:
+        return
+    from app.models.postgres import LiveSession
+    from app.streams.live_run_state import RedisLiveRunState
+
+    states = await RedisLiveRunState.for_runs(list(active))
+    missing = []
+    for run_id, row in active.items():
+        state = states.get(run_id)
+        if state and state.get("project_id") == str(row["project_id"]):
+            for outcome in ("passed", "failed", "skipped", "broken", "unknown"):
+                row[outcome + "_tests"] = state.get(outcome, 0)
+            row["total_tests"] = state["total"]
+            row["pass_rate"] = state["pass_rate"]
+            row["planned_tests"] = state.get("planned_tests")
+        else:
+            # Older stubs held the announced plan in total_tests. Use the
+            # last drained counters, and recover the plan in one page read.
+            executed = sum(row.get(key + "_tests") or 0 for key in ("passed", "failed", "broken"))
+            row["total_tests"] = executed + (row.get("skipped_tests") or 0) + (row.get("unknown_tests") or 0)
+            row["pass_rate"] = round((row.get("passed_tests") or 0) / executed * 100, 2) if executed else None
+            if "planned_tests" not in row:
+                missing.append(uuid.UUID(run_id))
+    if missing:
+        plans = await db.execute(
+            select(LiveSession.id, LiveSession.project_id, LiveSession.total_tests)
+            .where(LiveSession.id.in_(missing), LiveSession.status == "active")
+        )
+        for run_uuid, project_id, plan in plans.all():
+            item = active[str(run_uuid)]
+            if str(project_id) == str(item["project_id"]):
+                item["planned_tests"] = plan or None
 
 
 async def get_run_with_release(db: AsyncSession, run_id: uuid.UUID):
-    run = (await db.execute(select(TestRun).where(TestRun.id == run_id))).scalar_one_or_none()
-    if not run:
+    live = None
+    # A run-scoped aggregate without GROUP BY always returns one row, even
+    # with no retries. Read both counters alongside the run, independently
+    # of test pagination and without another database round trip.
+    earlier = TestCase.source_extensions[PREVIOUS_STATUS].as_string()
+    reruns = (
+        select(
+            func.count().filter(TestCase.status == "PASSED", earlier.in_(FAILURES)).label("passed"),
+            func.count().filter(TestCase.status.in_(FAILURES), earlier == "PASSED").label("failed"),
+        )
+        .where(TestCase.test_run_id == run_id, TestCase.is_flaky_run.is_(True))
+        .subquery()
+    )
+    row = (await db.execute(
+        select(TestRun, reruns.c.passed, reruns.c.failed)
+        .join(reruns, true())
+        .where(TestRun.id == run_id)
+    )).first()
+    if row is not None:
+        run, passed_after_failure, failed_after_pass = row
+    else:
         # Live-session fallback: a brand-new live session that hasn't
         # drained any events yet has a LiveSession row but no TestRun
         # row — the drainer only creates the TestRun on first non-empty
@@ -849,6 +907,7 @@ async def get_run_with_release(db: AsyncSession, run_id: uuid.UUID):
         if live is None:
             return None
         run = _synthesize_run_from_live_session(live)
+        passed_after_failure = failed_after_pass = 0
     release_map = await fetch_release_map(db, [run_id])
     project_ids = [run.project_id] if run.project_id else []
     project_map = await fetch_project_name_map(db, project_ids)
@@ -858,10 +917,15 @@ async def get_run_with_release(db: AsyncSession, run_id: uuid.UUID):
         [run], release_map, project_map,
         run_seq_map=run_seq_map, suite_map=suite_map,
     )[0]
+    if live is not None:
+        detail["planned_tests"] = live.total_tests or None
+    await _live_run_counts(db, [detail])
     # The live test-list route deliberately includes Redis-buffered cases.
     # A verdict consumer needs a count that can only come from committed rows.
     if (run.ingestion_source in ("live", "unknown") or run.trigger_source == "live_stream") and run.status != LaunchStatus.IN_PROGRESS:
         detail["result_projection"] = await _result_projection(db, run)
+    detail["passed_after_failure_tests"] = passed_after_failure
+    detail["failed_after_pass_tests"] = failed_after_pass
     return detail
 
 
@@ -905,7 +969,7 @@ def _synthesize_run_from_live_session(live) -> "TestRun":
         trigger_source="live_stream",
         ingestion_source="live",
         status=LaunchStatus.IN_PROGRESS,
-        total_tests=int(getattr(live, "total_tests", 0) or 0),
+        total_tests=0,
         passed_tests=0,
         failed_tests=0,
         skipped_tests=0,
@@ -972,8 +1036,10 @@ async def list_run_test_cases(
         # unreachable also lands here: the stored rows, never a 500.
         return await paginate_query(db, ordered, page, size)
 
+    from app.services.ingestion import make_test_fingerprint
+
     by_fingerprint = {
-        hashlib.md5(f"{row['test_name']}:{row['class_name'] or ''}".encode()).hexdigest(): row
+        make_test_fingerprint(row["test_name"], row["class_name"]): row
         for row in buffered
     }
     stored_page, total, stored = await _stored_page_total_and_fingerprints(
@@ -1241,6 +1307,8 @@ async def _live_buffer_rows(
     # replaces an earlier one here BEFORE the filters below are applied.
     # Filtered per execution, ``status=FAILED`` listed a test whose newer
     # buffered execution had passed.
+    from app.services.ingestion import make_test_fingerprint
+
     newest: dict[str, dict] = {}
     for ev in events:
         if ev.get("event_type") and ev.get("event_type") != "test_result":
@@ -1249,7 +1317,7 @@ async def _live_buffer_rows(
             continue
         test_name = ev.get("test_name") or ""
         class_name = ev.get("class_name") or ""
-        fp = hashlib.md5(f"{test_name}:{class_name}".encode()).hexdigest()
+        fp = make_test_fingerprint(test_name, class_name)
         ts_ms = ev.get("timestamp_ms")
         try:
             created = (
@@ -1259,8 +1327,9 @@ async def _live_buffer_rows(
         except Exception:
             created = datetime.now(timezone.utc)
         dur = ev.get("duration_ms")
+        result = live_test_status(ev)
         newest[fp] = {
-            "id": uuid.uuid5(uuid.NAMESPACE_URL, f"{run_id}:{fp}"),
+            "id": uuid.uuid5(run_id, fp),
             "test_run_id": run_id,
             "test_name": test_name,
             # What the drainer will store, not the client's own strings: a
@@ -1269,7 +1338,8 @@ async def _live_buffer_rows(
             # names no suite is in the session's.
             "suite_name": live_test_suite(ev, session_suite),
             "class_name": class_name or None,
-            "status": live_test_status(ev),
+            "status": result,
+            **rerun_fields(newest.get(fp), result),
             "duration_ms": int(dur) if isinstance(dur, (int, float)) else None,
             "severity": None,
             "feature": None,
@@ -1549,6 +1619,9 @@ def build_enriched_test_case_detail(test_case: TestCase, step_tree: dict) -> dic
         "suite_name": test_case.suite_name,
         "class_name": test_case.class_name,
         "status": test_case.status,
+        "previous_status": previous_status(getattr(test_case, "source_extensions", None)),
+        "retry_count": getattr(test_case, "retry_count", None),
+        "is_flaky_run": getattr(test_case, "is_flaky_run", None),
         "duration_ms": test_case.duration_ms,
         # EXEC-01: when the test ran and how its time split (None when the
         # report or live stream did not say; never 0 for "unknown").
@@ -1617,6 +1690,7 @@ def build_enriched_test_case_detail(test_case: TestCase, step_tree: dict) -> dic
         },
         "execution": {
             "status": test_case.status,
+            "previous_status": flat["previous_status"],
             "duration_ms": test_case.duration_ms,
             **_execution_timing(test_case),
             "retry_count": getattr(test_case, "retry_count", None),

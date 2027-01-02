@@ -15,6 +15,8 @@ from datetime import datetime, timezone
 from collections.abc import Mapping
 from typing import Any, Optional
 
+from redis.exceptions import RedisError
+
 from app.db.redis_client import get_redis
 from app.streams import LIVE_ACTIVE_SET, LIVE_STATE_KEY
 
@@ -223,6 +225,26 @@ class RedisLiveRunState:
         return cls._deserialise(raw)
 
     @classmethod
+    async def for_runs(cls, run_ids: list[str]) -> dict[str, dict]:
+        """Read just this page's run hashes in one round trip. Missing rows use SQL."""
+        try:
+            pipe = get_redis().pipeline(transaction=False)
+            for run_id in run_ids:
+                pipe.hgetall(_STATE_KEY(run_id))
+            rows = await pipe.execute(raise_on_error=False)
+        except (RedisError, OSError, RuntimeError) as exc:
+            logger.warning("Live run counters unavailable: %s", type(exc).__name__)
+            return {}
+        states = {}
+        for run_id, row in zip(run_ids, rows):
+            if isinstance(row, dict) and row.get("run_id") == run_id:
+                try:
+                    states[run_id] = cls._deserialise(row)
+                except (TypeError, ValueError):
+                    logger.warning("Invalid live counters for run %s", run_id)
+        return states
+
+    @classmethod
     async def get_all_active(cls) -> list[dict]:
         """Return state dicts for all currently active runs."""
         redis = get_redis()
@@ -259,6 +281,7 @@ class RedisLiveRunState:
         pipe = redis.pipeline(transaction=True)
         pipe.hset(key, mapping={
             "status":       "completed",
+            "current_test": "",
             "last_event_at": datetime.now(timezone.utc).isoformat(),
         })
         pipe.expire(key, 3600)
@@ -266,10 +289,7 @@ class RedisLiveRunState:
         await pipe.execute()
 
         state = await cls.get(run_id)
-        logger.info(
-            "Live run completed: %s pass_rate=%.1f%%",
-            run_id, state.get("pass_rate", 0) if state else 0,
-        )
+        logger.info("Live run completed: %s pass_rate=%s", run_id, (state or {}).get("pass_rate"))
         return state
 
     @classmethod
@@ -306,17 +326,11 @@ class RedisLiveRunState:
         # Computed pass_rate
         completed = result.get("passed", 0) + result.get("failed", 0) + result.get("broken", 0)
         result["pass_rate"] = (
-            round((result.get("passed", 0) / completed * 100), 2) if completed else 0.0
+            round((result.get("passed", 0) / completed * 100), 2) if completed else None
         )
-        # Ensure total >= completed count.
-        # When no pre-announced total was given (total=0 at start), total stays 0
-        # in Redis but the UI needs it to reflect tests seen so far.
-        # When a pre-announced total IS given (e.g. 100), max() keeps it unchanged
-        # until completed count surpasses it (shouldn't happen, but safe).
-        # ``unknown`` is included so an uninterpretable result cannot be
-        # silently dropped from the run's total the way it was before.
-        all_completed = (result.get("passed", 0) + result.get("failed", 0)
-                         + result.get("skipped", 0) + result.get("broken", 0)
-                         + result.get("unknown", 0))
-        result["total"] = max(result.get("total", 0), all_completed)
+        # The hash's historical "total" field stores the runner's estimate.
+        # Preserve that wire format for open sessions across an upgrade.
+        if result.get("status") != "completed":
+            result["planned_tests"] = result.get("total") or None
+        result["total"] = completed + result.get("skipped", 0) + result.get("unknown", 0)
         return result

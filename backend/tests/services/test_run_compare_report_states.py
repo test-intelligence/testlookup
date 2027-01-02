@@ -80,3 +80,20 @@ async def test_a_failure_says_why_and_a_new_request_clears_it(db, pair):
     row.status = "failed"
     await db.flush()
     assert "failed" in (await compare.get_cached_report(db, **pair))["message"]
+
+
+async def test_only_workers_resume_an_existing_request_and_a_late_failure_preserves_success(db, pair):
+    assert await compare.mark_queued(db, **pair, compare_payload=VERIFIED) is None
+    # The normalized suite, not the original spelling, identifies the claim.
+    same = {**pair, "suite_name": " smoke "}
+    pending = await compare.mark_queued(db, **same, compare_payload=VERIFIED)
+    assert pending["status"] == "queued"
+    assert await compare.mark_queued(db, **same, compare_payload=VERIFIED, resume_queued=True) is None
+    ready = {"status": "ready", "executive_summary": "Smoke passed"}
+    await _finish(db, ready)
+    # A worker redelivery must return the completed report without another model call.
+    assert await compare.generate_and_save_report(
+        db, **same, compare_payload=VERIFIED, cost_budget_prechecked=True,
+    ) == ready
+    await compare.mark_failed(db, **same, compare_payload=VERIFIED, error_message="late failure")
+    assert await compare.get_cached_report(db, **pair) == ready

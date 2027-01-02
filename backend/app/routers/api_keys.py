@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Optional, Sequence
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
-from sqlalchemy import bindparam, select, text
+from sqlalchemy import bindparam, func, select, text
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,6 +17,7 @@ from app.core.deps import (
     API_KEY_SCOPES,
     _api_key_bound_project,
     api_key_grant,
+    holds_role_for_project_write,
     require_api_key_owner,
     require_role,
     takes_scoped_key_writes,
@@ -42,7 +43,7 @@ def _normalize_scopes(scopes: list[str] | tuple[str, ...] | str | None) -> list[
     return list(dict.fromkeys(str(scope) for scope in scopes if scope))
 
 
-def _build_api_key_response(api_key: ApiKey) -> ApiKeyResponse:
+def _build_api_key_response(api_key: ApiKey, active_descendants: int = 0) -> ApiKeyResponse:
     return ApiKeyResponse(
         id=api_key.id,
         name=api_key.name,
@@ -50,6 +51,7 @@ def _build_api_key_response(api_key: ApiKey) -> ApiKeyResponse:
         scopes=_normalize_scopes(api_key.scopes),
         project_id=api_key.project_id,
         is_active=api_key.is_active,
+        active_descendants=active_descendants,
         expires_at=api_key.expires_at,
         last_used_at=api_key.last_used_at,
         created_at=api_key.created_at,
@@ -76,9 +78,11 @@ async def create_api_key(
     ADMIN can supply ``project_id`` to restrict the key to a single project
     and ``target_user_id`` to create a key on behalf of another user.
 
-    A caller authenticated with a project-bound key may mint only a key bound
-    to that same project, for its own owner (re-audit N20). That is what CI
-    needs to rotate its key, and nothing wider.
+    A project key can create a replacement for the same project and owner.
+    A non-admin owner must still be a QA engineer or above both on the
+    instance and in that project. Revoking the old key also revokes every
+    key it created, directly or indirectly. To revoke the old key after
+    switching CI, have an administrator create an independent project key.
 
     A caller authenticated with an API key also grants no more than it holds
     (QA-R3-11):
@@ -138,6 +142,9 @@ async def create_api_key(
     # access), never-expiring replacement, which outlived revoking the
     # original and every scope and expiry the operator had chosen.
     grant = api_key_grant(current_user)
+    # Only an authenticated bound key can inherit an existing binding.
+    # The two checks above fix both the project and the owner.
+    rotating = bound_project_id is not None and grant is not None
     scopes = _normalize_scopes(payload.scopes)
     # ── only scopes something enforces (re-audit N31) ────────────────────
     # The key form offered test:read/write, report:read/write and admin:read,
@@ -208,7 +215,9 @@ async def create_api_key(
     if expires_days:
         expires_at = datetime.now(timezone.utc) + timedelta(days=expires_days)
     if grant is not None and grant.expires_at is not None:
-        if expires_at is None:
+        if expires_at is None or (rotating and payload.expires_days is None and expires_at > grant.expires_at):
+            # A deployment's default lifetime may exceed the time remaining
+            # on the project key. Rotate to the earlier date if omitted.
             expires_at = grant.expires_at
         elif expires_at > grant.expires_at:
             raise HTTPException(
@@ -223,7 +232,7 @@ async def create_api_key(
     # ── target user resolution ────────────────────────────────────────────
     owner_id = current_user.id
     owner_email = getattr(current_user, "email", None)
-    if payload.target_user_id is not None:
+    if payload.target_user_id is not None and not rotating:
         if current_user.role != UserRole.ADMIN.value and current_user.role != UserRole.ADMIN:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -242,14 +251,20 @@ async def create_api_key(
     # ── project validation ────────────────────────────────────────────────
     if payload.project_id is not None:
         if current_user.role != UserRole.ADMIN.value and current_user.role != UserRole.ADMIN:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only an administrator can create an API key bound to one project. Leave the project out, or ask an administrator for the key.",
-            )
-        project_result = await db.execute(
-            select(Project.id).where(Project.id == payload.project_id)
-        )
-        if not project_result.scalar_one_or_none():
+            if not rotating:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Only an administrator can create an API key bound to one project. Leave the project out, or ask an administrator for the key.",
+                )
+            if not await holds_role_for_project_write(db, current_user, payload.project_id, UserRole.QA_ENGINEER):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Replacing a project key requires the QA engineer role or above in that project.",
+                )
+        project_query = select(Project.id).where(Project.id == payload.project_id)
+        if rotating:
+            project_query = project_query.where(Project.is_active.is_(True))
+        if not (await db.execute(project_query)).scalar_one_or_none():
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
 
     # ── key generation ────────────────────────────────────────────────────
@@ -258,8 +273,10 @@ async def create_api_key(
     # commit between that and this INSERT. The FK's own KEY SHARE lock does
     # not conflict with the revoke's UPDATE, and the revoke's cascade cannot
     # see this uncommitted child, so the child used to commit active under a
-    # revoked parent. FOR SHARE on the parent does conflict with that UPDATE:
-    # either this mint holds it first -- the revoke waits for our commit, and
+    # revoked parent. FOR NO KEY UPDATE conflicts with that revoke and also
+    # serializes mints from this parent. Each request updates last_used_at
+    # at flush, so two FOR SHARE holders would deadlock upgrading their locks.
+    # Either this mint holds it first -- the revoke waits for our commit, and
     # its cascade then sees the child -- or the revoke does, and we read its
     # committed is_active = false and refuse. Lock order: a mint locks only
     # its parent, so it cannot close a cycle with a revoke.
@@ -343,6 +360,8 @@ async def list_api_keys(
 
     A caller authenticated with a project-bound key sees only keys bound to
     that project, and naming another project is a 403 (re-audit N20).
+    Each key includes the number of other active keys its revocation
+    would stop, including keys created indirectly.
     """
     stmt = select(ApiKey).where(ApiKey.is_active == True)  # noqa: E712
 
@@ -367,9 +386,32 @@ async def list_api_keys(
             # key for one project does not learn about its owner's others.
             stmt = stmt.where(ApiKey.project_id == bound_project_id)
 
-    stmt = stmt.order_by(ApiKey.created_at.desc())
+    # Start only at visible keys. As in _REVOKE_DESCENDANTS, traverse
+    # inactive links and every owner, but expose only a count. UNION stops
+    # cycles and excluding the root prevents counting the key itself.
+    family = stmt.with_only_columns(
+        ApiKey.id.label("root_id"), ApiKey.id.label("key_id"),
+    ).cte("key_family", recursive=True)
+    family = family.union(
+        select(family.c.root_id, ApiKey.id)
+        .select_from(family)
+        .join(ApiKey, ApiKey.minted_by_key_id == family.c.key_id)
+    )
+    counts = (
+        select(family.c.root_id, func.count().label("active_descendants"))
+        .select_from(family)
+        .join(ApiKey, ApiKey.id == family.c.key_id)
+        .where(family.c.root_id != family.c.key_id, ApiKey.is_active.is_(True))
+        .group_by(family.c.root_id)
+        .subquery()
+    )
+    stmt = (
+        stmt.outerjoin(counts, counts.c.root_id == ApiKey.id)
+        .add_columns(func.coalesce(counts.c.active_descendants, 0))
+        .order_by(ApiKey.created_at.desc())
+    )
     result = await db.execute(stmt)
-    return [_build_api_key_response(api_key) for api_key in result.scalars().all()]
+    return [_build_api_key_response(api_key, count) for api_key, count in result.all()]
 
 
 @router.delete("/{key_id}", status_code=204)
@@ -380,7 +422,10 @@ async def revoke_api_key(
     current_user: User = Depends(require_role(UserRole.QA_ENGINEER)),
     _: User = Depends(require_api_key_owner()),
 ):
-    """Revoke (soft-delete) an API key: your own, or -- as an ADMIN -- anyone's.
+    """Revoke an API key and all keys it created, directly or indirectly.
+
+    The key list shows the current number of other active keys affected.
+    Revocation applies to every descendant at the time of the request.
 
     An ADMIN revokes another user's key for incident response: a leaked CI key
     has to stop working now, whoever minted it. The Streaming API keys page
@@ -562,7 +607,7 @@ async def _record_revocation_identity_event(
 
 
 _MINTING_PARENT = text(
-    "SELECT is_active FROM api_keys WHERE id = :parent FOR SHARE"
+    "SELECT is_active FROM api_keys WHERE id = :parent FOR NO KEY UPDATE"
 ).bindparams(bindparam("parent", type_=PG_UUID(as_uuid=True)))
 
 
@@ -585,7 +630,7 @@ async def _revoke_subtree(db: AsyncSession, root_id: uuid.UUID) -> list:
     """Revoke every active key below ``root_id``, repeating until a pass finds none.
 
     One pass is not enough (review R-B45-D-4). A pass that has to wait for a
-    descendant's row -- a mint holding it FOR SHARE -- resumes with the
+    descendant's row -- a mint holding it FOR NO KEY UPDATE -- resumes with the
     snapshot it started with, so the key that mint commits is invisible to
     it. Under READ COMMITTED each new statement takes a new snapshot, so the
     next pass sees it. Mints that reach the subtree later wait on the rows

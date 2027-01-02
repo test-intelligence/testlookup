@@ -254,6 +254,19 @@ describe('expandLiveFrame', () => {
 })
 
 describe('applyLiveUpdates', () => {
+  it('a keyed session keeps its runner plan separate from live and terminal results', () => {
+    const session = { ...INITIAL[0], run_id: 'ci-42', test_run_id: RUN_C, planned_tests: 50 }
+    const partial = applyLiveUpdates([session], [{
+      type: 'live_test_result', run_id: RUN_C, timestamp: NOW, total: 2, passed: 1, failed: 1,
+    }])
+    expect(partial.sessions[0]).toMatchObject({ planned_tests: 50, total: 2, passed: 1, failed: 1 })
+    const final = applyLiveUpdates(partial.sessions, [{
+      type: 'live_run_complete', run_id: RUN_C, timestamp: NOW, total: 3, passed: 3, failed: 0,
+    }])
+    expect(final.sessions[0]).toMatchObject({ status: 'completed', total: 3, passed: 3, failed: 0 })
+    expect(final.sessions[0].planned_tests).toBeUndefined()
+  })
+
   it('a folded batch ends in the same sessions as applying every original event one by one (pre-W25e logic)', () => {
     const originals = threeRunSample()
     const expected = originals.reduce(

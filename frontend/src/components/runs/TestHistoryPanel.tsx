@@ -35,6 +35,7 @@ function HistoryDot({ point }: { point: TestCaseHistoryPoint }) {
   const title = [
     point.run_label,
     point.status,
+    point.previous_status && `Earlier in this run ${point.previous_status}`,
     formatDuration(point.duration_ms),
     when,
   ]
@@ -42,7 +43,11 @@ function HistoryDot({ point }: { point: TestCaseHistoryPoint }) {
     .join(" · ");
   return (
     <span
-      className={clsx("inline-block h-3 w-3 shrink-0 rounded-full", color)}
+      className={clsx(
+        "inline-block h-3 w-3 shrink-0 rounded-full",
+        color,
+        point.previous_status && "ring-2 ring-[var(--status-flaky-ink)]",
+      )}
       title={title}
       aria-label={title}
     />

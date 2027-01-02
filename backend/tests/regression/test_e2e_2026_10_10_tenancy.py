@@ -176,7 +176,7 @@ async def session_status_world(monkeypatch):
         started_at=datetime(2026, 10, 10, tzinfo=timezone.utc), completed_at=None,
     )
     db = AsyncMock()
-    db.get = AsyncMock(return_value=session)
+    db.get = AsyncMock(side_effect=[session, None])  # No TestRun yet for the Redis fallback.
     state = {"user": _user("ADMIN"), "bound": None}
 
     async def _db():
@@ -230,6 +230,7 @@ async def test_session_status_accepts_readers_and_explicit_ingestion_scopes(
 
     assert response.status_code == 200, response.text
     assert response.json()["project_id"] == str(PROJECT)
+    assert (response.json()["total_tests"], response.json()["planned_tests"]) == (0, 1)
 
 
 @pytest.mark.asyncio

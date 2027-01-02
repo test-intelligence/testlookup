@@ -16,7 +16,7 @@ import type { SavedView } from '@/services/savedViewsService'
 import type { ImportFileValue, ImportMapping, ImportMappingReport } from '@/types/test-library'
 import { formatNumber } from '@/utils/formatters'
 import { PRIORITIES, TEST_TYPES } from './caseEditModel'
-import { FEATURE_TEXT, FEATURE_TEXT_UPSERT, GHERKIN, toolText, XML } from './importCasesModel'
+import { FEATURE_TEXT, FEATURE_TEXT_UPSERT, GHERKIN, ofTool, toolText } from './importCasesModel'
 
 export const MAPPING_KIND = 'case_import_mapping'
 /** The server's code for a file whose first row has no Title column. */
@@ -234,7 +234,7 @@ export function readAsLines(answer: { format: string; mode?: string; mapping_rep
   if (answer.format === GHERKIN) return applied ? [] : [answer.mode === 'upsert' ? FEATURE_TEXT_UPSERT : FEATURE_TEXT]
   const mapped = mappedLines(answer.mapping_report)
   if (applied) return mapped
-  const tool = answer.format === XML ? [toolText(answer.mapping_report?.tool, answer.mode === 'upsert')] : []
+  const tool = ofTool(answer.format, answer.mapping_report?.tool) ? [toolText(answer.mapping_report?.tool, answer.mode === 'upsert')] : []
   return [...tool, ...readUnderAnotherName(answer.mapping_report), ...mapped]
 }
 

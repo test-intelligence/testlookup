@@ -23,6 +23,23 @@ def test_detect_junit_by_testsuite_root():
     assert _detect_format("junit.xml", xml) == "junit"
 
 
+def test_detect_after_long_comments_and_report_metadata():
+    padding = "z" * 7000
+    for fmt, root in (("robot", "robot"), ("xunit", "assemblies")):
+        xml = f'<?xml version="1.0"?><!-- {padding} --><{root}/>'
+        assert _detect_format("run.xml", xml.encode()) == fmt
+    reports = {
+        "pytest": {"environment": {"info": padding}, "exitcode": 0, "root": "/", "tests": []},
+        "playwright": {"config": {"metadata": padding, "projects": []}, "suites": []},
+        "cypress": {"stats": {"info": padding, "passes": 1}, "results": []},
+        "allure": {"name": "task", "message": "<testsuite/>", "uuid": "a", "status": "passed"},
+    }
+    for fmt, report in reports.items():
+        assert _detect_format("input.txt", _json(report)) == fmt
+    assert _detect_format("out.xml", '<robot generator="Robot"/>'.encode("utf-16")) == "robot"
+    assert _detect_format("r.json", b"\xef\xbb\xbf" + _json(reports["pytest"])) == "pytest"
+
+
 def test_detect_playwright_by_config_projects_marker():
     payload = _json({
         "config": {"projects": [{"name": "chromium"}]},

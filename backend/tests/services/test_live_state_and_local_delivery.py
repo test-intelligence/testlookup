@@ -124,7 +124,8 @@ async def test_the_live_list_shows_every_running_run_with_its_names_and_counts(r
     first, second = sorted(await Runs.get_all_active(), key=lambda state: state["run_id"])
     told = ("project_id", "build_number", "launch_name", "suite_name", "status", "current_test")
     assert [first[name] for name in told] == [PROJECT, "b-7", "Nightly", "checkout", "running", "ships"]
-    assert [first[name] for name in ("total", "passed", "failed", "broken", "pass_rate")] == [4, 1, 1, 1, 33.33]
+    assert [first[name] for name in ("total", "passed", "failed", "broken", "pass_rate")] == [3, 1, 1, 1, 33.33]
+    assert first["planned_tests"] == 4 and second["planned_tests"] is None
     assert (second["project_id"], second["total"], second["passed"]) == (OTHER, 0, 0) and "launch_name" not in second
 
 
@@ -138,8 +139,9 @@ async def test_a_run_whose_state_expired_leaves_the_live_list_for_good(stored_as
 
 async def test_the_announced_size_of_a_run_grows_and_never_shrinks(redis):
     await Runs.start("run-1", PROJECT, "b-7", total_tests=50)
-    totals = [(await Runs.record_test_event("run-1", "PASSED", "t", total_tests=said))["total"] for said in (100, 80, 0, 120)]
-    assert totals == [100, 100, 100, 120], "events arrive out of order"
+    states = [await Runs.record_test_event("run-1", "PASSED", "t", total_tests=said) for said in (100, 80, 0, 120)]
+    assert [state["total"] for state in states] == [1, 2, 3, 4]
+    assert [state["planned_tests"] for state in states] == [100, 100, 100, 120], "events arrive out of order"
 
 
 async def test_events_of_a_run_nobody_started_create_nothing(redis):

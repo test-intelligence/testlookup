@@ -298,6 +298,7 @@ async def test_get_options_returns_owner_plus_engineers_deduped():
 
     suite_owner_user = SimpleNamespace(
         id=suite_owner_id,
+        is_active=True,
         email="owner@example.com",
         username="owner",
         full_name="Suite Owner",

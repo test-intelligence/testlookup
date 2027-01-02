@@ -168,7 +168,7 @@ A QA lead can delete a plan nobody has recorded a result in: **Delete** on the p
 
 ## Importing test cases
 
-`POST /api/v1/test-management/cases/import?project_id=&dry_run=` (`TESTER`; multipart `file`) reads CSV (UTF-8, `,` `;` or tab) or `.xlsx` (the first sheet; formulas are read as their cached values, external links are not followed). It also reads a [TestRail XML export](#a-testrail-xml-export) and a [Zephyr Scale XML export](#a-zephyr-scale-xml-export). `dry_run` defaults to `true` and writes nothing. The caps are checked before parsing goes further: 5 MB while reading (`413`), a workbook expanding past 50 MB (`422`, checked before the workbook is opened), 2,000 rows (`422`). Every case is created as a Draft through the normal create path (membership, suite resolution, version 1, audit entry), one savepoint per row, and the request commits once; the `Status` column is not applied unless an administrator asks for it ([below](#moving-from-another-tool-with-the-status-of-each-case)). Duplicates (the same title, objective, steps and expected result as an eligible case of the project, or an earlier row) are not created. One `test_case.imported` activity entry records the file name and the counts.
+`POST /api/v1/test-management/cases/import?project_id=&dry_run=` (`TESTER`; multipart `file`) reads CSV (UTF-8, `,` `;` or tab) or `.xlsx` (the first sheet; formulas are read as their cached values, external links are not followed). It also reads a [TestRail XML export](#a-testrail-xml-export), a [Zephyr Scale XML export](#a-zephyr-scale-xml-export), [Jira's XML export of Xray's tests](#jiras-xml-export-of-xrays-tests) and a [qTest workbook](#a-qtest-workbook). An `.xls` workbook answers `400` "An .xls workbook is not read. Open it in a spreadsheet program, save it as an Excel workbook (.xlsx) and upload that file." A workbook is read by the cells it holds, not by the size it states: one whose cells lie far below or beside its rows (more than 65,536,000 cells to pass over on this route) answers `422` "The workbook has far more cells than its test cases fill…". `dry_run` defaults to `true` and writes nothing. The caps are checked before parsing goes further: 5 MB while reading (`413`), a workbook expanding past 50 MB (`422`, checked before the workbook is opened), 2,000 rows (`422`). Every case is created as a Draft through the normal create path (membership, suite resolution, version 1, audit entry), one savepoint per row, and the request commits once; the `Status` column is not applied unless an administrator asks for it ([below](#moving-from-another-tool-with-the-status-of-each-case)). Duplicates (the same title, objective, steps and expected result as an eligible case of the project, or an earlier row) are not created. One `test_case.imported` activity entry records the file name and the counts.
 
 Imported text is untrusted and stored as typed: a cell starting `=`, `+`, `-`, `@`, tab or CR stays text; the Excel export escapes it with a leading `'` and the import removes exactly that one `'`, so export → import round-trips. A 2,000-row apply takes about 12 seconds on a local PostgreSQL (about 8 statements per row). A larger file is imported [in the background](#large-imports-in-the-background): above the size or the row limit the route answers `413` or `422` with `{"code": "import_too_large", "message"}`. An import that changed a case answers its `import_id`, where it can be [undone](#undoing-an-import).
 
@@ -268,13 +268,12 @@ Both import routes also take the `.xml` file that TestRail's **Export to XML** w
 - A priority that is not critical, high, medium, low or P0 to P3 (TestRail's import format writes a number) makes its rows invalid until `values` maps it. A type with a character a type cannot have is stored in a form it can: `Smoke & Sanity` as `smoke and sanity`; `mapping_report.values` shows it, and `values` can map it to another type.
 - With `mode=upsert` a case is found by its `TestRail ID`, without an **ID** or **Version** column, and updates its test case in the columns the sheet has. A deprecated or archived test case is not updated. Without `mode=upsert` a case that was imported before is a `duplicate`; when it differs from its test case the reason says so.
 - The file can be UTF-8, UTF-16 with a byte order mark, or ISO-8859-1 when its XML declaration says so. A document type definition or an entity declaration is refused. An `.xml` file with another outermost element (a JUnit report, for example) answers `422` "This XML file is not an export of test cases that the import reads…", one that cannot be read as XML `422` "The file could not be read as XML.", and one without a case `422` "The file has no test case." The background route gives the first two answers before it stores the file, when the start of the file already shows them; a file that cannot be read further on ends its check as `failed` with that sentence.
-- The exports of Xray and qTest have no reader of their own. Their CSV and Excel exports are imported with a mapping, like TestRail's.
 
 `testlookup cases import export.xml --update` does the same from a terminal ([CLI](../cli/README.md#writing-test-cases)).
 
 ### A Zephyr Scale XML export
 
-Both import routes take the `.xml` file that **Export to XML** writes on the list of test cases in Zephyr Scale (SmartBear now calls the product Zephyr; it was Test Management for Jira before). Zephyr Squad is another product, and its files are not read. The answer has `format` `xml`, and `mapping_report.tool` is `Zephyr Scale` (`TestRail` for a TestRail export; the key is absent for any other file). The file is read as a sheet with one row for each `<testCase>` under `<testCases>`, numbered from 1 in the order of the file, and every rule of a spreadsheet import holds, as for a TestRail export.
+Both import routes take the `.xml` file that **Export to XML** writes on the list of test cases in Zephyr Scale (SmartBear now calls the product Zephyr; it was Test Management for Jira before). Zephyr Squad is another product: its tests are Jira issues, read as [Xray's](#jiras-xml-export-of-xrays-tests). The answer has `format` `xml`, and `mapping_report.tool` is `Zephyr Scale` (`TestRail` for a TestRail export, `Xray`, `Zephyr Squad` or `Jira` for Jira's export, `qTest` for a qTest workbook; the key is absent for any other file). The file is read as a sheet with one row for each `<testCase>` under `<testCases>`, numbered from 1 in the order of the file, and every rule of a spreadsheet import holds, as for a TestRail export.
 
 | Column of the sheet | From | Read as, when no mapping says otherwise |
 |---|---|---|
@@ -302,6 +301,67 @@ Both import routes take the `.xml` file that **Export to XML** writes on the lis
 - An `.xml` file whose outermost element is `<project>` and that has no `<testCases>` (a Maven project, for example) answers `422` "This XML file is not an export of test cases that the import reads…". Its first element alone does not tell, so the background route stores such a file and its check ends as `failed` with that sentence.
 - The **Excel** export of Zephyr Scale has one row for each step of a case, which the spreadsheet import would read as one case a row. Use **Export to XML**.
 - The reader was written from SmartBear's documentation of the export and its example file, and checked against the files that SmartBear's own converter (`zephyr-scale-file-converter`) writes for Zephyr Scale to import: `<modelVersion>` and `<exportDate>` at the start, `<component>`, `<customFields>`, steps counted from 0, and a script written as one text in `<details>`. A file of that converter can hold one `<testCases>` list for each case; every list is read. What neither shows (the project's key and folders at the start of the file, the `key` of a case, `<folder>`, a script of type `bdd`) is read as Zephyr Scale is known to write it and was not checked against a file from a Zephyr Scale installation. An element the reader has no rule for is never dropped: it is a column of its own in the `mapping_report`.
+
+### Jira's XML export of Xray's tests
+
+Xray for Jira Server and Data Center keeps a test as a Jira issue, so its tests leave Jira as issues do: **Export**, **XML** on a list of issues. Both import routes take that `.xml` file: an `<rss>` with a `<channel>` and an `<item>` for each issue. The tests of Zephyr Squad (Zephyr for Jira) are issues too and are read the same way. The answer has `format` `xml`, and `mapping_report.tool` says whose fields the file has: `Xray`, `Zephyr Squad`, or `Jira` when it has the fields of neither. The file is read as a sheet with one row for each item that is a test, numbered from 1 in the order of the file.
+
+An item is a test when its `<type>` is `Test`, or when it has test steps or Xray's Test Type. Every other item is left out, and `headers.ignored` counts them: `Issues that are not tests: 3 (Pre-Condition, Test Set, Story)`.
+
+| Column of the sheet | From | Read as, when no mapping says otherwise |
+|---|---|---|
+| `Key` | `<key>`, as `jira:SHOP-12` | **External Ref** |
+| `Summary` | `<summary>` | **Title** |
+| `Test Repository Path` | Xray's custom field of that name, without its leading `/` | **Folder path**; **Suite** in a project without folders |
+| `Status` | `<status>` | Not applied: a Jira workflow's statuses are not TestLookup's. With `apply_status=true` only a status with the name of one of TestLookup's is applied |
+| `Priority` | `<priority>` | **Priority**. `Highest` and `Blocker` are read as `critical`, `Major` as `high`, `Minor`, `Trivial` and `Lowest` as `low` |
+| `Test Type` | Xray's custom field: `Manual`, `Cucumber`, `Generic` | **Type** |
+| `Component` | The `<component>` elements, with `, ` between them | **Feature Area** |
+| `Labels` | The `<label>` elements, with `; ` between them | **Tags** |
+| `Coverage` | The `<issuekey>` of each link whose description is `tests`, with `; ` between them | **Requirements**, in a project with requirement links |
+| `Description` | `<description>` | **Description** |
+| `Steps` | Xray's manual test steps (the custom field `com.xpandit.plugins.xray:manual-test-steps-custom-field`) in the order of their `<index>`, each with its action and expected result; Zephyr Squad's steps (`com.thed.zephyr.je:zephyr-je-customfield-teststep`) in the order of their `<orderId>`; or a Cucumber scenario, a step for each line | **Steps JSON** |
+| `Test Data` | The data of the steps, a line for each: `Step 2: reason: too small` | **Test Data** |
+| `Issue Type`, `Links`, `Environment`, `Affects Version`, `Fix Version`, `Assignee`, `Reporter`, `Resolution`, `Parent`, `Security Level`, `Created`, `Updated`, `Resolved`, `Due`, `Link` | The element of that name; `Links` is every link that is not a `tests` link, as `relates to SHOP-9` | Not read: `unknown` in the `mapping_report` until a mapping names it |
+| `Field: <Name>` | Every other `<customfield>`, several values with `; ` between them | The project's own field of that name, if it has one |
+
+- **A person is read by the username.** Jira Server and Data Center write `<assignee username="mira">Mira Chen</assignee>`: the column holds `mira`, which is what **Owner** is matched by (a username or an e-mail address), so `{"columns": {"Assignee": "Owner"}}` works when the usernames are the same. Jira Cloud writes an `accountid` in place of the username; the column then holds the display name, which matches nobody. An issue that is not assigned (`-1`) has an empty cell.
+- **Formatted text becomes plain text**, as for a Zephyr Scale export. A picture is left out with the warning "A picture in the text of the case was left out: the file has only its address."
+- **The text of a step is not always XML.** Xray writes it as it is kept: a `<br>` that is never closed, or an `&` alone. A file that cannot be read for that is read once more with the texts of Xray's steps taken as they are written.
+- **Xray for Jira Cloud** keeps the steps outside Jira's issues. Its file has none: the tests are imported without steps, and `headers.ignored` has `Test steps (the file has none)`.
+- `headers.ignored` also names what the items hold and no column shows: `Comments`, `Attachments`, `Sub-tasks`, `Votes and watchers`, `Time tracking`, `Attachments of a step`.
+- With `mode=upsert` a test is found by its `Key`, without an **ID** or **Version** column.
+- An `<rss>` that is no export of issues (a news feed, for example) answers `422` "This XML file is not an export of test cases that the import reads…", and an export without a test `422` "The file has no test case." The first element alone does not tell a feed from an export, so the background route stores such a file and its check ends as `failed` with that sentence; a feed that names a namespace of its own is refused before it is stored.
+- The reader follows the elements that SmartBear's converter of these files reads (`zephyr-scale-file-converter`, `app/testCaseXMLParser.js`) and Xray's documentation of its custom fields. It was not checked against a file from a Jira installation. An element the reader has no rule for is never dropped: it is a column of its own in the `mapping_report`.
+
+### A qTest workbook
+
+qTest Manager exports test cases as an Excel workbook (**Test Design**, **Export Test Case Reports**, **Test Case Detail**), downloaded as a `.zip`. Both import routes take the `.xlsx` workbook from it. The answer has `format` `xlsx`, and `mapping_report.tool` is `qTest`. A `.zip` with a workbook in it answers `422` "The .zip file has no .feature file. To import the spreadsheet or the export that is in it, unzip it and upload that file."
+
+A workbook is read as qTest's when the first row of its first sheet has a `Name` column and no `Title` column, and it has one of qTest's marks: a `Test Step` column, every sheet named `MD-<number> <name>`, or an `Id` column whose first value is like `TC-7`. Any other workbook is an ordinary spreadsheet: its first sheet, a row for each case.
+
+In a qTest workbook a case is several rows: its own fields are on the first, and every step has a row (`Test Step #`, `Test Step Description`, `Test Step Expected Result`). The import reads every sheet and gives one row for each case, numbered from 1 through the whole workbook. A row with an `Id` starts a case when the `Id` is another one than the case's above it; a row without an `Id` starts one when its `Name` is another one, or the same one without a step number that goes on. Each row of the answer has `source_file` with the sheet and the row where its case starts, such as `MD-2 Homepage, row 5`, and no `source_line`.
+
+| Column of the sheet | From | Read as, when no mapping says otherwise |
+|---|---|---|
+| `Name` | The `Name` column | **Title** |
+| `Id` | The `Id` column, as `qtest:TC-7` | **External Ref** |
+| `Module` | The name of the case's sheet without `MD-<number>`: `Homepage` for `MD-2 Homepage`. Empty in a workbook whose sheets are not modules | **Folder path**; **Suite** in a project without folders |
+| `Type`, `Description`, `Priority` | The columns of those names. `Urgent` is read as `critical`, `Undecided` as `medium` | **Type**, **Description**, **Priority** |
+| `Precondition` | The `Precondition` column | **Preconditions** |
+| `Requirements` (or `Requirement Ids`) | The column; `RQ-7, RQ-8` is read as two | **Requirements**, in a project with requirement links |
+| `Test Steps` | The step rows of the case in the order of the sheet, each with its description and expected result | **Steps JSON** |
+| `Status` | The `Status` column | Not applied: qTest's statuses (`New`, `Baselined`) are not TestLookup's. With `apply_status=true` only a status with the name of one of TestLookup's is applied |
+| `Attachments`, `Version (qTest)`, `Assigned To` | The columns `Attachments`, `Version` and `Assigned To` | Not read: `unknown` in the `mapping_report` until a mapping names it |
+| `Field: <Name>` | Every other column of a case | The project's own field of that name, if it has one |
+
+- `headers.ignored` names what the workbook holds and no column shows: `Test Step Attachment`, and a sheet that is not read, as `Sheet Notes (its first row has no Name column)`.
+- **Formatted text becomes plain text** in the description, the precondition and the steps, as for a Zephyr Scale export. A step with an expected result and no description is left out, and its row has the warning "A step with an expected result and no text of its own was left out."
+- A further row of a case that says something else than its first row in a column that is not a step's is a warning on the row; the first row is kept. A case can have at most 5,000 steps.
+- The name of a sheet is the module's own name, not its path, so a module inside another becomes a folder of its own. A `/` in the name becomes `-`.
+- With `mode=upsert` a case is found by its `Id`, without an **ID** or **Version** column of TestLookup. A case that is on another sheet than before moves to that folder.
+- The limits count cases, not rows of the workbook: 2,000 cases on the direct route and 50,000 in the background.
+- The reader follows Tricentis' documentation of the export ("Export test cases", "Import test cases from Excel"). It was not checked against a workbook from a qTest project. A column the reader has no rule for is never dropped: it is a column of its own in the `mapping_report`.
 
 ### Large imports in the background
 

@@ -257,9 +257,8 @@ async def test_a_ws_events_run_is_persisted_like_an_sdk_run(infra):
     state = await RedisLiveRunState.get(session_id)
     assert state is not None, "the run has no live state under its session"
     assert int(state["failed"]) == 1
-    assert int(state["passed"]) == 2, (
-        "two identical results were merged into one, or one result was counted twice"
-    )
+    assert int(state["events_received"]) == 4  # start, failure and both executions
+    assert int(state["passed"]) == 1  # the same test appears only once in the test list
 
     done = await _post(infra, slug, {"type": "run_complete"})
     assert done["session_id"] == session_id
@@ -552,7 +551,8 @@ async def test_a_result_retried_with_its_event_id_is_counted_once(infra):
     await _post(infra, slug, {"type": "test_result", "test_name": "t", "status": "PASSED"})
 
     state = await RedisLiveRunState.get(session_id)
-    assert int(state["passed"]) == 2
+    assert int(state["events_received"]) == 3  # start and two distinct execution events
+    assert int(state["passed"]) == 1
 
 
 async def test_a_run_start_reusing_last_nights_event_id_is_a_new_run_not_lost(infra):

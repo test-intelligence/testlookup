@@ -104,7 +104,7 @@ describe('D-89: the status strip says what it counts', () => {
   it('one running session (30 declared, 10 reported) and five finished ones', () => {
     const running = session({
       run_id: 'zz-live', test_run_id: RUN_UUID, build_number: 'zz-live', status: 'running',
-      total: 30, passed: 8, failed: 1, skipped: 1, broken: 0, completed_at: undefined, last_event_at: iso(1_000),
+      total: 10, planned_tests: 30, passed: 8, failed: 1, skipped: 1, broken: 0, completed_at: undefined, last_event_at: iso(1_000),
     })
     const finished = [1, 2, 3, 4, 5].map(i => session({
       run_id: `zz-done-${i}`, test_run_id: `cccccccc-0000-5000-8000-00000000000${i}`, build_number: `zz-done-${i}`,
@@ -112,6 +112,7 @@ describe('D-89: the status strip says what it counts', () => {
     mount([running, ...finished])
 
     expect(screen.getByText('20 tests still to run')).toBeInTheDocument()
+    expect(within(table()).getByText('of 30 planned')).toBeInTheDocument()
     expect(screen.queryByText(/tests in flight/)).toBeNull()
     const scope = document.querySelector('[data-live-strip-scope]')
     expect(scope?.textContent).toBe('tests across 6 runsin the last 7 days')

@@ -67,10 +67,10 @@ def world(monkeypatch):
     storage = Storage()
 
     async def reserve(**fields):
-        key = (fields["project_id"], fields["actor_id"], fields["kind"], fields["key_digest"])
+        key = (fields["project_id"], fields["actor_id"], fields["key_digest"])
         if fields["key_digest"] and key in keys:
             row = rows[keys[key]]
-            if row.request_digest != fields["content_digest"]:
+            if row.kind != fields["kind"] or row.request_digest != fields["content_digest"]:
                 raise service.UploadIdentityConflict("Idempotency-Key identifies different content")
             return row
         row = UploadDispatchReceipt(
@@ -155,6 +155,77 @@ async def post(world, kind, *, key="same-logical-upload", content=None):
 async def call(world, path, method="GET"):
     async with AsyncClient(transport=ASGITransport(app=world.app), base_url="http://testserver") as client:
         return await client.request(method, path)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("first,second", [("batch", "file"), ("file", "batch")])
+async def test_reusing_a_key_on_the_other_upload_route_returns_conflict(world, monkeypatch, first, second):
+    for task in (tasks.ingest_uploaded_results, tasks.ingest_uploaded_file):
+        monkeypatch.setattr(task, "apply_async", lambda **kwargs: None)
+    assert (await post(world, first)).status_code == 202
+    refused = await post(world, second)
+    assert refused.status_code == 409 and "Idempotency-Key" in refused.json()["detail"]
+    assert len(world.rows) == len(world.storage.objects) == 1
+
+
+@pytest.mark.asyncio
+async def test_file_retry_binds_metadata_before_the_worker_truncates_it(world, monkeypatch):
+    import json
+
+    monkeypatch.setattr(tasks.ingest_uploaded_file, "apply_async", lambda **kwargs: None)
+    commits = [{"sha": f"{i:040x}"} for i in range(101)]
+    async with AsyncClient(transport=ASGITransport(app=world.app), base_url="http://testserver") as client:
+        async def send():
+            return await client.post("/api/v1/ingest/file", headers={"Idempotency-Key": "one"},
+                data={"project_id": str(world.project_id), "build_number": "123", "format": "junit",
+                      "commit_range": json.dumps(commits)},
+                files={"file": ("one.xml", b'<testsuite><testcase name="one"/></testsuite>', "application/xml")})
+
+        assert (await send()).status_code == 202
+        assert (await send()).status_code == 202
+        commits[-1]["sha"] = "b" * 40
+        assert (await send()).status_code == 409
+        assert len(world.rows) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_key_binds_the_submitted_fields_even_when_the_worker_ignores_them(world, monkeypatch):
+    from app.models.schemas import IngestPayload, IngestTestResult
+
+    monkeypatch.setattr(tasks.ingest_uploaded_results, "apply_async", lambda **kwargs: None)
+    result = {"test_name": "test_one", "status": "PASSED"}
+    batch = {"project_id": str(world.project_id), "build_number": "receipt-proof", "results": [result]}
+    headers = {"Idempotency-Key": "one"}
+    changes = {
+        "build_number": "other", "branch": "main", "commit_hash": "1234567", "framework": "pytest",
+        "trigger_source": "ci", "release_name": "canary", "ci_provider": "github", "ci_repo": "a/b",
+        "pr_number": 2, "ci_actor": "Sam", "ci_run_url": "https://example.org/run", "jenkins_job": "unit",
+        "environment": "preview", "executed_at": "2026-11-05T00:00:00Z", "commit_range": [{"sha": "abcdef0"}],
+        "run_context": {"v": 1, "env": {"TZ": "UTC"}}, "run_ai": False,
+    }
+    case_changes = {
+        "test_name": "two", "status": "FAILED", "duration_ms": 1, "suite_name": "suite", "class_name": "C",
+        "error_message": "error", "stack_trace": "line", "tags": ["a"], "metadata": {"a": "b"},
+        "started_at": "2026-11-05T00:00:00Z", "finished_at": "2026-11-05T00:01:00Z", "setup_ms": 2,
+        "call_ms": 5, "teardown_ms": 4, "worker_id": "one", "http_exchanges": [],
+        "http_exchanges_dropped": 3, "service_name": "orders",
+    }
+    assert set(changes) == set(IngestPayload.model_fields) - {"project_id", "results"}
+    assert set(case_changes) == set(IngestTestResult.model_fields)
+    async with AsyncClient(transport=ASGITransport(app=world.app), base_url="http://testserver") as client:
+        async def send(payload):
+            return await client.post("/api/v1/ingest", json=payload, headers=headers)
+
+        first = await send(batch)
+        assert first.status_code == 202
+        assert (await send(dict(reversed(list(batch.items()))))).json()["task_id"] == first.json()["task_id"]
+        for key, value in changes.items():
+            response = await send({**batch, key: value})
+            assert response.status_code == 409, (key, response.text)
+        for key, value in case_changes.items():
+            response = await send({**batch, "results": [{**result, key: value}]})
+            assert response.status_code == 409, (key, response.text)
+        assert len(world.rows) == len(world.storage.objects) == 1
 
 
 @pytest.mark.asyncio

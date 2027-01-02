@@ -103,6 +103,7 @@ async def world(monkeypatch):
         User,
         UserRole,
     )
+    from app.streams import live_run_state
     from app.worker.tasks import delete_run_everywhere
 
     await app_postgres.dispose_engine_for_loop()
@@ -123,6 +124,9 @@ async def world(monkeypatch):
 
     app.dependency_overrides[get_db] = _get_db
     monkeypatch.setattr("app.db.redis_client.get_redis", lambda: redis)
+    # This module imports get_redis directly, possibly while a worker test
+    # has its own Redis double installed.
+    monkeypatch.setattr(live_run_state, "get_redis", lambda: redis)
     monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", sessions, raising=False)
     monkeypatch.setattr("app.db.mongo.get_mongo_db", lambda: _Mongo())
 

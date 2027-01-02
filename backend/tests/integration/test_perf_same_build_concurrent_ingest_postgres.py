@@ -86,6 +86,57 @@ async def _cleanup(factory, project_id: uuid.UUID) -> None:
         )
 
 
+@pytest.mark.parametrize("same_build", [False, True], ids=["opposite-order", "same-label"])
+async def test_parallel_file_uploads_keep_every_result_and_get_distinct_labels(same_build):
+    """Manual uploads keep separate runs, even when CI jobs reuse the same build label."""
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    from app.models.postgres import Project, TestCase, TestCaseHistory
+    from app.services.ingestion_pipeline import create_run_from_payload, ingest_test_results
+
+    project_id = uuid.uuid4()
+    tag = f"upload-{project_id.hex[:12]}"
+    engine = create_async_engine(_dsn(), pool_size=4, max_overflow=0)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    cases = [
+        {**case, "steps": [{"name": "check", "status": "failed"}]}
+        for case in _results(tag)[:10]
+    ]
+
+    async def upload(build, reverse=False):
+        async with factory.begin() as db:
+            run = await create_run_from_payload(
+                db, project_id=str(project_id), build_number=build,
+                ingestion_source="upload", reuse_existing=False,
+            )
+            accepted = await ingest_test_results(db, run, cases[::-1] if reverse else cases)
+            return run.id, run.build_number, accepted, run.ingestion_rejected_tests
+
+    try:
+        async with factory.begin() as db:
+            db.add(Project(id=project_id, name=tag, slug=tag))
+        # Pre-existing snapshot rows ensure real concurrent updates, not just first-time inserts.
+        await upload("seed")
+        for n in range(3):
+            base = f"build-{n}"
+            labels = [base if same_build else f"{base}-{i}" for i in range(4)]
+            outcomes = await asyncio.gather(*(
+                upload(label, reverse=bool(i % 2) and not same_build) for i, label in enumerate(labels)
+            ))
+            expected = {base, f"{base}-2", f"{base}-3", f"{base}-4"} if same_build else set(labels)
+            assert {label for _, label, _, _ in outcomes} == expected
+            assert all(count == 10 and rejected == 0 for _, _, count, rejected in outcomes), outcomes
+            async with factory() as db:
+                for run_id, *_ in outcomes:
+                    for model in (TestCase, TestCaseHistory):
+                        assert await db.scalar(select(func.count()).select_from(model).where(
+                            model.test_run_id == run_id
+                        )) == 10
+    finally:
+        await _cleanup(factory, project_id)
+        await engine.dispose()
+
+
 async def test_two_concurrent_same_build_ingests_converge_on_one_run():
     pytest.importorskip("asyncpg")
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine

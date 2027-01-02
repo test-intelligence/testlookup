@@ -173,6 +173,19 @@ async def test_collision_suffix_preserves_storage_limit_for_max_label():
     assert candidate.endswith('-2')
 
 
+@pytest.mark.asyncio
+async def test_build_suffixes_skip_pending_reservations_and_recheck_random_labels():
+    from app.services.ingestion_pipeline import _unique_build_number
+
+    db = AsyncMock()
+    db.bind = SimpleNamespace(dialect=SimpleNamespace(name="postgresql"))
+    db.scalar.side_effect = [False] * 50 + [True, True]
+    db.execute.side_effect = [_Result(first=("taken",)), _Result(first=None)]
+    label = await _unique_build_number(db, uuid.uuid4(), "x" * 100)
+    assert len(label) == 100 and label.startswith("x" * 91 + "-")
+    assert db.scalar.await_count == 52 and db.execute.await_count == 2
+
+
 def test_summary_schema_exposes_ingestion_source():
     row = SimpleNamespace(
         id=uuid.uuid4(),

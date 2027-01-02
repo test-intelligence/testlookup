@@ -83,6 +83,51 @@ async def test_independent_reservations_same_key_conflict_and_serialized_last_sl
         assert len((await db.execute(select(UploadDispatchReceipt))).scalars().all()) == 2
 
 
+@pytest.mark.parametrize("first", ["file", "batch"])
+async def test_one_receipt_namespace_for_both_upload_routes(world, first):
+    _, _, project_id = world
+    other = "batch" if first == "file" else "file"
+    original = await boundary.reserve_upload(**{**fields(project_id), "kind": first})
+    with pytest.raises(service.UploadIdentityConflict, match="Idempotency-Key"):
+        await boundary.reserve_upload(**{**fields(project_id), "kind": other})
+    assert (await boundary.reserve_upload(**{**fields(project_id), "kind": first})).task_id == original.task_id
+    # The same key used by another account is independent.
+    await boundary.reserve_upload(**{**fields(project_id), "kind": other, "actor_id": "other"})
+
+
+async def test_a_legacy_receipt_replays_its_normalized_digest_without_weakening_new_receipts(world):
+    _, _, project_id = world
+    old = await boundary.reserve_upload(**fields(project_id, key="old"))
+    retry = await boundary.reserve_upload(**fields(project_id, key="old", digest="b" * 64), legacy_digest="a" * 64)
+    assert retry.task_id == old.task_id
+    await boundary.reserve_upload(**fields(project_id, key="new", digest="b" * 64), legacy_digest="a" * 64)
+    with pytest.raises(service.UploadIdentityConflict):
+        await boundary.reserve_upload(**fields(project_id, key="new", digest="c" * 64), legacy_digest="a" * 64)
+
+
+async def test_interrupted_retry_cannot_store_bytes_different_from_the_receipt(world):
+    _, _, project_id = world
+    first = await boundary.reserve_upload(**fields(project_id))
+    # An identical request can normalize differently after an upgrade.
+    changed = {**fields(project_id), "payload_sha256": hashlib.sha256(b"new bytes").hexdigest()}
+    with pytest.raises(service.UploadIdentityConflict, match="payload"):
+        await boundary.reserve_upload(**changed)
+    assert (await boundary.reserve_upload(**fields(project_id))).task_id == first.task_id
+    await boundary.mark_payload_ready(str(first.task_id))
+    # A ready receipt reuses the original stored bytes.
+    assert (await boundary.reserve_upload(**changed)).task_id == first.task_id
+
+
+async def test_concurrent_file_and_batch_reservations_cannot_both_win(world):
+    sessions, _, project_id = world
+    attempts = await asyncio.gather(*(
+        boundary.reserve_upload(**{**fields(project_id), "kind": kind}) for kind in ("batch", "file")
+    ), return_exceptions=True)
+    assert sum(isinstance(row, service.UploadIdentityConflict) for row in attempts) == 1
+    async with sessions() as db:
+        assert len((await db.scalars(select(UploadDispatchReceipt))).all()) == 1
+
+
 async def test_duplicate_lock_has_no_open_transaction_and_connection_loss_releases_it(world):
     _sessions, engine, project_id = world
     row = await boundary.reserve_upload(**fields(project_id))

@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.encoders import jsonable_encoder
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -500,7 +501,9 @@ async def get_test_case(
     test_case = result.scalar_one_or_none()
     if not test_case:
         raise HTTPException(status_code=404, detail="Test case not found")
-    return test_case
+    from app.services.rerun_evidence import previous_status
+
+    return {**jsonable_encoder(test_case), "previous_status": previous_status(test_case.source_extensions)}
 
 
 @router.get("/{run_id}/tests/{test_id}/steps")

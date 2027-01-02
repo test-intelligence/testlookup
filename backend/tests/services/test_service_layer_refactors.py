@@ -963,12 +963,13 @@ async def test_stream_service_ingest_event_batch_validates_and_refreshes_token()
     # started_at: a session accepts batches for 24 hours from its creation,
     # and a row with no start time is refused.
     session = SimpleNamespace(
-        id=uuid.UUID(session_id), run_id="run-1", started_at=datetime.now(timezone.utc),
+        id=uuid.UUID(session_id), project_id=uuid.uuid4(), status="active",
+        run_id="run-1", started_at=datetime.now(timezone.utc),
     )
 
     class _SessionContext:
         async def __aenter__(self):
-            return SimpleNamespace(get=AsyncMock(return_value=session))
+            return SimpleNamespace(get=AsyncMock(side_effect=[session, SimpleNamespace(is_active=True)]))
 
         async def __aexit__(self, *_args):
             return False
@@ -993,11 +994,11 @@ async def test_stream_service_token_batch_rejects_run_id_mismatch():
     session_id = "11111111-1111-1111-1111-111111111111"
     redis = SimpleNamespace(get=AsyncMock(return_value=session_id))
     batch = SimpleNamespace(session_id=session_id, run_id="spoofed", events=[])
-    session = SimpleNamespace(id=uuid.UUID(session_id), run_id="owned-run")
+    session = SimpleNamespace(id=uuid.UUID(session_id), project_id=uuid.uuid4(), run_id="owned-run")
 
     class _SessionContext:
         async def __aenter__(self):
-            return SimpleNamespace(get=AsyncMock(return_value=session))
+            return SimpleNamespace(get=AsyncMock(side_effect=[session, SimpleNamespace(is_active=True)]))
 
         async def __aexit__(self, *_args):
             return False
@@ -1035,8 +1036,9 @@ async def test_stream_service_ingest_via_api_key_creates_session_on_first_call()
     )
 
     # No existing active session for (project_id, run_id) → service creates one.
-    db = FakeAsyncDB([FakeExecuteResult(scalar=None)])
-    db.get = AsyncMock(return_value=object())  # Project exists.
+    # Session lookup, then the companion run stub's tombstone guard.
+    db = FakeAsyncDB([FakeExecuteResult(scalar=None), FakeExecuteResult(scalar=None)])
+    db.get = AsyncMock(return_value=SimpleNamespace(is_active=True))
 
     pipe_mock = AsyncMock()
     pipe_mock.rpush = MagicMock()
@@ -1076,8 +1078,9 @@ async def test_stream_service_ingest_via_api_key_creates_session_on_first_call()
     publish_mock.assert_awaited_once()
 
     # New LiveSession was staged with the meta + API key name as client_name.
-    assert len(db.added) == 1
-    staged = db.added[0]
+    staged, run_stub = db.added
+    assert run_stub.id == staged.id
+    assert run_stub.status == "IN_PROGRESS"
     assert staged.client_name == "ci-runner-key"
     assert staged.build_number == "42"
     assert staged.framework == "pytest"
@@ -1377,6 +1380,7 @@ async def test_list_active_sessions_names_a_fallback_run_by_its_live_session_id(
     project_id = uuid.uuid4()
     fallback_run = SimpleNamespace(
         id=uuid.uuid4(), project_id=project_id, build_number="ci-42",
+        status="IN_PROGRESS",
         total_tests=5, passed_tests=5, failed_tests=0, skipped_tests=0, broken_tests=0,
         pass_rate=100.0, start_time=datetime(2026, 1, 3, tzinfo=timezone.utc),
         end_time=datetime(2026, 1, 3, tzinfo=timezone.utc),
@@ -1385,7 +1389,7 @@ async def test_list_active_sessions_names_a_fallback_run_by_its_live_session_id(
         FakeExecuteResult(scalars=[project_id]),
         FakeExecuteResult(scalars=[]),
         FakeExecuteResult(scalars=[fallback_run]),
-        FakeExecuteResult(rows=[(fallback_run.id, "ci-build-42")]),
+        FakeExecuteResult(rows=[(fallback_run.id, "ci-build-42", "active", 9)]),
     ])
     live_state_module = SimpleNamespace(RedisLiveRunState=SimpleNamespace(get_all_active=AsyncMock(return_value=[])))
     with patch.dict(sys.modules, {"app.streams.live_run_state": live_state_module}), \
@@ -1393,6 +1397,7 @@ async def test_list_active_sessions_names_a_fallback_run_by_its_live_session_id(
         result = await stream_service.list_active_sessions(db, str(project_id))
 
     assert [(s.run_id, s.test_run_id) for s in result.sessions] == [("ci-build-42", str(fallback_run.id))]
+    assert (result.sessions[0].total, result.sessions[0].planned_tests) == (5, 9)
 
 
 @pytest.mark.asyncio

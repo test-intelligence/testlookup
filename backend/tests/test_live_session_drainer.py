@@ -76,10 +76,13 @@ class _FakeExecResult:
     def scalar_one_or_none(self):
         return self._scalar
 
+    def mappings(self):
+        return []
+
 
 class _FakeSession:
-    """Async-context session. The drainer issues one SELECT (existing
-    TestRun) followed by zero-or-more execute(insert(...), rows) calls.
+    """Async-context session. The drainer looks up the existing TestRun
+    and any previous outcomes, then bulk-inserts the rows.
     Records added objects + insert payloads so tests assert end-state."""
 
     def __init__(self, *, existing_run=None):

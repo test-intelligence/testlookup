@@ -23,7 +23,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 
 from app.models.schemas import IngestPayload, IngestTestResult
 from app.routers import ingest as ingest_router
@@ -83,7 +83,7 @@ async def test_the_batch_route_refuses_before_it_stores_or_queues(monkeypatch):
     monkeypatch.setattr(ingest_router, "_stage_upload", stage_upload)
 
     with pytest.raises(HTTPException) as refused:
-        await ingest_router.ingest_batch(payload=payload, db=db, auth=(actor, project_id))
+        await ingest_router.ingest_batch(payload=payload, request=Request({"type": "http"}), db=db, auth=(actor, project_id))
 
     assert refused.value.status_code == 409
     tombstoned.assert_awaited_once_with(db, run_id)

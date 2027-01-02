@@ -33,13 +33,10 @@ UNKNOWN) — the granular ``test_steps.status`` column is fronted by a strict en
 that silently 422s the read endpoint on any value outside it.
 
 Timing (EXEC-01, contract in ``report_timings``), only what each shape says:
-  * native: ``test-method@started-at`` / ``@finished-at`` per test; the
-    ``@BeforeMethod`` / ``@AfterMethod`` config methods' ``duration-ms`` become
-    the ``setup_ms`` of the next test / the ``teardown_ms`` of the previous test
-    in the same class (the method's own ``duration-ms`` is then its
-    ``call_ms``); class-, test-, group- and suite-level config time is the
-    suite's ``setup_ms`` / ``teardown_ms``; ``<suite started-at finished-at
-    duration-ms>`` is the suite timing. Config methods are still not tests.
+  * native: TestNG supplies start, finish and duration for tests and suites.
+    Its XML reporter marks hooks with ``is-config`` only, so their scope and
+    phase are unknown. Only extended reports with explicit before/after
+    flags can split setup and teardown. Config methods never count as tests.
   * surefire / JUnit: no per-test clock in the schema — only the non-standard
     ``<testcase timestamp>`` some writers add (finish then derived from
     ``time``); ``<testsuite timestamp time>`` and ``<testsuites timestamp time>``
@@ -47,6 +44,7 @@ Timing (EXEC-01, contract in ``report_timings``), only what each shape says:
 ``parse_testng_xml`` keeps returning ``list[dict]``;
 ``parse_testng_xml_with_timings`` also returns the ``ReportTimings``.
 """
+import hashlib
 import logging
 from typing import List, Optional
 
@@ -265,7 +263,7 @@ def _parse_testng_results(root, test_run_id: str) -> tuple[List[dict], ReportTim
                 previous: Optional[dict] = None  # the test an @AfterMethod follows
                 for method in _in_run_order(klass.findall("test-method")):
                     if _is_config_method(method):
-                        # Not a test (it is never counted), but its time is.
+                        # Only explicit phase flags justify charging a hook.
                         config_ms = non_negative_ms(method.get("duration-ms"))
                         if config_ms is None:
                             continue
@@ -367,6 +365,21 @@ def _parse(xml_content: str, test_run_id: str) -> tuple[List[dict], ReportTiming
     return _parse_surefire(root, test_run_id)
 
 
+def _junit_suite_path(parent: str, label: str) -> str:
+    """Keep the nearest suite visible within the 500-character database column."""
+    path = f"{parent} > {label}" if parent else label
+    if len(path) <= 500:
+        return path
+    from app.services.ingestion_sanitization import scrub_identity_label
+
+    # Scrub before clipping so a cut token cannot turn into ordinary text.
+    safe = scrub_identity_label(path)
+    if len(safe) <= 500:
+        return safe
+    tag = hashlib.sha256(safe.encode()).hexdigest()[:16]
+    return f"…{tag} > {safe[-480:]}"
+
+
 def _parse_surefire(root, test_run_id: str) -> tuple[List[dict], ReportTimings]:
     """Parse a surefire / JUnit ``<testsuite>`` or ``<testsuites>`` document."""
     results: List[dict] = []
@@ -380,27 +393,29 @@ def _parse_surefire(root, test_run_id: str) -> tuple[List[dict], ReportTimings]:
         timings["run_wall_ms"] = run_wall
         timings["run_finished_at"] = finish_from_duration(run_started, run_wall)
 
-    # Handle both <testsuite> and <testsuites> root elements (surefire/JUnit).
-    suites = [root] if root.tag == "testsuite" else root.findall("testsuite")
-
-    for suite in suites:
-        suite_name = suite.get("name", "Unknown Suite")
-        suite_started, _ = parse_report_time(suite.get("timestamp"))
-        suite_wall = seconds_to_ms(suite.get("time"))
-        add_suite_timing(timings, {
-            "name": suite_name,
-            "started_at": suite_started,
-            "finished_at": finish_from_duration(suite_started, suite_wall),
-            "wall_ms": suite_wall,
-        })
-        for testcase in suite.findall("testcase"):
+    # Walk in document order without recursion. A suite can own cases as well
+    # as sub-suites. Never count a descendant again under its ancestors.
+    pending = [(root, "")] if root.tag in ("testsuite", "testsuites") else [
+        (suite, "") for suite in reversed(root.findall("testsuite"))
+    ]
+    while pending:
+        node, suite_name = pending.pop()
+        if node.tag == "testsuite":
+            label = node.get("name") or "Unknown Suite"
+            suite_name = _junit_suite_path(suite_name, label)
+            suite_started, _ = parse_report_time(node.get("timestamp"))
+            suite_wall = seconds_to_ms(node.get("time"))
+            add_suite_timing(timings, {
+                "name": suite_name,
+                "started_at": suite_started,
+                "finished_at": finish_from_duration(suite_started, suite_wall),
+                "wall_ms": suite_wall,
+            })
+        if node.tag == "testcase":
+            testcase = node
             name = testcase.get("name", "Unknown")
             classname = testcase.get("classname", "")
-            time_str = testcase.get("time", "0")
-            try:
-                duration_ms = int(float(time_str) * 1000)
-            except ValueError:
-                duration_ms = None
+            duration_ms = seconds_to_ms(testcase.get("time"))
 
             # Determine status — PRESERVE the <failure> vs <error> distinction:
             # an assertion <failure> is a real test FAILED; an <error> (unexpected
@@ -439,6 +454,7 @@ def _parse_surefire(root, test_run_id: str) -> tuple[List[dict], ReportTimings]:
                 "full_name": f"{classname}.{name}" if classname else name,
                 "suite_name": suite_name,
                 "class_name": classname,
+                "parser_format": "junit",
                 "package_name": classname.rsplit(".", 1)[0] if "." in classname else None,
                 "status": status,
                 "duration_ms": duration_ms,
@@ -453,5 +469,12 @@ def _parse_surefire(root, test_run_id: str) -> tuple[List[dict], ReportTimings]:
             # Not in the JUnit schema; some writers add it. Finish = start + time.
             apply_case_clock(case, testcase.get("timestamp"))
             results.append(case)
+            continue
+
+        for child in reversed(node):
+            if child.tag in ("testsuite", "testsuites"):
+                pending.append((child, suite_name))
+            elif child.tag == "testcase":
+                pending.append((child, suite_name or _junit_suite_path("", node.get("name") or "Unknown Suite")))
 
     return results, timings

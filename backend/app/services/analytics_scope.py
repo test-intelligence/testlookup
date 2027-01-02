@@ -409,7 +409,9 @@ def parse_suite_filter(values: Any) -> Union[None, str, tuple[str, ...]]:
     return _single_or_tuple(parse_suite_names(values))
 
 
-def analytics_scope(policy: ScopePolicy) -> Callable[..., Awaitable[AnalyticsScope]]:
+def analytics_scope(
+    policy: ScopePolicy, *, project_description: str | None = None,
+) -> Callable[..., Awaitable[AnalyticsScope]]:
     """The FastAPI dependency for one route's policy.
 
     The signature FastAPI reads is built from the policy, so a route declares
@@ -446,7 +448,7 @@ def analytics_scope(policy: ScopePolicy) -> Callable[..., Awaitable[AnalyticsSco
             annotation=str if policy.project_required else Optional[str],
             default=Query(
                 ... if policy.project_required else None,
-                description=(
+                description=project_description or (
                     "One project (single-valued). Omit for every project you can read."
                     if not policy.project_required
                     else "Project to read. Single-valued. Required: without it the request is "
@@ -576,6 +578,18 @@ def effective_suite_expr() -> ColumnElement:
     )
 
 
+def catalogue_suite_sql() -> str:
+    """The effective suite, falling back to the run for unlabeled legacy cases."""
+    return f"COALESCE({effective_suite_sql()}, NULLIF(TRIM(tr.primary_suite_name), ''))"
+
+
+def catalogue_suite_expr() -> ColumnElement:
+    """Core counterpart of :func:`catalogue_suite_sql` for the suite's case list."""
+    from app.models.postgres import TestRun
+
+    return func.coalesce(effective_suite_expr(), func.nullif(func.trim(TestRun.primary_suite_name), ""))
+
+
 def _bind(params: dict, keys: tuple[str, ...], single: str, multi: str) -> str:
     """Bind ``keys`` and return the right-hand side: ``= :single`` or ``IN :multi``."""
     if len(keys) > 1:
@@ -696,25 +710,6 @@ def row_or_live_label_clause(suite_name: SuiteArg) -> Optional[ColumnElement]:
             TestRun.trigger_source == "live_stream",
             _in_or_eq(func.lower(func.trim(TestRun.primary_suite_name)), keys),
         ),
-    )
-
-
-def row_or_run_label_clause(suite_name: SuiteArg) -> ColumnElement:
-    """Core: the row's suite, or its run's label (NULL read as ''), matches.
-    The test-management case list's rule: a live-stream run's rows often carry
-    no suite of their own. Unlike its siblings this never returns ``None``:
-    an empty filter falls back to matching ``''`` on both arms (the
-    historical no-filter behaviour), so callers can pass the result straight
-    to ``.where()`` with no guard."""
-    from app.models.postgres import TestCase, TestRun
-
-    keys = suite_keys(suite_name)
-    if not keys:
-        # The historical behaviour of an empty suite: match '' on both arms.
-        keys = ("",)
-    return or_(
-        _in_or_eq(func.lower(func.trim(TestCase.suite_name)), keys),
-        _in_or_eq(func.lower(func.trim(func.coalesce(TestRun.primary_suite_name, ""))), keys),
     )
 
 

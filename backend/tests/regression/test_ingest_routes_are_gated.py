@@ -20,7 +20,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 
 from app.models.schemas import IngestPayload, IngestTestResult
 from app.routers import ingest as ingest_router
@@ -86,6 +86,7 @@ async def test_ingest_passes_both_gates_after_authz(gates, monkeypatch):
 
     with pytest.raises(_Stop):
         await ingest_router.ingest_batch(
+            request=Request({"type": "http"}),
             payload=_payload(), db=SimpleNamespace(), auth=(USER, None)
         )
 
@@ -105,6 +106,7 @@ async def test_an_unauthorised_ingest_spends_no_quota(gates, monkeypatch):
 
     with pytest.raises(HTTPException) as exc:
         await ingest_router.ingest_batch(
+            request=Request({"type": "http"}),
             payload=_payload(), db=SimpleNamespace(), auth=(USER, None)
         )
     assert exc.value.status_code == 403
@@ -129,6 +131,7 @@ async def test_a_429_stops_the_ingest_before_any_work(gates, monkeypatch):
 
     with pytest.raises(HTTPException) as exc:
         await ingest_router.ingest_batch(
+            request=Request({"type": "http"}),
             payload=_payload(), db=SimpleNamespace(), auth=(USER, None)
         )
     assert exc.value.status_code == 429
@@ -161,6 +164,7 @@ async def _upload(**overrides):
         "environment": None,
         "executed_at": None,
         "commit_range": None,
+        "request": Request({"type": "http"}),
         "db": SimpleNamespace(),
         "auth": (USER, None),
     }

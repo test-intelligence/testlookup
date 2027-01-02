@@ -130,6 +130,7 @@ export interface TestCaseDefinition {
 
 export interface TestCaseExecution {
   status?: string | null
+  previous_status?: string | null
   stage?: string | null
   started_at?: string | null
   finished_at?: string | null

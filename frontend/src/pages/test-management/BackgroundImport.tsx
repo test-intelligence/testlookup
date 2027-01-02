@@ -73,6 +73,7 @@ function JobRows({ job, mapping, onOpenCase, onError }: Omit<BackgroundImportPro
     <ImportRows
       format={job.format}
       archive={isArchive(job.file_name)}
+      tool={job.mapping_report?.tool}
       headers={job.headers}
       mapped={readAsLines(job, applied)}
       mapping={mapping}

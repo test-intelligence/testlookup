@@ -27,12 +27,12 @@ Besides each test's duration, TestLookup keeps what the report says about **when
 
 - Clocks are stored in UTC. A report clock with no time zone (JUnit, Robot Framework, older xUnit runners) is read as UTC, and the test is flagged `timing_tz: assumed_utc` in its source extensions. The same applies to a TestNG zone abbreviation such as `IST`, which can name more than one offset.
 - A finish computed as start + duration (Playwright, Cucumber, a JUnit `<testcase timestamp>`) is marked `timing_source: derived`. Values read straight from the report are `report`. Values from the live stream are `live`.
-- Test counts do not change. TestNG configuration methods are timed but still not counted as tests.
+- TestNG configuration methods do not count as tests. Standard TestNG XML labels them `is-config` without saying whether they ran for a method, class or suite. TestLookup leaves the setup, call and teardown split empty unless the report explicitly marks the phases.
 
 | Format | Start / finish per test | Setup / test / teardown split | Worker | Suite and run timing |
 |---|---|---|---|---|
 | JUnit XML / surefire | Not in the schema. A non-standard `<testcase timestamp>` is used when a writer adds one (finish = start + `time`) | Not reported | Not reported | `<testsuite timestamp time>`, `<testsuites timestamp time>` |
-| TestNG (`testng-results.xml`) | `started-at` / `finished-at` | `@BeforeMethod` becomes the setup of the next test in the class, `@AfterMethod` the teardown of the previous one; the method's own `duration-ms` is the test body | Not reported | `<suite started-at finished-at duration-ms>`; class-, test-, group- and suite-level configuration methods are the suite's setup / teardown |
+| TestNG (`testng-results.xml`) | `started-at` / `finished-at` | Method duration from `duration-ms`. Standard reports omit the phase split. | Not reported | Suite start, finish and duration. Standard reports omit setup and teardown totals. |
 | NUnit 3 | `start-time` / `end-time` | Not reported | Not reported | The fixture's and `<test-run>`'s `start-time` / `end-time` / `duration` |
 | TRX (`dotnet test --logger trx`) | `startTime` / `endTime` | Not reported | Not reported (`computerName` is the machine, not a worker) | `<Times start finish>` |
 | xUnit.net v2 | **Not in the format** | Not reported | Not reported | Each collection's `time`; the assembly's `start-rtf` / `finish-rtf`, or `run-date` + `run-time` + `time` |
@@ -53,6 +53,8 @@ The button is controlled by the `manual_upload` feature flag. On a new install i
 ## 2. REST API
 
 Create an API key first: a personal key or a project key ([which key for which client](../frontend/src/content/guide/administration.md#api-keys)). Send it in the `X-API-Key` header. The key is shown once; store it in your CI secret store.
+
+**Replacing a CI key.** Revoking a key also stops all keys created through it, including indirect replacements. If you plan to revoke the old key, [create an independent replacement while signed in](../frontend/src/content/guide/administration.md#api-keys) and switch CI first.
 
 **File ingest**: `POST /api/v1/ingest/file` (multipart form). `file`, `project_id` and `build_number` are required.
 
@@ -90,9 +92,13 @@ Optional JSON fields include `run_ai` (default `true`): `false` stores the run w
 
 Both endpoints answer `202 Accepted` with `run_id`, `task_id` and `total_results`. `GET /api/v1/ingest/uploads/{task_id}` reports how processing ended, for a file or a JSON batch (`pending`, `parsing`, `ingesting`, `succeeded` or `failed`). A failure is also listed in the project's Activity. When a commit range was sent, the `succeeded` result says what became of it in `commit_range`: `stored`, `truncated` (only the first 100 commits were kept), `ignored_malformed` (no usable commit in it) or `store_failed`. On the file form, a `commit_range` that is not a JSON list or object is refused with `422`.
 
-Both endpoints take an optional `executed_at` (ISO-8601): when the tests ran. Without it, the time the results arrive is used.
+For a JSON batch, `total_results` counts the submitted rows. For a file, the initial `0` means parsing is pending. Read `result.total` on the completed upload receipt for the number stored.
 
-**Retrying safely.** Send an `Idempotency-Key` header with each upload: 1 to 128 ASCII letters, digits, `_`, `.`, `:` or `-`, starting with a letter or digit. Repeating the identical request with the same key, from the same account and for the same project, returns the first upload's `task_id` and `run_id` and creates no second run. The same key with different content or metadata is refused with `409`. The key is remembered for as long as the receipt is kept, at least 30 days after the upload finished.
+Send JSON as UTF-8, with or without a byte order mark. For XML, use UTF-8 or declare the encoding, for example ISO-8859-1 or Windows-1252. The reader also recognises UTF-16 byte order marks. If an encoding is unsupported, export the report as UTF-8 and try again.
+
+Both endpoints take an optional ISO-8601 `executed_at` for when the tests ran. A new run uses the upload time if this field is absent, in the future or more than 365 days old. In the last case, the receipt includes `result.executed_at_warning` with the stored time.
+
+**Retrying safely.** Send an `Idempotency-Key` header with each upload: 1 to 128 ASCII letters, digits, `_`, `.`, `:` or `-`, starting with a letter or digit. Repeating the identical request with the same key, from the same account and for the same project, returns the first upload's `task_id` and `run_id` and creates no second run. A file and a JSON batch share the same key space. Reusing a key on the other route, changing a submitted field or sending a different file returns `409`. Use a new key for each distinct request. The key is remembered for as long as the receipt is kept, at least 30 days after the upload finished.
 
 A `503` that carries `X-Upload-Task-ID`, `X-Upload-Run-ID` and `Location` ("Upload queue confirmation is unavailable; processing may still start") means the upload was recorded but the server could not confirm that it reached the queue. Do not send it as a new upload: poll `GET /api/v1/ingest/uploads/{task_id}` with that task ID, or repeat the identical request with the same `Idempotency-Key` until it answers `202`. A `503` without those headers recorded nothing.
 
@@ -101,6 +107,7 @@ The receipt also returns `payload_state` (`reserved`, `ready` or `deleted`: whet
 Sending the same build twice:
 
 - A JSON batch with the same CI identity joins the existing run. The identity is the CI run URL when one is sent, and the build number and job when it is not; the CI provider and repository count in both cases.
+  - GitHub Actions jobs such as `unit` and `e2e` share a run when both send `https://github.com/acme/repo/actions/runs/123` as `ci_run_url`. This also joins shards of a suite. To keep two runs, send each job's own URL, for example `https://github.com/acme/repo/actions/runs/123/job/456` and `https://github.com/acme/repo/actions/runs/123/job/789`. Changing only `jenkins_job` leaves the shared workflow URL in effect.
 - A file upload creates a new run each time, and a repeated build number gets a suffix (`ci-1234-2`). The one exception is the same request repeated with the same `Idempotency-Key`, which returns the first upload's run.
 - A JSON batch for a run that was deleted from the project is refused with `409`; send it under a new build number.
 
@@ -134,7 +141,11 @@ Main source: [client/README.md](../client/README.md).
 
 For test-by-test streaming while the suite is still running, so the run shows up on **Runs → Live** as it happens. SDKs live under `client/` in the repository: **Python** (a pytest plugin, a Robot Framework listener and a `LiveStream` reporter), **Java** (a TestNG listener and a JUnit 5 extension), **JavaScript/TypeScript** (Jest and Mocha reporters, plus Playwright, Vitest, Cypress and Cucumber JS adapters; Cypress results arrive per spec, not per test) and **Go**.
 
-Every SDK follows the same lifecycle: it opens a live session, streams each test's result in batches while the tests run, and finalises the run when they finish. The session-based reporters (the pytest plugin, Java, JavaScript, Go) do that by closing the session; Python's `LiveStream`, which has no explicit session, sends a `run_complete` event. Either one finalises the run the same way. A session that sends nothing for 5 minutes is closed with the results that arrived, so a run whose runner dies mid-flight does not stay "in progress" forever. The Java reporter and Python's `LiveStream` send a heartbeat every 30 seconds while a test is quiet. The pytest plugin, the Robot Framework listener and the JavaScript and Go reporters do not, so a single test that runs for more than 5 minutes there can close the session early. While a live run is in progress, the Runs and report pages read from the live buffer, so their counts match what **Live** shows.
+Every SDK follows the same lifecycle: it opens a live session, streams each test's result in batches while the tests run, and finalises the run when they finish. The session-based reporters (the pytest plugin, Java, JavaScript, Go) do that by closing the session; Python's `LiveStream`, which has no explicit session, sends a `run_complete` event. Either one finalises the run the same way. A session that sends nothing for 5 minutes is closed with the results that arrived, so a run whose runner dies mid-flight does not stay "in progress" forever. The Java reporter and Python's `LiveStream` send a heartbeat every 30 seconds while a test is quiet. The pytest plugin, the Robot Framework listener and the JavaScript and Go reporters do not, so a single test that runs for more than 5 minutes there can close the session early.
+
+While a run is in progress, **Live**, **Runs → History** and the run's **Tests** tab count distinct tests with results so far. If the runner announces 50 tests and sends one pass and one failure, the total is 2 and the plan is 50. A retry replaces the earlier outcome in those counts. If the live buffer is unavailable, the pages show the latest counts saved to the database.
+
+In the API, `GET /api/v1/stream/active` returns the received count in `total`. The run list and run detail return it in `total_tests`. All three return `planned_tests` for a running session with a positive estimate, even if more tests have reported than planned. A completed run shows only the results received.
 
 Installation and configuration for each SDK (URL, API key, project, build, release and suite settings, and the shared configuration file) are in [CLI, SDKs & MCP](cli-sdk-mcp.md).
 
@@ -254,7 +265,7 @@ A test that starts failing without a code change often failed because something 
 - **Environment variables, from a fixed allowlist only**: `TZ`, `LANG`, `LC_ALL`, `PYTHONHASHSEED`, `NODE_ENV`, `ImageOS`, `ImageVersion`, `RUNNER_OS`, `RUNNER_ARCH`, `CI_RUNNER_VERSION`, `CI_SERVER_VERSION` and `BUILD_IMAGE`. No other variable is ever read for the context.
 - The run's **environment** label (`environment` on the REST calls, `--environment` on the CLI) is compared too; it is a field of the run, not of the context.
 
-**Redaction.** The allowlist names no secret, but a value can still hold one (a `BUILD_IMAGE` URL with a password, a token pasted into `LANG` by mistake). The SDK and the CLI therefore replace any value shaped like a token (`ghp_…`, `github_pat_…`, `glpat-…`, `xoxb-…`, `sk-…`, `AKIA…`, or any unbroken run of 40 or more key-like characters) with `[REDACTED]`, replace the password in a `scheme://user:password@host` value, and cut a value to 200 characters. The server applies the same rules again, plus its own credential and PII redaction, **before** the context is stored anywhere (the run row, object storage, the task queue). Versions, hashes, image names and digests are not redacted: they must match strict patterns, and a value that does not is refused rather than stored "cleaned". The run context is never given to the AI analysis.
+**Redaction.** The allowlist names no secret, but a value can still hold one (a `BUILD_IMAGE` URL with a password, a token pasted into `LANG` by mistake). The SDK and the CLI therefore replace any value shaped like a token (`ghp_…`, `github_pat_…`, `glpat-…`, `xoxb-…`, `sk-…`, `AKIA…`, or any unbroken run of 40 or more key-like characters) with `[REDACTED]`, replace the password in a `scheme://user:password@host` value, and cut a value to 200 characters. When sending a report directly, limit each `run_context.env` value to 200 characters and omit control characters. The server refuses an invalid value with HTTP 422. It also applies credential and PII redaction **before** the context is stored anywhere (the run row, object storage, the task queue). Versions, hashes, image names and digests are not redacted: they must match strict patterns, and a value that does not is refused rather than stored "cleaned". The run context is never given to the AI analysis.
 
 **What each path carries**:
 

@@ -145,7 +145,9 @@ async def test_sanitizing_the_case_does_not_redact_its_datetime_start():
 async def test_process_sentinel_parses_testng_with_its_timing(monkeypatch):
     from app.models.postgres import Project as ProjectModel
     from app.models.schemas import SentinelFile
-    from app.services import cache_service
+    # The sentinel imports ingestion_pipeline lazily. Bind its real prefetch
+    # and upsert functions before installing this test's temporary doubles.
+    from app.services import cache_service, ingestion_pipeline  # noqa: F401
 
     project_id = uuid.uuid4()
     run_row = SimpleNamespace(

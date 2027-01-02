@@ -122,7 +122,7 @@ def read_under_another_name(report: dict) -> Optional[str]:
 
 
 def whose_export(report: dict) -> Optional[str]:
-    """The tool whose export the server took the file for (an ``.xml`` file is told by what it holds)."""
+    """The tool whose export the server took the file for: an ``.xml`` file and a workbook are told by what they hold."""
     tool = (report.get("mapping_report") or {}).get("tool")
     if not isinstance(tool, str) or not tool.strip():
         return None

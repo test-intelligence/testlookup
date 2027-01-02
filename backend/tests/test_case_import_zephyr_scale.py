@@ -39,9 +39,11 @@ from fastapi import HTTPException
 from app.core import test_library_vocab as v
 from app.core.case_import_mapping import ImportMapping
 from app.services import test_case_import_file as reader
+from app.services import test_case_import_qtest as qtest
 from app.services import test_case_import_service as svc
 from app.services import test_case_import_testrail as testrail
 from app.services import test_case_import_tools as tools
+from app.services import test_case_import_xray as xray
 from app.services import test_case_import_zephyr_scale as zephyr
 from app.worker import test_case_import_runner as runner
 
@@ -566,13 +568,13 @@ def test_more_cases_than_the_direct_import_takes_go_to_the_background():
 
 # ── 5 ────────────────────────────────────────────────────────────────────────
 
-ADAPTERS = (testrail, zephyr)
+ADAPTERS = (testrail, zephyr, xray)
 
 
 def test_what_a_file_holds_says_whose_it_is():
     assert tools.ROOTS == {root: adapter.TOOL for adapter in ADAPTERS for root in adapter.ROOTS}
-    assert [tools._adapter(root) for root in ("suite", "sections", "project", "testsuites", None)] == [
-        testrail, testrail, zephyr, None, None]
+    assert [tools._adapter(root) for root in ("suite", "sections", "project", "rss", "testsuites", None)] == [
+        testrail, testrail, zephyr, xray, None, None]
     assert (tools.root_of(EXPORT), tools.root_of(DOCUMENTED), tools.root_of(TESTRAIL)) == ("project", "project", "suite")
     assert (tools.open_sheet(EXPORT).tool, tools.open_sheet(TESTRAIL).tool) == ("zephyr_scale", "testrail")
     assert (parse(EXPORT).tool, reader.parse_upload("master.xml", TESTRAIL).tool) == ("Zephyr Scale", "TestRail")
@@ -592,9 +594,9 @@ def test_the_sentences_name_every_tool_that_is_read():
 
 
 def test_a_reference_of_each_tool_is_one_the_import_keeps():
-    for adapter, number in ((testrail, "C3863"), (zephyr, "SHOP-T12")):
+    for adapter, number in ((testrail, "C3863"), (zephyr, "SHOP-T12"), (xray, "SHOP-12"), (qtest, "TC-7")):
         assert v.normalize_external_ref(f"{adapter.REF_SYSTEM}:{number}") == f"{adapter.REF_SYSTEM}:{number}"
-    assert zephyr.REF_SYSTEM != testrail.REF_SYSTEM
+    assert len({adapter.REF_SYSTEM for adapter in (testrail, zephyr, xray, qtest)}) == 4
 
 
 # ── 6 ────────────────────────────────────────────────────────────────────────

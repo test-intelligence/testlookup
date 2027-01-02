@@ -21,7 +21,7 @@ from datetime import datetime
 from typing import Any
 
 import structlog
-from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -159,7 +159,7 @@ async def _publish_receipt(row) -> None:
 async def _stage_upload(*, content: bytes, metadata: dict, kind: str, project_id: str,
                         actor_id: str, run_id: str, storage_key: str,
                         task_kwargs: dict, idempotency_key: str | None,
-                        content_type: str):
+                        content_type: str, request: Request):
     import asyncio
     import hashlib
 
@@ -170,6 +170,21 @@ async def _stage_upload(*, content: bytes, metadata: dict, kind: str, project_id
     try:
         key_digest = receipts.idempotency_digest(idempotency_key)
         content_digest = receipts.request_digest(content, metadata)
+        legacy_digest = None
+        if key_digest:
+            # FastAPI has cached these inputs. Bind even ignored or redacted
+            # values without putting them into storage or worker arguments.
+            # Earlier receipts knew only the normalized request.
+            legacy_digest = content_digest
+            if kind == "batch":
+                content_digest = receipts.request_digest(b"", {"batch": await request.json()})
+            else:
+                form = await request.form()
+                fields = {
+                    key: [value if isinstance(value, str) else value.filename for value in form.getlist(key)]
+                    for key in form
+                }
+                content_digest = receipts.request_digest(content, {"file": fields})
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from None
     if not _PREPARATION_SLOTS.acquire(blocking=False):
@@ -178,7 +193,7 @@ async def _stage_upload(*, content: bytes, metadata: dict, kind: str, project_id
     try:
         row = await boundary.reserve_upload(
             task_id=task_id, run_id=run_id, project_id=project_id, actor_id=actor_id,
-            kind=kind, key_digest=key_digest, content_digest=content_digest,
+            kind=kind, key_digest=key_digest, content_digest=content_digest, legacy_digest=legacy_digest,
             payload_sha256=hashlib.sha256(content).hexdigest(), storage_key=storage_key, task_kwargs=task_kwargs,
         )
     except receipts.UploadIdentityConflict as exc:
@@ -256,12 +271,13 @@ async def _stage_upload(*, content: bytes, metadata: dict, kind: str, project_id
 )
 async def ingest_batch(
     payload: IngestPayload,
+    request: Request,
     idempotency_key: str | None = Header(
         None, alias="Idempotency-Key", max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
         description=(
             "Optional. Repeat the identical request with the same key to get the first upload's "
             "task_id and run_id back instead of a second run. The same key with different content or "
-            "metadata answers 409. Remembered while the upload's receipt is kept."
+            "metadata answers 409, including reuse on the file route. Remembered while the receipt is kept."
         ),
     ),
     db: AsyncSession = Depends(get_db),
@@ -269,6 +285,10 @@ async def ingest_batch(
 ):
     """
     Accept a JSON batch of test results and queue for async processing.
+
+    For direct submissions, limit each ``run_context.env`` value to 200
+    characters. Longer values are refused with HTTP 422. If ``executed_at``
+    is more than 365 days old, the receipt includes ``result.executed_at_warning``.
 
     The batch is dispatched to a Celery worker which creates the TestRun,
     upserts test cases, runs post-ingestion tagging, and triggers the
@@ -327,7 +347,7 @@ async def ingest_batch(
         run_id=run_id, storage_key=batch_storage_key,
         task_kwargs={"run_id": run_id, "payload_storage_key": batch_storage_key},
         idempotency_key=idempotency_key if isinstance(idempotency_key, str) else None,
-        content_type="application/json",
+        content_type="application/json", request=request,
     )
     run_id, task_id = str(row.run_id), str(row.task_id)
 
@@ -516,6 +536,7 @@ _SUPPORTED_FORMATS = {
     responses=_DISPATCH_RESPONSES,
 )
 async def ingest_file(
+    request: Request,
     file: UploadFile = File(...),
     project_id: str = Form(...),
     build_number: str = Form(..., min_length=1, max_length=BUILD_NUMBER_MAX_LENGTH),
@@ -566,7 +587,7 @@ async def ingest_file(
         description=(
             "Optional. Repeat the identical request with the same key to get the first upload's "
             "task_id and run_id back instead of a second run. The same key with different content or "
-            "metadata answers 409. Remembered while the upload's receipt is kept."
+            "metadata answers 409, including reuse on the JSON batch route. Remembered while the receipt is kept."
         ),
     ),
     db: AsyncSession = Depends(get_db),
@@ -574,6 +595,11 @@ async def ingest_file(
 ):
     """
     Upload a test result file for async parsing and ingestion.
+
+    At acceptance ``total_results`` is 0 because parsing is pending. Read
+    ``result.total`` on the completed upload receipt for the stored count.
+    If a supplied ``executed_at`` is more than 365 days old, the new run
+    uses the upload time and the receipt includes ``result.executed_at_warning``.
 
     Supported formats: ``junit`` | ``testng`` | ``allure`` | ``cypress`` |
     ``playwright`` | ``pytest`` | ``robot`` | ``cucumber`` | ``nunit`` |
@@ -691,7 +717,9 @@ async def ingest_file(
     else:
         detected_format = format
         if format == "auto":
-            detected_format = _detect_format(file.filename or "", content)
+            from starlette.concurrency import run_in_threadpool
+
+            detected_format = await run_in_threadpool(_detect_format, file.filename or "", content)
 
         if detected_format in ("cypress", "playwright"):
             flag_key = f"{detected_format}_ingest"
@@ -762,6 +790,7 @@ async def ingest_file(
     identity_metadata["file_format"] = format
     row = await _stage_upload(
         content=content, metadata=identity_metadata, kind="file", project_id=str(target_project_id),
+        request=request,
         actor_id=str(current_user.id), run_id=run_id, storage_key=queued_storage_key,
         task_kwargs=task_kwargs, idempotency_key=idempotency_key if isinstance(idempotency_key, str) else None,
         content_type="application/zip" if is_archive else "application/octet-stream",
@@ -951,118 +980,59 @@ async def cleanup_upload(task_id: str, db: AsyncSession = Depends(get_db),
     return {"task_id": str(row.task_id), "cleaned": cleaned}
 
 
-_PLAYWRIGHT_ROOT_RE = re.compile(r'\{\s*"config"\s*:\s*\{')
+_JSON_START = re.compile(rb'(?:\xef\xbb\xbf)?\s*([\[{])')
+_PLAYWRIGHT_ROOT_RE = re.compile(rb'\s*"config"\s*:\s*\{')
 _PLAYWRIGHT_CONFIG_MARKERS = (
-    '"projects"', '"rootDir"', '"configFile"', '"forbidOnly"', '"fullyParallel"',
-    '"reportSlowTests"',
+    b'"projects"', b'"rootDir"', b'"configFile"', b'"forbidOnly"', b'"fullyParallel"', b'"reportSlowTests"',
 )
 
 
 def _detect_format(filename: str, content: bytes) -> str:
-    """Auto-detect test result file format from filename and first 4 KB of content.
+    """Sniff the bounded upload without constructing a second report in memory."""
+    from io import BytesIO
 
-    Detection order is deliberate — most-specific markers first so a file
-    that looks like multiple formats (e.g. a Mochawesome payload that also
-    contains a ``"status"`` key) lands on the right parser.
-    """
-    lower = filename.lower()
-    text = content[:4096].decode("utf-8", errors="replace")
+    from defusedxml import DefusedXmlException, ElementTree
 
-    # ── XML formats first — their markers are unambiguous. ─────────────────
-    # TestNG has distinctive markers
-    if "<testng-results" in text or "configurationmethod" in text.lower():
-        return "testng"
-    # Robot Framework output.xml — the root element is always <robot ...>.
-    # Checked before the JUnit markers for most-specific-first ordering (a
-    # Robot output file never contains <testsuite, but the discipline keeps
-    # future formats honest).
-    if "<robot" in text:
-        return "robot"
-    # NUnit3 result XML — the root element is always <test-run ...>. Checked
-    # before the JUnit markers (an NUnit file never contains <testsuite, but
-    # most-specific-first keeps the ordering honest).
-    if "<test-run" in text:
-        return "nunit"
-    # Visual Studio TRX — root <TestRun ...> carrying the VisualStudio
-    # TeamTest namespace. A TRX file contains NO <testsuite marker, so it
-    # would otherwise fall through to the junit default and parse to zero
-    # results — this check must run before the generic XML fallbacks.
-    if "<TestRun" in text and "microsoft.com/schemas/VisualStudio/TeamTest" in text:
-        return "trx"
-    # xUnit.net v2 XML — root <assemblies>, or a bare <assembly> root that
-    # carries the distinctive test-framework attribute.
-    if "<assemblies" in text or ("<assembly" in text and "test-framework" in text):
-        return "xunit"
-    # Standard JUnit/Surefire XML
-    if "<testsuite" in text or "<testsuites" in text:
-        return "junit"
+    start = _JSON_START.match(content)
+    if start:
+        # Search the whole upload. Configuration and environment blocks can
+        # precede the distinguishing keys. XML in an error message is just text.
+        if start[1] == b"[":
+            if b'"elements"' in content and b'"keyword"' in content:
+                return "cucumber"
+        elif b'"config"' in content and (
+            (b'"projects"' in content and b'"suites"' in content)
+            or (_PLAYWRIGHT_ROOT_RE.match(content, start.end())
+                and any(key in content for key in _PLAYWRIGHT_CONFIG_MARKERS))
+        ):
+            return "playwright"
+        elif b'"exitcode"' in content and b'"root"' in content:
+            return "pytest"
+        elif b'"stats"' in content and b'"passes"' in content and b'"results"' in content:
+            return "cypress"
+        if b'"uuid"' in content and b'"name"' in content and b'"status"' in content:
+            return "allure"
+    else:
+        # Stop at the first real element even after a long comment. Let the
+        # XML reader handle namespaces, byte order and declared encodings.
+        try:
+            _, root = next(ElementTree.iterparse(BytesIO(content), events=("start",)))
+        except (StopIteration, SyntaxError, ValueError, LookupError, DefusedXmlException):
+            # Malformed files still get a receipt and a worker parse error.
+            pass
+        else:
+            tag = root.tag.rsplit("}", 1)[-1]
+            if tag == "TestRun" and "microsoft.com/schemas/VisualStudio/TeamTest" in root.tag:
+                return "trx"
+            if tag == "assemblies" or (tag == "assembly" and "test-framework" in root.attrib):
+                return "xunit"
+            if tag == "testng-results":
+                return "testng"
+            if tag == "test-run":
+                return "nunit"
+            if tag == "robot":
+                return "robot"
+            if tag in {"testsuite", "testsuites"}:
+                return "junit"
 
-    # ── JSON formats — require the root to look like an object. ──────────
-    stripped = text.lstrip()
-    looks_like_json = stripped.startswith("{") or stripped.startswith("[")
-
-    # Playwright's JSON reporter includes a top-level ``config`` object with
-    # ``projects``. The combination is distinctive — Cypress Mochawesome
-    # never has ``config.projects`` and Allure never has ``config``.
-    if looks_like_json and (
-        '"config"' in stripped[:2048]
-        and '"projects"' in stripped[:2048]
-        and '"suites"' in stripped[:2048]
-    ):
-        return "playwright"
-    # ...but ``suites`` comes AFTER the whole ``config`` block, which carries
-    # ``argv``, every project and the metadata: this repo's own config puts it
-    # at byte 2573, so a real report missed the check above, fell through to
-    # the ``.json`` -> allure fallback and failed as "no test results"
-    # (E2E 2026-10-10). The reporter always writes ``config`` as the FIRST
-    # root key, with Playwright-only settings in it; no other supported
-    # format opens that way.
-    if looks_like_json and _PLAYWRIGHT_ROOT_RE.match(stripped) and any(
-        marker in stripped for marker in _PLAYWRIGHT_CONFIG_MARKERS
-    ):
-        return "playwright"
-
-    # Cypress Mochawesome ships a top-level ``stats`` object with
-    # ``tests``/``passes``/``failures`` + a ``results`` array keyed by spec
-    # ``file``. No other supported format has ``stats`` + ``passes`` at
-    # the root, so this is an unambiguous marker.
-    # pytest-json-report (`pytest --json-report`): top-level "exitcode" + "root"
-    # — both unique to it among supported formats (playwright=config/projects,
-    # cypress=stats/passes, allure=uuid/name, junit/testng=XML) and both emitted
-    # at the very TOP of the doc. We deliberately do NOT require "summary": it is
-    # emitted AFTER the (unbounded) "environment" block, which on package-heavy
-    # CI images pushes it past the 4 KB sniff window → false-negative.
-    if looks_like_json and '"exitcode"' in stripped[:4096] and '"root"' in stripped[:4096]:
-        return "pytest"
-
-    if looks_like_json and (
-        '"stats"' in stripped[:2048]
-        and '"passes"' in stripped[:2048]
-        and '"results"' in stripped[:2048]
-    ):
-        return "cypress"
-
-    # Cucumber JSON (`cucumber --format json`, also behave/SpecFlow): the root
-    # is an ARRAY of Feature objects carrying ``elements`` + a Gherkin
-    # ``keyword``. No other supported format is array-rooted with those keys.
-    # MUST run before the .json→allure extension fallback below, which would
-    # otherwise swallow every cucumber.json.
-    if (
-        looks_like_json
-        and stripped.startswith("[")
-        and '"elements"' in stripped[:4096]
-        and '"keyword"' in stripped[:4096]
-    ):
-        return "cucumber"
-
-    # Allure single-result JSON: ``uuid``/``name``/``status`` at root.
-    if looks_like_json and '"uuid"' in stripped and '"name"' in stripped and '"status"' in stripped:
-        return "allure"
-
-    # Extension-based fallback — .json files that don't match any JSON
-    # sniffer above are treated as Allure for backwards compatibility.
-    if lower.endswith(".json"):
-        return "allure"
-
-    # Default to JUnit — most common format
-    return "junit"
+    return "allure" if filename.lower().endswith(".json") else "junit"

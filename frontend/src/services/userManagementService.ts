@@ -55,6 +55,7 @@ export interface ApiKey {
   id: string
   name: string
   key_hint: string
+  active_descendants?: number
   scopes: string[]
   is_active: boolean
   expires_at: string | null

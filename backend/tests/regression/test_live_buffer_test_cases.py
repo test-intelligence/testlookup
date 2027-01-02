@@ -29,7 +29,7 @@ What this file pins:
 
   * Empty buffer ⇒ ``None`` (caller keeps the empty DB result).
   * Buffer rows ⇒ deterministic uuid5 id, ``TestCaseSummary`` shape.
-  * Dedup by fingerprint (md5(test_name:class_name)); latest wins.
+  * Dedup by fingerprint (the same identity as uploads); latest wins.
   * ``status`` + ``suite`` filters honoured, on the row the drainer will
     store: the newest execution only, a status outside the five known values
     as UNKNOWN, and a test that names no suite under the session's suite
@@ -61,8 +61,8 @@ RUN_ID = uuid.UUID("11111111-1111-1111-1111-111111111111")
 
 
 def _expected_id(run_id: uuid.UUID, test_name: str, class_name: str) -> uuid.UUID:
-    fp = hashlib.md5(f"{test_name}:{class_name}".encode()).hexdigest()
-    return uuid.uuid5(uuid.NAMESPACE_URL, f"{run_id}:{fp}")
+    fp = hashlib.sha256(f"{class_name}::{test_name}".encode()).hexdigest()[:16]
+    return uuid.uuid5(run_id, fp)
 
 
 def _ev(

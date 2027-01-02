@@ -7,7 +7,11 @@ rows while they are read. Cells are kept as typed. Rows are read one at a time
 them all; :func:`parse_upload` reads the small file of a direct import whole. A Gherkin
 file has no columns: ``test_case_import_gherkin`` makes a row of each scenario. The XML
 export of another tool is read as a sheet: ``test_case_import_tools`` gives its header
-and a row for each case, and from there it is read as a spreadsheet is.
+and a row for each case, and from there it is read as a spreadsheet is. So is a workbook
+that another tool wrote (qTest: a row for each step, a sheet for each module).
+
+A workbook is read by the cells it has (:func:`_sheet_rows`): the size a sheet states is
+not believed, and no more cells are read than :func:`most_cells` allows.
 
 Several feature files come as one ``.zip`` (:func:`_archive_scenarios`). Its rows
 are numbered 1, 2, 3 ... over all the files, and ``ParsedImport.places`` says
@@ -27,8 +31,9 @@ import struct
 import zipfile
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from functools import partial
 from types import MappingProxyType
-from typing import Any, Generator, Mapping, Optional, Sequence
+from typing import Any, Callable, Generator, Mapping, Optional, Sequence
 
 from fastapi import HTTPException, UploadFile
 
@@ -57,6 +62,7 @@ from app.core.test_library_vocab import (
     IMPORT_ARCHIVE_MAX_ENTRIES,
     IMPORT_ARCHIVE_MEMBER,
     IMPORT_ARCHIVE_NO_FEATURE,
+    IMPORT_ARCHIVE_UNZIP_FIRST,
     IMPORT_ARCHIVE_NO_SCENARIO,
     IMPORT_ARCHIVE_OTHER_FILES,
     IMPORT_ARCHIVE_TOO_LARGE,
@@ -73,6 +79,8 @@ from app.core.test_library_vocab import (
     IMPORT_MAX_XLSX_UNCOMPRESSED,
     IMPORT_NO_TITLE_COLUMN,
     IMPORT_NOT_A_FILE,
+    IMPORT_XLS,
+    IMPORT_XLSX_TOO_SPARSE,
     IMPORT_REQUIREMENT_HEADERS,
     IMPORT_SOURCE_FILE_CHARS,
     IMPORT_TOO_LARGE,
@@ -99,6 +107,8 @@ XLSX_MAGIC = b"PK\x03\x04"
 #: The most parts a workbook may list. One with a few hundred pictures has under a thousand; ``zipfile``
 #: builds an object for every part that is listed, and a million of them cost a worker 700 MB.
 XLSX_MAX_PARTS = 10_000
+#: The last row and the last column of a sheet in Excel. No sheet has a cell after them.
+XLSX_LAST_ROW, XLSX_LAST_COLUMN = 1_048_576, 16_384
 
 Row = tuple[int, dict[str, str]]
 
@@ -124,6 +134,11 @@ class Limits:
     archive_too_large: Any
 
 
+def most_cells(limits: Limits) -> int:
+    """How many cells of a workbook are read at most, the empty ones between two cells of a row too."""
+    return 2 * limits.rows * XLSX_LAST_COLUMN
+
+
 #: The import that runs in the request.
 DIRECT = Limits(
     rows=IMPORT_MAX_ROWS, expanded=IMPORT_MAX_XLSX_UNCOMPRESSED,
@@ -137,7 +152,8 @@ DIRECT = Limits(
 
 @dataclass(frozen=True)
 class Place:
-    """Where a row of an archive is from: the file, and the line its scenario starts on (``None``: the whole file)."""
+    """Where a row is from when its number does not say: the file of an archive and the line its scenario starts
+    on (``None``: the whole file), or the sheet and row of a tool's workbook (as one text, and no line)."""
 
     file: str
     line: Optional[int] = None
@@ -172,8 +188,9 @@ class ParsedImport:
     def by_reference(self) -> bool:
         """No export of TestLookup wrote the file, so a row has no ``ID`` cell: its case is found by its reference.
 
-        A scenario's reference is made of its names, and a case of another tool's export has that tool's number."""
-        return self.format in (GHERKIN, XML)
+        A scenario's reference is made of its names, and a case of another tool's export has that tool's number.
+        A workbook is another tool's when its columns say so (:attr:`tool`), which is known once it is being read."""
+        return self.format in (GHERKIN, XML) or self.tool is not None
 
     def headers(self) -> dict[str, list[str]]:
         return {"recognised": self.recognised, "ignored": self.ignored, "unknown": self.unknown}
@@ -310,36 +327,70 @@ def _csv_rows(content: bytes) -> Generator[list[str], None, None]:
         raise HTTPException(status_code=422, detail=IMPORT_UNREADABLE) from None
 
 
-def _xlsx_rows(content: bytes, limits: Limits) -> Generator[list[str], None, None]:
-    if not content.startswith(XLSX_MAGIC):
-        raise HTTPException(status_code=400, detail=IMPORT_NOT_A_FILE)
-    # openpyxl reads most parts whole, and ``zipfile`` unpacks all that a part holds before it cuts the
-    # result to the size the archive states. So the sizes are not taken from the archive: it is unpacked
-    # once here, in bounded pieces that are dropped. After that no part holds more than it states, and
-    # openpyxl can be given the same bytes (no second copy of the workbook is built).
-    try:
-        measure_zip(io.BytesIO(content), max_total=limits.expanded, max_entries=XLSX_MAX_PARTS)
-    except UnsafeZipError as exc:
-        detail = limits.workbook_too_large if exc.code == "zip_too_large" else IMPORT_UNREADABLE
-        raise HTTPException(status_code=422, detail=detail) from None
-    from openpyxl import load_workbook      # defusedxml is installed: openpyxl parses through it
+def _sheet_rows(sheet: Any, spend: Callable[[int], None]) -> Generator[list[str], None, None]:
+    """One sheet's rows from its first one, as texts. A row is as long as to its own last cell.
 
+    What a sheet says of its own size is not believed: it is a line of the file, and openpyxl would fill
+    every row out to it (a sheet that claims 16,384 columns for a cell in row 20,000 cost 328 million cells
+    to read, a quarter of a minute for a file of 5 KB). A row that the file leaves out is still a row, so
+    that a row's number stays the one the program shows. ``spend`` is told how many cells each row has."""
     try:
-        workbook = load_workbook(io.BytesIO(content), read_only=True, data_only=True, keep_links=False)
-    except Exception:  # noqa: BLE001 -- any malformed workbook is the one sentence
-        raise HTTPException(status_code=422, detail=IMPORT_UNREADABLE) from None
-    try:
-        sheet = workbook.worksheets[0] if workbook.worksheets else None
-        if sheet is None:
-            return
-        for values in sheet.iter_rows(values_only=True):
+        sheet.reset_dimensions()
+        for number, values in enumerate(sheet.iter_rows(values_only=True), start=1):
+            if number > XLSX_LAST_ROW:
+                raise HTTPException(status_code=422, detail=IMPORT_UNREADABLE)
+            spend(len(values) or 1)
             yield [cell_text(v) for v in values]
     except HTTPException:
         raise
     except Exception:  # noqa: BLE001
         raise HTTPException(status_code=422, detail=IMPORT_UNREADABLE) from None
-    finally:
-        workbook.close()
+
+
+class _Workbook:
+    """An uploaded workbook, opened once. Each of its sheets can be read from its first row as often as it is asked.
+
+    Over all that is read of it, it gives no more cells than :func:`most_cells` allows: every row of the
+    import's limit as wide as a sheet can be, twice. No file of test cases comes near that, and a file made
+    to be slow to read stops there (:data:`IMPORT_XLSX_TOO_SPARSE`)."""
+
+    def __init__(self, content: bytes, limits: Limits) -> None:
+        self._cells_left = most_cells(limits)
+        if not content.startswith(XLSX_MAGIC):
+            raise HTTPException(status_code=400, detail=IMPORT_NOT_A_FILE)
+        # openpyxl reads most parts whole, and ``zipfile`` unpacks all that a part holds before it cuts the
+        # result to the size the archive states. So the sizes are not taken from the archive: it is unpacked
+        # once here, in bounded pieces that are dropped. After that no part holds more than it states, and
+        # openpyxl can be given the same bytes (no second copy of the workbook is built).
+        try:
+            measure_zip(io.BytesIO(content), max_total=limits.expanded, max_entries=XLSX_MAX_PARTS)
+        except UnsafeZipError as exc:
+            detail = limits.workbook_too_large if exc.code == "zip_too_large" else IMPORT_UNREADABLE
+            raise HTTPException(status_code=422, detail=detail) from None
+        from openpyxl import load_workbook      # defusedxml is installed: openpyxl parses through it
+
+        try:
+            self._book = load_workbook(io.BytesIO(content), read_only=True, data_only=True, keep_links=False)
+            self._sheets = list(self._book.worksheets)
+        except Exception:  # noqa: BLE001 -- any malformed workbook is the one sentence
+            raise HTTPException(status_code=422, detail=IMPORT_UNREADABLE) from None
+
+    def _spend(self, cells: int) -> None:
+        self._cells_left -= cells
+        if self._cells_left < 0:
+            raise HTTPException(status_code=422, detail=IMPORT_XLSX_TOO_SPARSE)
+
+    def sheets(self) -> list[tuple[str, Callable[[], Generator[list[str], None, None]]]]:
+        """Each sheet's name, and a call that gives its rows."""
+        return [(str(sheet.title), partial(_sheet_rows, sheet, self._spend)) for sheet in self._sheets]
+
+    def first_sheet(self) -> Generator[list[str], None, None]:
+        """The rows of the first sheet, which is the one a spreadsheet of test cases is read from."""
+        if self._sheets:
+            yield from _sheet_rows(self._sheets[0], self._spend)
+
+    def close(self) -> None:
+        self._book.close()
 
 
 def unquote_export_cell(text: str) -> tuple[str, bool]:
@@ -359,7 +410,7 @@ def format_of(file_name: str) -> str:
         return GHERKIN
     if lowered.endswith(".xml"):
         return XML
-    raise HTTPException(status_code=400, detail=IMPORT_NOT_A_FILE)
+    raise HTTPException(status_code=400, detail=IMPORT_XLS if lowered.endswith(".xls") else IMPORT_NOT_A_FILE)
 
 
 def is_archive(file_name: str) -> bool:
@@ -460,15 +511,19 @@ def read_rows(parsed: ParsedImport, content: bytes, *, limits: Limits = DIRECT, 
     if parsed.format == GHERKIN:
         yield from _scenarios(parsed, content, limits)
         return
-    # Another tool's export is a sheet too: its adapter gives the header and a row for each case.
-    sheet = tools.open_sheet(content) if parsed.format == XML else None
-    parsed.tool = (sheet.label or None) if sheet is not None else None
-    cells_of: Any = (sheet.rows if sheet is not None
-                     else _csv_rows(content) if parsed.format == "csv" else _xlsx_rows(content, limits))
+    # Another tool's export is a sheet too: its adapter gives the header and a row for each case. An XML file
+    # is always one; a workbook is one when its columns say so, and the spreadsheet of its first sheet otherwise.
+    book = _Workbook(content, limits) if parsed.format == "xlsx" else None
     columns: Optional[dict[int, str]] = None
     values: dict[str, _Values] = {}
     count = 0
+    cells_of: Any = None
     try:
+        sheet = (tools.open_sheet(content) if parsed.format == XML
+                 else tools.open_workbook(book.sheets()) if book is not None else None)
+        parsed.tool = (sheet.label or None) if sheet is not None else None
+        cells_of = (sheet.rows if sheet is not None
+                    else book.first_sheet() if book is not None else _csv_rows(content))
         # A spreadsheet's rows are numbered as the program shows them, the header being row 1; a tool's cases from 1.
         for number, cells in enumerate(cells_of, start=0 if sheet is not None else 1):
             if not any((c or "").strip() for c in cells):
@@ -496,9 +551,14 @@ def read_rows(parsed: ParsedImport, content: bytes, *, limits: Limits = DIRECT, 
                     row[target] = column.read(row[target])
             if sheet is not None and number in sheet.notes:
                 parsed.notes[number] = sheet.notes.pop(number)
+            if sheet is not None and number in sheet.places:
+                parsed.places[number] = Place(sheet.places.pop(number))
             yield number, row
     finally:
-        cells_of.close()                                   # the workbook closes with its generator
+        if cells_of is not None:
+            cells_of.close()
+        if book is not None:
+            book.close()
     if columns is None:
         raise NoTitleColumn(parsed)
     if sheet is not None and count == 0:
@@ -579,6 +639,10 @@ def feature_path(name: str) -> Optional[str]:
     return path if cut <= 0 else "…" + path[cut + 1:]
 
 
+#: The files that are imported by themselves, never from inside a ``.zip``.
+_IMPORTED_BY_ITSELF = (".xlsx", ".xls", ".csv", ".xml")
+
+
 def _feature_members(content: bytes, limits: Limits) -> tuple[zipfile.ZipFile, list[tuple[str, zipfile.ZipInfo]], int]:
     """The open archive, its feature files by path, and how many other files it has. 400 / 422 for one not taken."""
     if not content.startswith(XLSX_MAGIC):
@@ -597,7 +661,9 @@ def _feature_members(content: bytes, limits: Limits) -> tuple[zipfile.ZipFile, l
         raise HTTPException(status_code=422, detail=IMPORT_ARCHIVE_TOO_MANY)
     features = [(path, member) for member in files if (path := feature_path(member.filename)) is not None]
     if not features:
-        raise HTTPException(status_code=422, detail=IMPORT_ARCHIVE_NO_FEATURE)
+        # A tool's export that was downloaded zipped is imported by itself: the refusal says so.
+        unzip = any(member.filename.lower().endswith(_IMPORTED_BY_ITSELF) for member in files)
+        raise HTTPException(status_code=422, detail=IMPORT_ARCHIVE_UNZIP_FIRST if unzip else IMPORT_ARCHIVE_NO_FEATURE)
     if any(member.file_size > limits.feature_bytes for _path, member in features):
         raise HTTPException(status_code=422, detail=limits.feature_too_large)
     if sum(member.file_size for _path, member in features) > limits.archive_bytes:

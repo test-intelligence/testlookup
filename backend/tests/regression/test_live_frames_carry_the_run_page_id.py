@@ -32,7 +32,8 @@ def test_the_socket_bootstrap_sends_the_canonical_run_id():
     assert len(rows) == 1
     assert rows[0]["run_id"] == "ci-build-42"
     assert rows[0]["test_run_id"] == str(canonical_test_run_uuid("ci-build-42"))
-    assert rows[0]["total"] == 30
+    assert rows[0]["total"] == 10
+    assert rows[0]["planned_tests"] == 30
     # Unknown fields are left out, so a client merging this row over the
     # poll's row keeps what only the poll knows (the run number).
     assert "run_seq" not in rows[0]

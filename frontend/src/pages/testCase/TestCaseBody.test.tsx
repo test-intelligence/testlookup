@@ -140,6 +140,15 @@ beforeEach(() => {
 })
 
 describe('TestCaseBody — the answer first (P4)', () => {
+  it('shows the earlier failure alongside a passing rerun', () => {
+    setCase(failedCase({ status: 'PASSED', error_message: null, execution: { status: 'PASSED', previous_status: 'FAILED' } }))
+    renderBody()
+    const chips = document.querySelector('[data-test-case-chips]') as HTMLElement
+    expect(chips).toHaveTextContent('Passed')
+    expect(chips).toHaveTextContent('Earlier in this run')
+    expect(chips).toHaveTextContent('FAILED')
+  })
+
   it('puts the chips, then the error + stack trace + AI root cause, before the tabs', () => {
     renderBody()
     const chips = document.querySelector('[data-test-case-chips]') as HTMLElement

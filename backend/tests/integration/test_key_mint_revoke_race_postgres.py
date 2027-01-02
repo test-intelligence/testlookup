@@ -5,7 +5,7 @@ INSERTed its child before the revoke's recursive query, and committed after,
 was invisible to it: the child committed active under a revoked parent. The
 FK's KEY SHARE lock on the parent does not conflict with the revoke's UPDATE.
 
-Now ``create_api_key`` takes the parent FOR SHARE (``_lock_active_minting_parent``)
+Now ``create_api_key`` takes the parent FOR NO KEY UPDATE (``_lock_active_minting_parent``)
 and refuses a revoked one, and the revoke repeats its cascade until a pass
 finds nothing (``_revoke_subtree``). These drive both helpers on two real
 PostgreSQL connections through each interleaving:
@@ -76,6 +76,7 @@ async def world():
     finally:
         async with engine.begin() as conn:
             await conn.execute(text("DELETE FROM api_keys WHERE user_id = :u"), {"u": user})
+            await conn.execute(text("DELETE FROM identity_events WHERE actor_id = :u"), {"u": user})
             await conn.execute(text("DELETE FROM users WHERE id = :u"), {"u": user})
             await conn.execute(text("DELETE FROM projects WHERE id = :p"), {"p": project})
         await engine.dispose()
@@ -232,3 +233,60 @@ def test_the_routes_use_the_helpers():
     # person", and that helper runs the cascade.
     assert "_stage_revocation" in _call_lines(api_keys_router.revoke_api_key)
     assert "_revoke_subtree" in _call_lines(api_keys_router._stage_revocation)
+
+
+async def test_concurrent_mints_update_parent_usage_and_audit_every_child(world, monkeypatch):
+    """#1122: concurrent personal-key mints must not deadlock upgrading a shared lock."""
+    from fastapi import FastAPI
+    from httpx import ASGITransport, AsyncClient
+    from sqlalchemy import select, update
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.core.security import hash_token
+    from app.db.postgres import get_db
+    from app.models.postgres import ApiKey, IdentityEvent, IdentityEventType, User
+
+    engine, user, _, _, parent = world
+    raw = f"qai_test_{uuid.uuid4().hex}"
+    # Match the app's session. The usage UPDATE is flushed at commit, after
+    # the router has checked and locked the parent.
+    sessions = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    async with sessions.begin() as db:
+        await db.execute(update(User).where(User.id == user).values(role="QA_ENGINEER"))
+        await db.execute(update(ApiKey).where(ApiKey.id == parent).values(key_hash=hash_token(raw), project_id=None))
+
+    async def request_session():
+        async with sessions() as db:
+            yield db
+
+    app = FastAPI()
+    app.include_router(api_keys_router.router)
+    app.dependency_overrides[get_db] = request_session
+
+    # Both requests finish real authentication before either tries the lock.
+    start = asyncio.Barrier(2)
+    lock = api_keys_router._lock_active_minting_parent
+
+    async def together(db, key_id):
+        await asyncio.wait_for(start.wait(), timeout=10)
+        await lock(db, key_id)
+
+    monkeypatch.setattr(api_keys_router, "_lock_active_minting_parent", together)
+    transport = ASGITransport(app=app, raise_app_exceptions=False)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        responses = await asyncio.gather(*(
+            client.post("/api/v1/keys", headers={"X-API-Key": raw}, json={"name": f"child-{i}"})
+            for i in range(2)
+        ))
+    assert [r.status_code for r in responses] == [201, 201]
+    ids = {r.json()["id"] for r in responses}
+    assert len(ids) == 2
+    async with sessions() as db:
+        assert (await db.get(ApiKey, parent)).last_used_at is not None
+        children = await db.scalars(select(ApiKey.id).where(ApiKey.minted_by_key_id == parent))
+        assert {str(key_id) for key_id in children} == ids
+        events = (await db.scalars(select(IdentityEvent).where(
+            IdentityEvent.event_type == IdentityEventType.API_KEY_CREATED, IdentityEvent.actor_id == user,
+        ))).all()
+        assert len(events) == 2
+        assert {event.detail["key_id"] for event in events if event.success} == ids

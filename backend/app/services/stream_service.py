@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 from fastapi import HTTPException, status
+from redis.exceptions import RedisError
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -94,8 +95,9 @@ end
 if redis.call('HEXISTS', KEYS[1], '__admitting__') == 1 then
   return {'busy', 'admission in progress'}
 end
-redis.call('HSET', KEYS[1], '__gate__', 'closing', ARGV[1], ARGV[2])
 local snapshot = cjson.encode({
+  project_id = ARGV[3], run_id = ARGV[4], status = 'completed',
+  current_test = '', last_event_at = ARGV[2],
   passed = redis.call('SCARD', KEYS[3]), failed = redis.call('SCARD', KEYS[4]),
   skipped = redis.call('SCARD', KEYS[5]), broken = redis.call('SCARD', KEYS[6]),
   unknown = redis.call('SCARD', KEYS[7]),
@@ -104,6 +106,7 @@ local snapshot = cjson.encode({
     + redis.call('SCARD', KEYS[5]) + redis.call('SCARD', KEYS[6])
     + redis.call('SCARD', KEYS[7])
 })
+redis.call('HSET', KEYS[1], '__gate__', 'closing', ARGV[1], ARGV[2], '__completion__', snapshot)
 return {'closing', snapshot, tostring(redis.call('SCARD', KEYS[2]))}
 """
 _FINALIZE_CLOSE_LUA = r"""
@@ -113,10 +116,19 @@ for i = 2, 8 do
   local set_kind = redis.call('TYPE', KEYS[i])['ok']
   if set_kind ~= 'none' and set_kind ~= 'set' then return {'wrongtype', KEYS[i]} end
 end
-if tonumber(ARGV[1]) == nil or tonumber(ARGV[1]) <= 0 then return {'invalid', 'retention'} end
+if tonumber(ARGV[3]) == nil or tonumber(ARGV[3]) <= 0 then return {'invalid', 'retention'} end
+-- Queue the terminal frame exactly once, after the PostgreSQL close commits.
+-- The same stream as test_result keeps its order even with a delayed consumer.
+if redis.call('HGET', KEYS[1], '__gate__') == 'closing' then
+  redis.call('XADD', KEYS[9], 'MAXLEN', '~', ARGV[1], '*',
+             'run_id', ARGV[2], 'session_id', ARGV[2],
+             'event_type', 'run_complete', 'payload', '{}',
+             'closed_state', redis.call('HGET', KEYS[1], '__completion__') or '{}')
+  redis.call('HDEL', KEYS[1], '__completion__')
+end
 redis.call('HSET', KEYS[1], '__gate__', 'closed')
 if redis.call('SCARD', KEYS[2]) == 0 then
-  for i = 1, 8 do redis.call('EXPIRE', KEYS[i], ARGV[1]) end
+  for i = 1, 8 do redis.call('EXPIRE', KEYS[i], ARGV[3]) end
 end
 return {'closed', tostring(redis.call('SCARD', KEYS[2]))}
 """
@@ -186,10 +198,37 @@ def _validated_batch_id(value: object) -> str:
     return batch_id
 
 
+# Count every event for admission and recovery, but count each test once for
+# outcomes. Like the SQL projection, its last result wins, even across batches.
+_RECORD_OUTCOMES_LUA = r"""
+local function record_outcomes(events, ids, fingerprints)
+  local target = {PASSED = 7, FAILED = 8, SKIPPED = 9, BROKEN = 10}
+  for i, event in ipairs(events) do
+    local event_id = ids[i]
+    redis.call('SADD', KEYS[6], event_id)
+    if event['event_type'] ~= 'live_heartbeat' then
+      redis.call('SADD', KEYS[12], event_id)
+    end
+    if event['event_type'] == 'test_result' then
+      local fingerprint = fingerprints[i]
+      local outcome = target[string.upper(tostring(event['status'] or 'UNKNOWN'))] or 11
+      for bucket = 7, 11 do
+        if bucket ~= outcome then redis.call('SREM', KEYS[bucket], fingerprint) end
+      end
+      redis.call('SADD', KEYS[outcome], fingerprint)
+    elseif event['event_type'] == 'run_complete' then
+      -- Fence later requests immediately, including the interval before commit.
+      redis.call('HSET', KEYS[3], '__gate__', 'closing')
+    end
+  end
+end
+"""
+
+
 # One server-side transaction owns admission. A rejected batch changes no
 # stream, list, counter, TTL or dedupe state; a retry of an accepted batch
 # returns the original count without applying any side effect twice.
-_ADMIT_LIVE_BATCH_LUA = r"""
+_ADMIT_LIVE_BATCH_LUA = _RECORD_OUTCOMES_LUA + r"""
 local expected_types = {
   'stream', 'hash', 'hash', 'list', 'stream',
   'set', 'set', 'set', 'set', 'set', 'set', 'set'
@@ -204,10 +243,11 @@ end
 local dedupe_field = ARGV[16]
 local event_count = tonumber(ARGV[13])
 local capacity = tonumber(ARGV[3])
+local fingerprints = cjson.decode(ARGV[18])
 local ok_events, events = pcall(cjson.decode, ARGV[19])
 local ok_ids, event_ids = pcall(cjson.decode, ARGV[20])
 local ok_wire, wire_events = pcall(cjson.decode, ARGV[21])
-if not ok_events or not ok_ids or not ok_wire
+if not ok_events or not ok_ids or not ok_wire or #fingerprints ~= event_count
    or type(events) ~= 'table' or type(event_ids) ~= 'table'
    or type(wire_events) ~= 'table' or #events ~= event_count
    or #event_ids ~= event_count or #wire_events ~= event_count then
@@ -283,7 +323,7 @@ if not stream_id then
     digest = ARGV[15], count = event_count,
     state = 'staged', stream_id = stream_id,
     batch_id = ARGV[14], session_id = ARGV[1], run_id = ARGV[2],
-    events_json = ARGV[19], event_ids_json = ARGV[20],
+    events_json = ARGV[19], event_ids_json = ARGV[20], fingerprints_json = ARGV[18],
     passed = tonumber(ARGV[8]), failed = tonumber(ARGV[9]),
     skipped = tonumber(ARGV[10]), broken = tonumber(ARGV[11]),
     unknown = tonumber(ARGV[12]), countable = tonumber(ARGV[6]),
@@ -309,22 +349,8 @@ if #exact == 0 then
   )
 end
 
-for i = 1, #event_ids do
-  local event_id = event_ids[i]
-  local event = events[i]
-  redis.call('SADD', KEYS[6], event_id)
-  if event['event_type'] ~= 'live_heartbeat' then
-    redis.call('SADD', KEYS[12], event_id)
-  end
-  if event['event_type'] == 'test_result' then
-    local outcome = string.upper(tostring(event['status'] or 'UNKNOWN'))
-    if outcome == 'PASSED' then redis.call('SADD', KEYS[7], event_id)
-    elseif outcome == 'FAILED' then redis.call('SADD', KEYS[8], event_id)
-    elseif outcome == 'SKIPPED' then redis.call('SADD', KEYS[9], event_id)
-    elseif outcome == 'BROKEN' then redis.call('SADD', KEYS[10], event_id)
-    else redis.call('SADD', KEYS[11], event_id) end
-  end
-end
+record_outcomes(events, event_ids, fingerprints)
+if ARGV[7] ~= '' then redis.call('HSET', KEYS[2], 'current_test', ARGV[7]) end
 redis.call(
   'HSET', KEYS[2],
   'passed', redis.call('SCARD', KEYS[7]),
@@ -333,7 +359,7 @@ redis.call(
   'broken', redis.call('SCARD', KEYS[10]),
   'unknown', redis.call('SCARD', KEYS[11]),
   'events_received', redis.call('SCARD', KEYS[12]),
-  'last_event_at', ARGV[5], 'current_test', ARGV[7]
+  'last_event_at', ARGV[5]
 )
 redis.call('EXPIRE', KEYS[2], ARGV[23])
 local receipt = cjson.encode({
@@ -341,10 +367,25 @@ local receipt = cjson.encode({
 })
 redis.call('HSET', KEYS[3], dedupe_field, receipt)
 redis.call('HDEL', KEYS[3], '__admitting__')
-return {'accepted', tostring(event_count), stream_id}
+-- Publish only after acceptance, in the same script so a concurrent close
+-- cannot overtake this batch. Fan-out is best effort: failure must not turn
+-- an accepted batch into a failed request. Every run_complete is replaced
+-- by a single server frame once the entire batch's close commits.
+local dropped = 0
+for _, event in ipairs(wire_events) do
+  if event['event_type'] ~= 'run_complete' then
+    local sent = redis.pcall(
+      'XADD', KEYS[5], 'MAXLEN', '~', ARGV[4], '*',
+      'run_id', ARGV[2], 'session_id', ARGV[1],
+      'event_type', event['event_type'], 'payload', event['payload']
+    )
+    if type(sent) == 'table' and sent.err then dropped = dropped + 1 end
+  end
+end
+return {'accepted', tostring(event_count), stream_id, tostring(dropped)}
 """
 
-_RECONCILE_STAGED_BATCH_LUA = r"""
+_RECONCILE_STAGED_BATCH_LUA = _RECORD_OUTCOMES_LUA + r"""
 local expected_types = {
   'stream', 'hash', 'hash', 'list', 'stream',
   'set', 'set', 'set', 'set', 'set', 'set', 'set'
@@ -379,24 +420,18 @@ if #exact == 0 then
     'event_ids_json', receipt['event_ids_json'], 'trim_legacy', '0'
   )
 end
-for i = 1, #ids do
-  redis.call('SADD', KEYS[6], ids[i])
-  if events[i]['event_type'] ~= 'live_heartbeat' then redis.call('SADD', KEYS[12], ids[i]) end
-  if events[i]['event_type'] == 'test_result' then
-    local outcome = string.upper(tostring(events[i]['status'] or 'UNKNOWN'))
-    if outcome == 'PASSED' then redis.call('SADD', KEYS[7], ids[i])
-    elseif outcome == 'FAILED' then redis.call('SADD', KEYS[8], ids[i])
-    elseif outcome == 'SKIPPED' then redis.call('SADD', KEYS[9], ids[i])
-    elseif outcome == 'BROKEN' then redis.call('SADD', KEYS[10], ids[i])
-    else redis.call('SADD', KEYS[11], ids[i]) end
-  end
+-- Older staged batches used their event ids as outcome keys.
+local fingerprints = receipt['fingerprints_json'] and cjson.decode(receipt['fingerprints_json']) or ids
+record_outcomes(events, ids, fingerprints)
+if receipt['current_test'] and receipt['current_test'] ~= '' then
+  redis.call('HSET', KEYS[2], 'current_test', receipt['current_test'])
 end
 redis.call(
   'HSET', KEYS[2], 'passed', redis.call('SCARD', KEYS[7]),
   'failed', redis.call('SCARD', KEYS[8]), 'skipped', redis.call('SCARD', KEYS[9]),
   'broken', redis.call('SCARD', KEYS[10]), 'unknown', redis.call('SCARD', KEYS[11]),
   'events_received', redis.call('SCARD', KEYS[12]),
-  'last_event_at', receipt['last_event_at'], 'current_test', receipt['current_test']
+  'last_event_at', receipt['last_event_at']
 )
 redis.call('EXPIRE', KEYS[2], 86400)
 redis.call('HSET', KEYS[3], field, cjson.encode({
@@ -741,6 +776,11 @@ def _with_ci_context(metadata: dict, payload) -> dict:
     return fold_run_context(merged, payload)
 
 
+def _require_active_project(project: Project | None) -> None:
+    if project is None or getattr(project, "is_active", None) is False:
+        raise HTTPException(status_code=409, detail="Upload project is unavailable")
+
+
 async def create_session(
     db: AsyncSession,
     payload,
@@ -771,6 +811,7 @@ async def create_session(
         ingest=True,
     )
 
+    _require_active_project(project)
     session_id = str(uuid.uuid4())
     run_id = session_id
     session_token = _new_session_token(user)
@@ -802,18 +843,22 @@ async def create_session(
     db.add(session)
     await db.flush()
 
-    # Companion TestRun stub so /runs (and the Pipeline-signal KPI on
-    # it) include this run from the moment it starts — not 30s later
-    # when the Phase 4.5 drainer fires its first non-empty drain, and
-    # not at session-complete when persist_live_session runs. Without
-    # this, a short live session that finishes inside the drainer
-    # window never lands in test_runs at all, and the Pipeline-signal
-    # count stays frozen on historical builds. (Bug 2026-05-19.)
-    #
-    # ``upsert_test_run`` and the drainer both use ``id``-keyed
-    # upsert semantics, so this stub is a forward-compatible write —
-    # the persist path on session-complete updates these aggregates
-    # to the final values and flips ``status`` to its terminal value.
+    await _stage_run_stub(db, session, payload)
+
+    return LiveSessionResponse(
+        session_id=session_id,
+        session_token=session_token,
+        run_id=run_id,
+        project_id=str(project_uuid),
+        expires_in=SESSION_TTL,
+        created_at=session.started_at,
+    )
+
+
+async def _stage_run_stub(db: AsyncSession, session: LiveSession, payload=None) -> None:
+    """Make a run visible from its first batch, for both explicit and key-only sessions."""
+    session_id = str(session.id)
+    suite = session.suite_name or None
     started_at = session.started_at
     # SAVEPOINT-wrap the stub write so a duplicate-key race with a
     # concurrent ingest/replay can't poison the outer transaction —
@@ -835,21 +880,21 @@ async def create_session(
             if stub_would_resurrect:
                 raise _StubSkipped()
             stub = TestRun(
-                id=uuid.UUID(session_id),
-                project_id=project_uuid,
-                build_number=payload.build_number or run_id[:8],
+                id=session.id,
+                project_id=session.project_id,
+                build_number=session.build_number or session_id[:8],
                 trigger_source="live_stream",
                 ingestion_source="live",
                 status=LaunchStatus.IN_PROGRESS,
-                total_tests=payload.total_tests or 0,
+                total_tests=0,  # LiveSession holds the plan until close.
                 passed_tests=0,
                 failed_tests=0,
                 skipped_tests=0,
                 broken_tests=0,
-                primary_suite_name=getattr(payload, "suite_name", None) or None,
-                suite_names=[getattr(payload, "suite_name", None)] if getattr(payload, "suite_name", None) else None,
-                branch=payload.branch,
-                commit_hash=payload.commit_hash,
+                primary_suite_name=suite,
+                suite_names=[suite] if suite else None,
+                branch=session.branch,
+                commit_hash=session.commit_hash,
                 ci_provider=getattr(payload, "ci_provider", None) or None,
                 ci_repo=getattr(payload, "ci_repo", None) or None,
                 pr_number=getattr(payload, "pr_number", None),
@@ -876,17 +921,8 @@ async def create_session(
         # fields into the message instead.
         logger.warning(
             "live_session_test_run_stub_skipped run_id=%s error=%s",
-            run_id, exc,
+            session_id, exc,
         )
-
-    return LiveSessionResponse(
-        session_id=session_id,
-        session_token=session_token,
-        run_id=run_id,
-        project_id=str(project_uuid),
-        expires_in=SESSION_TTL,
-        created_at=session.started_at,
-    )
 
 
 async def register_opened_session(opened: LiveSessionResponse, payload, user=None) -> None:
@@ -938,7 +974,18 @@ async def get_session(
 
     from app.streams.live_run_state import RedisLiveRunState
 
-    live_stats = await RedisLiveRunState.get(str(session.id)) or {}
+    try:
+        live_stats = await RedisLiveRunState.get(str(session.id)) or {}
+    except (RedisError, OSError):
+        live_stats = {}
+    if live_stats.get("project_id", str(session.project_id)) != str(session.project_id):
+        live_stats = {}
+    if session.status == "active" and not live_stats:
+        run = await db.get(TestRun, uid)
+        if run and run.project_id == session.project_id:
+            live_stats = build_test_run_fallback_state(
+                run, session_run_id=session.run_id, planned_tests=session.total_tests or None,
+            ).model_dump()
     return {
         "session_id": str(session.id),
         "run_id": session.run_id,
@@ -949,7 +996,8 @@ async def get_session(
         "framework": session.framework,
         "branch": session.branch,
         "status": session.status,
-        "total_tests": session.total_tests,
+        "total_tests": live_stats.get("total", 0) if session.status == "active" else session.total_tests,
+        "planned_tests": (session.total_tests or None) if session.status == "active" else None,
         # Prefer the live counter while the run is in flight — the column is
         # only written when the session closes, so reading it alone reports 0
         # for the entire duration of the run it is describing.
@@ -969,7 +1017,7 @@ async def finalize_closed_session_redis(session_id: str) -> None:
     Lua transition is idempotent, so a retry after a lost response is safe.
     """
     internal_run_id = str(uuid.UUID(session_id))
-    from app.streams import LIVE_BATCH_DEDUP_KEY
+    from app.streams import LIVE_BATCH_DEDUP_KEY, LIVE_EVENTS_STREAM, LIVE_STREAM_MAXLEN
 
     redis = get_redis()
     ledger_key = LIVE_BATCH_DEDUP_KEY.format(run_id=internal_run_id)
@@ -982,9 +1030,12 @@ async def finalize_closed_session_redis(session_id: str) -> None:
     ]
     result = await redis.eval(
         _FINALIZE_CLOSE_LUA,
-        8,
+        9,
         ledger_key,
         *ledger_sets,
+        LIVE_EVENTS_STREAM,
+        LIVE_STREAM_MAXLEN,
+        internal_run_id,
         _CLOSED_DEDUPE_RETENTION_SECONDS,
     )
     outcome = result[0].decode() if isinstance(result[0], bytes) else result[0]
@@ -1009,7 +1060,10 @@ async def close_session(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail="Invalid session_id format") from exc
 
-    session = await db.get(LiveSession, uid)
+    # A competing close can commit after the idle sweep or keyed batch has
+    # already loaded this session. Serialize closes and refresh that stale row
+    # before touching the fence, or the second caller could reopen it.
+    session = await db.get(LiveSession, uid, with_for_update=True, populate_existing=True)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
 
@@ -1063,6 +1117,8 @@ async def close_session(
         *ledger_sets,
         _DEDUPE_CLOSED_FIELD,
         datetime.now(timezone.utc).isoformat(),
+        str(session.project_id),
+        internal_run_id,
     )
     close_status = close_result[0]
     if isinstance(close_status, bytes):
@@ -1087,6 +1143,7 @@ async def close_session(
         close_result = await redis.eval(
             _CLOSE_ADMISSION_LUA, 8, ledger_key, *ledger_sets,
             _DEDUPE_CLOSED_FIELD, datetime.now(timezone.utc).isoformat(),
+            str(session.project_id), internal_run_id,
         )
         close_status = close_result[0].decode() if isinstance(close_result[0], bytes) else close_result[0]
     if close_status != "closing":
@@ -1105,6 +1162,7 @@ async def close_session(
     now = datetime.now(timezone.utc)
     session.status = "completed"
     session.completed_at = now
+    session.total_tests = int(state.get("total") or 0)
     if state:
         session.extra_metadata = {**(session.extra_metadata or {}), "final_state": state}
         # Persist the live counter before the Redis hash expires, so the column
@@ -1325,6 +1383,8 @@ async def _persist_event_batch(
     session_id = validate_live_identifier("session_id", session_id)
     run_id = validate_live_identifier("run_id", run_id)
 
+    from app.services.ingestion import make_test_fingerprint
+
     normalized_events: list[dict] = []
     for event in events:
         event_dict = event.model_dump() if hasattr(event, "model_dump") else dict(event)
@@ -1351,10 +1411,17 @@ async def _persist_event_batch(
     countable_events = 0
     counters = {name: 0 for name in (*counter_map.values(), "unknown")}
     event_ids: list[str] = []
+    fingerprints: list[str] = []
     wire_events: list[dict[str, str]] = []
     for index, event_dict in enumerate(normalized_events):
         event_id = _stable_event_id(session_id, resolved_batch_id, index)
         event_ids.append(event_id)
+        if event_dict.get("event_type") in ("test_start", "test_result"):
+            last_test_name = event_dict.get("test_name") or last_test_name
+        fingerprints.append(
+            make_test_fingerprint(event_dict.get("test_name") or "", event_dict.get("class_name"))
+            if event_dict.get("event_type") == "test_result" else ""
+        )
         # ``live_heartbeat`` is a keepalive that only exists to bump
         # last_event_at for the idle reaper. Counting it would inflate
         # events_received with idle noise, and a heartbeat-only batch must
@@ -1380,7 +1447,6 @@ async def _persist_event_batch(
             status_upper = (event_dict.get("status") or "UNKNOWN").upper()
             counter_field = counter_map.get(status_upper, "unknown")
             counters[counter_field] += 1
-            last_test_name = event_dict.get("test_name") or last_test_name
         else:
             legacy_entry = ""
         event_type = event_dict.get("event_type", "test_result")
@@ -1413,7 +1479,7 @@ async def _persist_event_batch(
         _batch_digest(normalized_events),
         _dedupe_field(session_id, resolved_batch_id),
         _DEDUPE_CLOSED_FIELD,
-        "",
+        _canonical_event_json(fingerprints),
         _canonical_event_json(
             [{**event, "run_id": run_id} for event in normalized_events]
         ),
@@ -1482,31 +1548,8 @@ async def _persist_event_batch(
         )
     accepted = int(value)
 
-    # Live counters and websocket fan-out are rebuildable views. Keep them
-    # outside the durable admission state machine so a command-boundary error
-    # can never create a second evidence record or inflate capacity. A lost
-    # view update may make the in-flight UI briefly stale; PostgreSQL projection
-    # and close-time receipt recovery remain authoritative.
-    if outcome == "accepted" and hasattr(redis, "pipeline"):
-        try:
-            pipe = redis.pipeline(transaction=False)
-            for wire_event in wire_events:
-                pipe.xadd(
-                    LIVE_EVENTS_STREAM,
-                    {
-                        "run_id": run_id,
-                        "session_id": session_id,
-                        "event_type": wire_event["event_type"],
-                        "payload": wire_event["payload"],
-                    },
-                    maxlen=LIVE_STREAM_MAXLEN,
-                    approximate=True,
-                )
-            await pipe.execute()
-        except Exception as exc:
-            logger.warning(
-                "live_derived_view_update_failed run_id=%s error=%s", run_id, exc,
-            )
+    if outcome == "accepted" and len(response) > 3 and int(response[3]):
+        logger.warning("live_derived_view_update_failed run_id=%s dropped=%d", run_id, int(response[3]))
 
     # Phase 4.1 — feed the high-volume detector with the test_result event
     # count from this batch (counted in the loop above — no second model_dump
@@ -1515,11 +1558,8 @@ async def _persist_event_batch(
     if outcome == "accepted" and test_event_count > 0:
         try:
             from app.services.high_volume_detector import record_test_events
-            # A caller that knows the project passes it (re-audit N14). The
-            # lookup is a database read per batch -- and /ws/events sends one
-            # event per batch -- and it finds nothing for an API-key session,
-            # whose TestRun only exists once the session closes, so those runs
-            # never reached the detector at all.
+            # The caller may be creating the run in its own transaction,
+            # where a separate session cannot yet look it up.
             detector_project = project_id or await _resolve_project_id_for_run(run_id)
             if detector_project:
                 await record_test_events(detector_project, test_event_count)
@@ -1594,6 +1634,7 @@ async def ingest_event_batch(batch, x_session_token: str) -> LiveEventBatchRespo
         session = await db.get(LiveSession, session_uuid)
         if session is not None:
             await _refuse_unless_the_opener_may_ingest(db, x_session_token, session)
+            _require_active_project(await db.get(Project, session.project_id))
     if session is None:
         raise HTTPException(status_code=404, detail="Session not found")
     if session.run_id != batch.run_id:
@@ -1626,11 +1667,21 @@ async def ingest_event_batch(batch, x_session_token: str) -> LiveEventBatchRespo
         run_id=str(session.id),
         events=batch.events,
         batch_id=getattr(batch, "batch_id", None),
+        project_id=str(session.project_id),
+        session_closed=session.status != "active",
     )
 
     # Slide the token's lifetime, but never past the age limit.
     await redis.expire(token_key, max(1, min(SESSION_TTL, int(remaining))))
     return LiveEventBatchResponse(accepted=accepted, run_id=batch.run_id, session_id=batch.session_id)
+
+
+def completes_run(events) -> bool:
+    return any(
+        (event.model_dump() if hasattr(event, "model_dump") else dict(event)).get("event_type")
+        == "run_complete"
+        for event in events
+    )
 
 
 def _starts_a_run(events) -> bool:
@@ -1670,6 +1721,7 @@ async def ingest_via_api_key(
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
 
+    _require_active_project(project)
     # The most recent session for (project_id, run_id), whatever its status:
     #   1. none       -> create one (the happy path);
     #   2. active     -> reuse it (the run's later batches);
@@ -1785,6 +1837,7 @@ async def ingest_via_api_key(
             )
 
         if not raced:
+            await _stage_run_stub(db, session)
             # Only the runner that actually created the row registers the
             # Redis token / run-state and auto-creates the release — the
             # race winner already did all of this for its own create.
@@ -1837,18 +1890,7 @@ async def ingest_via_api_key(
         project_id=str(project_id),
     )
 
-    # Detect a run_complete event and finalize the session in the same handler.
-    # This is what causes the TestRun row to be created (via upsert_test_run
-    # inside close_session). Without it the session stays "active" forever and
-    # nothing shows up in the Runs / Overview / Coverage / Failures / Trends
-    # pages — those all read from TestRun, not the live Redis state.
-    has_run_complete = any(
-        (
-            event.model_dump() if hasattr(event, "model_dump") else dict(event)
-        ).get("event_type") == "run_complete"
-        for event in request.events
-    )
-    if has_run_complete and session.status == "active":
+    if completes_run(request.events) and session.status == "active":
         # Pass the API key's bound project so close_session re-asserts scope
         # (defense-in-depth parity with the JWT path), not just the row lookup.
         await close_session(db, str(session.id), bound_project_id=project_id)
@@ -1879,13 +1921,18 @@ def _session_pass_rate(stored, passed: int, failed: int, broken: int) -> float |
 def build_live_session_state(payload: dict) -> LiveSessionState:
     raw_run_id = payload.get("run_id", "")
     display_run_id = payload.get("display_run_id") or raw_run_id
+    running = payload.get("status", "running") == "running"
+    received = sum(int(payload.get(key) or 0) for key in ("passed", "failed", "skipped", "broken", "unknown"))
+    plan = payload.get("planned_tests", payload.get("total"))
     return LiveSessionState(
         run_id=display_run_id,
         test_run_id=str(canonical_test_run_uuid(raw_run_id)) if raw_run_id else None,
         project_id=payload.get("project_id", ""),
         build_number=payload.get("build_number", ""),
         status=payload.get("status", "running"),
-        total=int(payload.get("total", 0)),
+        total=received if running else int(payload.get("total", 0)),
+        planned_tests=(int(plan or 0) or None) if running else None,
+        unknown=int(payload.get("unknown", 0)),
         passed=int(payload.get("passed", 0)),
         failed=int(payload.get("failed", 0)),
         skipped=int(payload.get("skipped", 0)),
@@ -1914,6 +1961,8 @@ def build_completed_session_state(session) -> LiveSessionState:
         build_number=session.build_number or "",
         status="completed",
         total=int(final_state.get("total", session.total_tests or 0)),
+        planned_tests=None,
+        unknown=int(final_state.get("unknown", 0)),
         passed=int(final_state.get("passed", 0)),
         failed=int(final_state.get("failed", 0)),
         skipped=int(final_state.get("skipped", 0)),
@@ -1939,25 +1988,36 @@ def _fallback_status(run_status) -> str:
     return "running" if value == LaunchStatus.IN_PROGRESS.value else "completed"
 
 
-async def _live_session_run_ids(db: AsyncSession, run_ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
-    """``LiveSession.run_id`` (the SDK's id) for each of these TestRun ids that has a session."""
+async def _session_labels(db: AsyncSession, run_ids: list[uuid.UUID]) -> dict[uuid.UUID, tuple[str, int | None]]:
+    """The SDK's run id and active plan for the SQL fallback, in one read."""
     if not run_ids:
         return {}
     rows = (
-        await db.execute(select(LiveSession.id, LiveSession.run_id).where(LiveSession.id.in_(run_ids)))
+        await db.execute(select(
+            LiveSession.id, LiveSession.run_id, LiveSession.status, LiveSession.total_tests,
+        ).where(LiveSession.id.in_(run_ids)))
     ).all()
-    return {row[0]: row[1] for row in rows if row[1]}
+    return {uid: (slug, (total or None) if state == "active" else None) for uid, slug, state, total in rows}
 
 
-def build_test_run_fallback_state(run, session_run_id: str | None = None) -> LiveSessionState:
+def build_test_run_fallback_state(
+    run, session_run_id: str | None = None, planned_tests: int | None = None,
+) -> LiveSessionState:
+    state = _fallback_status(getattr(run, "status", None))
+    unknown = getattr(run, "unknown_tests", 0) or 0
+    total = run.total_tests or 0
+    if state == "running":
+        total = sum(getattr(run, name + "_tests", 0) or 0 for name in ("passed", "failed", "broken", "skipped")) + unknown
     return LiveSessionState(
         run_id=session_run_id or str(run.id),
         test_run_id=str(run.id),
         project_id=str(run.project_id),
         build_number=run.build_number or "",
         # The run's own state: a run still in progress read "completed".
-        status=_fallback_status(getattr(run, "status", None)),
-        total=run.total_tests or 0,
+        status=state,
+        total=total,
+        planned_tests=planned_tests if state == "running" else None,
+        unknown=unknown,
         passed=run.passed_tests or 0,
         failed=run.failed_tests or 0,
         skipped=run.skipped_tests or 0,
@@ -1969,7 +2029,7 @@ def build_test_run_fallback_state(run, session_run_id: str | None = None) -> Liv
         started_at=run.start_time.isoformat() if run.start_time else None,
         last_event_at=run.end_time.isoformat() if run.end_time else None,
         client_name=None,
-        completed_at=run.end_time.isoformat() if run.end_time else None,
+        completed_at=run.end_time.isoformat() if state == "completed" and run.end_time else None,
         suite_name=getattr(run, "primary_suite_name", None) or None,
     )
 
@@ -2017,7 +2077,11 @@ async def list_active_sessions(
         ).scalars().all()
     }
 
-    all_active = await RedisLiveRunState.get_all_active()
+    try:
+        all_active = await RedisLiveRunState.get_all_active()
+    except (RedisError, OSError, ValueError):
+        logger.warning("Active session cache unavailable, reading stored runs")
+        all_active = []
     all_active = [s for s in all_active if s.get("project_id") in live_project_ids]
     if project_id:
         all_active = [session for session in all_active if session.get("project_id") == project_id]
@@ -2132,10 +2196,11 @@ async def list_active_sessions(
     # ``completed`` reaches this fallback. Listing it under its UUID while the
     # page still held it under the SDK's id showed one run twice; give it the
     # session's own ``run_id`` when there is one, as the other two sources do.
-    session_run_ids = await _live_session_run_ids(db, [run.id for run in fallback_runs])
+    labels = await _session_labels(db, [run.id for run in fallback_runs])
     for run in fallback_runs:
+        session_id, plan = labels.get(run.id, (None, None))
         completed_sessions.append(
-            build_test_run_fallback_state(run, session_run_id=session_run_ids.get(run.id))
+            build_test_run_fallback_state(run, session_run_id=session_id, planned_tests=plan)
         )
 
     sessions = active_sessions + completed_sessions

@@ -19,13 +19,13 @@ vi.mock('@/pages/testCase/TestCaseBody', () => ({ default: () => <div data-testi
 
 const RUN = { id: 'r1', total_tests: 7, passed_tests: 2, failed_tests: 1, broken_tests: 1, skipped_tests: 3 } as unknown as TestRun
 
-function renderTab() {
+function renderTab(run = RUN) {
   return render(
     <MemoryRouter initialEntries={['/runs/r1']}>
       <Routes>
         <Route
           path="*"
-          element={<RunTestsTab runId="r1" run={RUN} statusFilter="" suiteFilter="" page={1} onStatusFilter={vi.fn()} onSuiteFilter={vi.fn()} onPage={vi.fn()} />}
+          element={<RunTestsTab runId="r1" run={run} statusFilter="" suiteFilter="" page={1} onStatusFilter={vi.fn()} onSuiteFilter={vi.fn()} onPage={vi.fn()} />}
         />
       </Routes>
     </MemoryRouter>,
@@ -59,5 +59,17 @@ describe('Run page › Tests: the status chips (W29a UIX-03)', () => {
     renderTab()
     expect(screen.getByText(/^Could not load test cases — boom$/)).toBeInTheDocument()
     expect(screen.queryByText(/Failed to load/)).toBeNull()
+  })
+
+  it('shows earlier outcomes on each rerun and the counts across all pages', () => {
+    useTestCases.mockReturnValue({ data: { items: [
+      { id: 'a', test_name: 'checkout', status: 'PASSED', previous_status: 'FAILED', retry_count: 1 },
+      { id: 'b', test_name: 'refund', status: 'FAILED', previous_status: 'PASSED', retry_count: 1 },
+    ], total: 7, pages: 2 } })
+    renderTab({ ...RUN, passed_after_failure_tests: 2, failed_after_pass_tests: 1 })
+    expect(screen.getByText('2 passed after failing')).toBeInTheDocument()
+    expect(screen.getByText('1 failed after passing')).toBeInTheDocument()
+    expect(screen.getByText('failed earlier')).toHaveAttribute('title', expect.stringContaining('FAILED'))
+    expect(screen.getByText('passed earlier')).toHaveAttribute('title', expect.stringContaining('PASSED'))
   })
 })

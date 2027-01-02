@@ -1042,9 +1042,9 @@ def persist_live_session(
                 except ValueError:
                     tc_status = TestStatus.UNKNOWN
 
-                fingerprint = hashlib.md5(
-                    f"{test_name}:{class_name}".encode()
-                ).hexdigest()
+                from app.services.ingestion import make_test_fingerprint
+
+                fingerprint = make_test_fingerprint(test_name, class_name)
 
                 event_suite = (safe_event.get("suite_name") or "").strip()
                 resolved_suite = (event_suite or default_suite or "")[:500] or None
@@ -1465,7 +1465,8 @@ def ingest_uploaded_results(
                 attempted=getattr(run, "ingestion_attempted_tests", None) or count,
                 rejected=getattr(run, "ingestion_rejected_tests", None) or 0,
                 status_counts=getattr(run, "_ingestion_accepted_status_counts", None) or {},
-                commit_range=_commit_range_status(run),
+                commit_range=_commit_range_status(run, truncated=_range_was_cut(payload.get("commit_range"))),
+                executed_at_warning=_execution_warning(run, payload.get("executed_at")),
             ),
         )
         await _delete_queued_batch(payload_storage_key)
@@ -1620,16 +1621,11 @@ def ingest_uploaded_file(
         from app.core import metrics as _m
         from app.db.postgres import AsyncSessionLocal
 
-        nonlocal file_content
+        original: bytes | str = file_content
         if file_storage_key:
             from app.db.storage import get_storage_provider
-            raw_content = await get_storage_provider().get_object_content(file_storage_key)
-            if file_format == "archive":
-                import base64
-                file_content = base64.b64encode(raw_content).decode("ascii")
-            else:
-                file_content = raw_content.decode("utf-8", errors="replace")
-        if not file_content:
+            original = await get_storage_provider().get_object_content(file_storage_key)
+        if not original:
             raise ValueError("Uploaded file content is missing")
 
         _t0 = _time.monotonic()
@@ -1660,7 +1656,7 @@ def ingest_uploaded_file(
         archive_prefix = None
         if not await _project_discards_raw_uploads(project_id):
             archive_prefix = await _archive_raw_upload(
-                file_content, file_format, file_name, project_id, run_id,
+                original, file_format, file_name, project_id, run_id,
             )
 
         # Parse — any parser exception or an empty result is a user-fixable
@@ -1672,9 +1668,10 @@ def ingest_uploaded_file(
             # report's run and suite timing comes back beside them.
             unreadable_files: list[str] = []
             results, report_timings = _parse_file_to_results_with_timings(
-                file_content, file_format, file_name, run_id, disabled_formats=disabled_formats,
+                original, file_format, file_name, run_id, disabled_formats=disabled_formats,
                 unreadable=unreadable_files,
             )
+            del original
             # Re-audit M5: the exact cap, on what was actually parsed.
             enforce_result_limit(len(results))
         except UnsafeZipError as exc:
@@ -1809,6 +1806,7 @@ def ingest_uploaded_file(
             rejected=run.ingestion_rejected_tests,
             status_counts=getattr(run, "_ingestion_accepted_status_counts", {}),
             commit_range=_commit_range_status(run, truncated=commit_range_truncated),
+            executed_at_warning=_execution_warning(run, executed_at),
             unreadable_files=unreadable_files,
             names_changed=getattr(run, "_ingestion_names_changed", 0),
         )
@@ -1895,7 +1893,7 @@ _REPORT_FILE_ENDINGS = (".xml", ".json", ".trx")
 
 
 def _parse_archive(
-    b64_content: str, filename: str, run_id: str, disabled_formats: list | None = None,
+    content: str | bytes, filename: str, run_id: str, disabled_formats: list | None = None,
     *, with_timings: bool, unreadable: list[str] | None = None,
 ) -> tuple[list[dict], "ReportTimings"]:
     """The one archive dispatch behind ``_parse_archive_to_results`` and its twin.
@@ -1919,7 +1917,8 @@ def _parse_archive(
         # macOS resource-fork / dotfile noise — skipped before decompression.
         return "__MACOSX" in n or _basename(n).startswith(".")
 
-    raw = base64.b64decode(b64_content)
+    # Object storage gives us bytes. Older queued uploads carry base64 text.
+    raw = content if isinstance(content, bytes) else base64.b64decode(content)
     files = safe_extract_zip(
         raw,
         max_total=settings.MAX_ARCHIVE_UNCOMPRESSED_BYTES,
@@ -1957,9 +1956,8 @@ def _parse_archive(
                     gated_hit.add(entry_fmt)
                     logger.warning("archive_entry_format_disabled entry=%s fmt=%s", base, entry_fmt)
                     continue
-                text = data.decode("utf-8", errors="replace")
                 entry_results, entry_timing = _parse_report(
-                    text, entry_fmt, base, run_id, with_timings=with_timings,
+                    data, entry_fmt, base, run_id, with_timings=with_timings,
                 )
                 results.extend(entry_results)
                 if entry_results:
@@ -2022,7 +2020,7 @@ async def _project_discards_raw_uploads(project_id: str) -> bool:
 
 
 async def _archive_raw_upload(
-    file_content: str, file_format: str, file_name: str, project_id: str, run_id: str,
+    file_content: str | bytes, file_format: str, file_name: str, project_id: str, run_id: str,
 ):
     """Archive the byte-exact raw upload to storage for audit/replay (MRU-9).
 
@@ -2038,11 +2036,12 @@ async def _archive_raw_upload(
     try:
         safe_name = (file_name or "report").replace("/", "_").replace("\\", "_").lstrip(".") or "report"
         prefix = f"uploads/{project_id}/{run_id}/"
-        raw = (
-            base64.b64decode(file_content)
-            if file_format == "archive"
-            else file_content.encode("utf-8", errors="replace")
-        )
+        if isinstance(file_content, bytes):
+            raw = file_content
+        elif file_format == "archive":
+            raw = base64.b64decode(file_content)
+        else:
+            raw = file_content.encode("utf-8")
         await get_storage_provider().put_object(
             prefix + safe_name, raw, content_type="application/octet-stream",
         )
@@ -2059,6 +2058,7 @@ def _summarize_upload(
     rejected: int,
     status_counts: dict[str, int],
     commit_range: str | None = None,
+    executed_at_warning: str | None = None,
     unreadable_files: list[str] | None = None,
     names_changed: int = 0,
 ) -> dict:
@@ -2091,12 +2091,32 @@ def _summarize_upload(
     }
     if commit_range:
         summary["commit_range"] = commit_range
+    if executed_at_warning:
+        summary["executed_at_warning"] = executed_at_warning
     if unreadable_files:
         summary["unreadable"] = len(unreadable_files)
         summary["unreadable_files"] = [name[:200] for name in unreadable_files[:20]]
     if names_changed:
         summary["names_changed"] = names_changed
     return summary
+
+
+def _range_was_cut(value: Any) -> bool:
+    from app.services.commit_attribution_service import _MAX_COMMITS
+
+    commits = value.get("commits") if isinstance(value, dict) else value
+    return isinstance(commits, list) and len(commits) > _MAX_COMMITS
+
+
+def _execution_warning(run: Any, supplied: Any) -> str | None:
+    from app.services.execution_time import MAX_BACKDATE
+    from app.services.report_timings import to_utc
+
+    asked = to_utc(supplied)
+    stored = to_utc(getattr(run, "start_time", None))
+    if asked and stored and stored - asked > MAX_BACKDATE:
+        return f"executed_at was more than {MAX_BACKDATE.days} days old. The run uses {stored.isoformat()}."
+    return None
 
 
 def _commit_range_status(run: Any, *, truncated: bool = False) -> str | None:
@@ -2129,7 +2149,7 @@ def _parse_file_to_results(
 
 
 def _parse_file_to_results_with_timings(
-    content: str, fmt: str, filename: str, run_id: str, disabled_formats: list | None = None,
+    content: str | bytes, fmt: str, filename: str, run_id: str, disabled_formats: list | None = None,
     *, unreadable: list[str] | None = None,
 ) -> tuple[list[dict], "ReportTimings"]:
     """``_parse_file_to_results`` plus the report's run and suite timing (EXEC-01).
@@ -2165,7 +2185,7 @@ _REPORT_PARSERS: dict[str, tuple[str, str]] = {
 
 
 def _parse_report(
-    content: str, fmt: str, filename: str, run_id: str, disabled_formats: list | None = None,
+    content: str | bytes, fmt: str, filename: str, run_id: str, disabled_formats: list | None = None,
     *, with_timings: bool, unreadable: list[str] | None = None,
 ) -> tuple[list[dict], "ReportTimings"]:
     """The one dispatch behind ``_parse_file_to_results`` and its ``_with_timings`` twin.
@@ -2188,6 +2208,10 @@ def _parse_report(
     # itself exhaust the worker is refused on a cheap count, unparsed.
     from app.services.upload_limits import UnreadableReport, refuse_before_parsing, refuse_unreadable
 
+    if isinstance(content, bytes):
+        from app.services.report_encoding import decode_report
+
+        content = decode_report(content)
     refuse_before_parsing(content, fmt)
 
     if fmt == "allure":

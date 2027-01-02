@@ -24,11 +24,21 @@ export const FEATURE_TEXT_UPSERT =
   'Each scenario is a test case. A scenario that was imported before updates its test case: its title, feature, rule, background, description, steps, examples and tags become what the file says. The rest of the test case stays.'
 /**
  * TM-1 I5: the format of another tool's XML export. Which tool is read from the file, and the answer says whose
- * it is (`mapping_report.tool`): TestRail's and Zephyr Scale's are the ones that are read.
+ * it is (`mapping_report.tool`): TestRail's, Zephyr Scale's and Jira's (the tests of Xray and of Zephyr Squad) are
+ * the ones that are read.
  */
 export const XML = 'xml'
-/** What a case's ID is called in the tool that exported it. */
-const TOOL_CASE_IDS: Record<string, string> = { TestRail: 'TestRail ID', 'Zephyr Scale': 'Zephyr Scale key' }
+/**
+ * Whether an answer is of another tool's export. An XML file always is. A qTest export is an Excel workbook, so its
+ * format is `xlsx` like any spreadsheet's: only the tool that the server names says that it is one.
+ */
+export function ofTool(format: string | undefined, tool: string | null | undefined): boolean {
+  return format === XML || Boolean(tool)
+}
+/** What a case's ID is called in the tool that exported it. A test of Xray or Zephyr Squad is a Jira issue. */
+const TOOL_CASE_IDS: Record<string, string> = {
+  TestRail: 'TestRail ID', 'Zephyr Scale': 'Zephyr Scale key', Xray: 'Jira key', 'Zephyr Squad': 'Jira key', Jira: 'Jira key', qTest: 'qTest ID',
+}
 /**
  * What a check of another tool's export says under its summary: when cases are only added, and (`upsert`) when
  * they are also updated. Without a tool's name (an answer from before the server gave one) it names none.
@@ -43,8 +53,12 @@ export const TESTRAIL_TEXT = toolText('TestRail', false)
 export const TESTRAIL_TEXT_UPSERT = toolText('TestRail', true)
 export const ZEPHYR_SCALE_TEXT = toolText('Zephyr Scale', false)
 export const ZEPHYR_SCALE_TEXT_UPSERT = toolText('Zephyr Scale', true)
+export const XRAY_TEXT = toolText('Xray', false)
+export const XRAY_TEXT_UPSERT = toolText('Xray', true)
+export const QTEST_TEXT = toolText('qTest', false)
+export const QTEST_TEXT_UPSERT = toolText('qTest', true)
 const IMPORT_LIMITS =
-  'CSV (UTF-8), Excel or an XML export of TestRail or Zephyr Scale, up to 50 MB and 50,000 rows, or Gherkin feature files: one, several, a folder or a .zip, up to 5 MB a file and 20 MB together. A large file is imported in the background.'
+  'CSV (UTF-8), Excel (a qTest export too) or an XML export of TestRail, Zephyr Scale or Xray, up to 50 MB and 50,000 rows, or Gherkin feature files: one, several, a folder or a .zip, up to 5 MB a file and 20 MB together. A large file is imported in the background.'
 export const IMPORT_LIMITS_TEXT = `${IMPORT_LIMITS} Every case is imported as a Draft.`
 /** In `upsert` mode the last sentence differs: an updated case is not made a Draft again. */
 export const IMPORT_LIMITS_TEXT_UPSERT = `${IMPORT_LIMITS} A new case is imported as a Draft; an updated case keeps its status.`
@@ -121,9 +135,12 @@ export function isFeatureFile(name: string | undefined): boolean {
   return Boolean(name?.toLowerCase().endsWith('.feature')) || isArchive(name)
 }
 
-/** Another tool's XML export. Its cases are found again by that tool's ID, so the file needs no ID or Version column. */
-export function isToolExport(name: string | undefined): boolean {
-  return Boolean(name?.toLowerCase().endsWith('.xml'))
+/**
+ * Another tool's export: an `.xml` file by its name, a workbook by the tool that its check named (qTest). Its cases
+ * are found again by that tool's ID, so the file needs no ID or Version column.
+ */
+export function isToolExport(name: string | undefined, tool?: string | null): boolean {
+  return Boolean(name?.toLowerCase().endsWith('.xml')) || Boolean(tool)
 }
 
 /** What the counts of a file are counts of: scenarios of one feature file, rows otherwise. Of several files a row can be a file that was not read. */
@@ -131,7 +148,10 @@ export function countedAs(format: string | undefined, fileName: string | undefin
   return isArchive(fileName) ? undefined : format
 }
 
-/** Where a row of several feature files is from: "checkout/pay.feature, line 12"; the file alone when it could not be read. */
+/**
+ * Where a row of several feature files is from: "checkout/pay.feature, line 12"; the file alone when it could not
+ * be read. Of a qTest workbook, the sheet and the row its case starts on: "MD-2 Homepage, row 5".
+ */
 export function sourceLine(row: Pick<ImportRowResult, 'source_file' | 'source_line'>): string | null {
   if (!row.source_file) return null
   return row.source_line ? `${row.source_file}, line ${row.source_line}` : row.source_file
@@ -230,13 +250,15 @@ export function changedFieldsLine(fields: readonly string[] | null | undefined):
  * The header report: "Ignored columns: Status, Version" / "Unknown columns: Reviewer" (null when there are none);
  * "Not imported: Comments" of a feature file. Of another tool's export, what the file holds beside its columns
  * ("Not imported: Section descriptions") and its own columns that nothing was read from ("Columns not imported: Estimate").
+ * `tool`: the tool whose export the server took the file for, which is what says so of a workbook.
  */
-export function headerReportLines(headers: ImportHeaderReport | undefined, format?: string): { ignored: string | null; unknown: string | null } {
+export function headerReportLines(headers: ImportHeaderReport | undefined, format?: string, tool?: string | null): { ignored: string | null; unknown: string | null } {
   const ignored = headers?.ignored ?? []
   const unknown = headers?.unknown ?? []
+  const exported = ofTool(format, tool)
   return {
-    ignored: ignored.length ? `${format === GHERKIN || format === XML ? 'Not imported' : 'Ignored columns'}: ${ignored.join(', ')}` : null,
-    unknown: unknown.length ? `${format === XML ? 'Columns not imported' : 'Unknown columns'}: ${unknown.join(', ')}` : null,
+    ignored: ignored.length ? `${format === GHERKIN || exported ? 'Not imported' : 'Ignored columns'}: ${ignored.join(', ')}` : null,
+    unknown: unknown.length ? `${exported ? 'Columns not imported' : 'Unknown columns'}: ${unknown.join(', ')}` : null,
   }
 }
 

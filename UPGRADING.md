@@ -38,6 +38,43 @@ backup taken in step 2 together with the previous version's images.
 
 ## Unreleased
 
+### Live runs and report identities
+
+Before updating or rolling back, pause new reports, finish active live
+sessions and wait for pending live events and the dispatch outbox to drain.
+Update the API, consumers and workers together. The Redis outcome sets and
+the IDs used to store live results have changed. Mixing versions during a run
+can double-count a test or make a link to it point to the wrong ID.
+
+New live results use the same class and test name fingerprint as uploads.
+The new .NET readers keep display names and theory arguments. When several
+tests in one report share a class and name, the reader uses the suite,
+example or parameter identity supplied by the format to separate them. A
+partial report containing only one of those tests can still use the original
+fingerprint. Send a complete report for consistent comparisons.
+
+Existing runs keep their original IDs. Earlier live histories can stay
+separate from upload histories, and an old result shared by multiple tests
+cannot be split reliably. After a complete new run, compare the affected
+tests with the source report and review active quarantines, assignments
+and managed test links. Reapply them only to the intended tests. No database
+migration rewrites these links. (#1111, #1112, #1119)
+
+### Live counts and upload retries
+
+For a running session, `total_tests` counts tests with results. Read
+`planned_tests` for the runner's estimate when available. A changed
+outcome on a rerun now retains retry evidence. Without a producer count,
+the retry count is a lower bound. Earlier overwritten results cannot be
+recovered. (#1135–#1137)
+
+Pause uploads until every API replica has been updated. Each account now
+uses one upload key namespace per project across the batch and file routes.
+Retry on the original route with the same fields and file bytes. A receipt
+issued by an older server can compare only the fields it originally kept
+in its digest. Older replicas cannot check the new digest or enforce the
+shared namespace. (#1140)
+
 ### Kubernetes migration pods have a separate label
 
 The migration Job now uses `app=testlookup-migrate`. On the first upgrade,
@@ -89,6 +126,21 @@ No migration: `test_case_imports.format` already allows `xml`.
 - **`mapping_report` has a new key, `tool`**, for an import of a tool's export: `TestRail` or `Zephyr Scale`. It is absent for every other file and in the stored report of an import made before this version; the page then says "Each case of the export is one row…" without a tool's name.
 - **Update the CLI with the server.** `testlookup cases import` against an older server gets the refusal for a Zephyr Scale export. A newer CLI with an older server prints no line about the tool.
 - Nothing is installed: the reader uses `defusedxml` and Python's own HTML parser.
+
+### Test case imports read Xray's tests and a qTest workbook
+
+No migration, and nothing is installed.
+
+- **Restart the workers with the API.** A worker of the version before answers Jira's XML export in the background with "This XML file is not an export of test cases that the import reads…", and reads a qTest workbook as a spreadsheet, which ends with "The first row must name the columns, and one of them must be Title."
+- **A workbook that qTest wrote is now read as qTest's.** Until now it was a spreadsheet like any other: its first sheet, a test case for each row, so with a mapping of `Name` to **Title** the first row of a case was a test case without its steps, and every further step row was a row without a title. Now every sheet is read, the step rows of a case become its steps, the `Id` is kept as the external reference (`qtest:TC-7`) and the module of a sheet becomes the folder. A workbook is taken for qTest's when its first sheet has a `Name` column and no `Title` column, and a step column, sheets named `MD-<number> <name>`, or IDs like `TC-7`. A saved mapping still applies to the columns it names; a name that is no longer a column (`Test Step Description`, for example, which is now part of `Test Steps`) is ignored. Cases that an earlier version imported from such a workbook have no external reference: importing the workbook again adds its cases beside them. [Undo the earlier import](user-guide/test-management.md#undoing-an-import) first, or delete those cases.
+- **A workbook is read by the cells it holds.** A sheet can state its own size, and the import used to believe it. A stated size that was too small dropped the cells outside it without a word: they are imported now. A stated size that was far too large made a small file slow to read: it costs nothing now. A workbook whose cells really lie far below or beside its rows, more than twice the import's limit of rows as full rows (65,536,000 cells on the direct route), answers `422` "The workbook has far more cells than its test cases fill: some are a long way below or beside them. Delete the unused rows and columns, save the workbook and upload it again."
+- **An `.xls` file gets its own sentence.** Still `400`, now "An .xls workbook is not read. Open it in a spreadsheet program, save it as an Excel workbook (.xlsx) and upload that file."
+- **A `.zip` with a spreadsheet or an export in it and no feature file** still answers `422`, now with "The .zip file has no .feature file. To import the spreadsheet or the export that is in it, unzip it and upload that file." qTest downloads its export as a `.zip`.
+- **Two sentences changed**, for a client that compares them. The `400` for a file of no kind that is read: "Upload a .csv, .xlsx or .feature file, an .xml export of TestRail, Zephyr Scale or Xray, or a .zip of feature files." The `422` for an XML file that is no export the import reads: "This XML file is not an export of test cases that the import reads. Of XML files, it reads the ones that Export to XML writes in TestRail and in Zephyr Scale, and the one that Jira's XML export writes of Xray's tests."
+- **An `.xml` file whose outermost element is `<rss>` is no longer refused at its first bytes** by the background route (`POST /api/v1/test-management/case-imports`), because Jira's export starts that way. A news feed that names no namespace is therefore stored, and its check ends as `failed` with the `422` sentence above; the stored file is removed with the failed check. The direct route answers the `422` as before.
+- **`mapping_report.tool` has new values**: `Xray`, `Zephyr Squad` or `Jira` for Jira's XML export, and `qTest` for a qTest workbook, whose `format` is `xlsx`. A row of a qTest import has `source_file` with its sheet and row (`MD-2 Homepage, row 5`) and no `source_line`; until now only a row of a `.zip` of feature files had `source_file`.
+- **The Import page's line under the file chooser changed**: "CSV (UTF-8), Excel (a qTest export too) or an XML export of TestRail, Zephyr Scale or Xray, up to 50 MB and 50,000 rows, or Gherkin feature files: …".
+- **Update the CLI with the server.** An older CLI imports both files and prints the server's lines; its help does not name them.
 
 ### A key limited to one project can export that project's version history
 

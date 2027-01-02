@@ -1308,6 +1308,9 @@ function RunsTable({
                           <span style={{ color: 'var(--status-passed-ink)' }}>{r.passed_tests}</span> · <span style={{ color: 'var(--status-failed-ink)' }}>{r.failed_tests}</span> ·
                         </span>{' '}
                         <span className="whitespace-nowrap">{r.total_tests} total</span>
+                        {r.status === 'IN_PROGRESS' && r.planned_tests != null && (
+                          <span className="block whitespace-nowrap">{r.planned_tests} planned</span>
+                        )}
                       </span>
                     </div>
                   </Td>

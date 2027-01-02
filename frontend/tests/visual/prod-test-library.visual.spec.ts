@@ -13,6 +13,10 @@
  *    the ones not imported, the folders its sections become, and a case that an earlier import made);
  *  - `/test-management` Import (a tester): `tm-import-zephyr-scale` (a Zephyr Scale XML export: its columns and its
  *    word for a priority with what they were read as, what was left out, and the note of a picture on a row);
+ *  - `/test-management` Import (a tester): `tm-import-xray` (Jira's XML export of Xray's tests: Jira's columns and
+ *    its word for a priority, the issues that are not tests, and a test the project has already);
+ *  - `/test-management` Import (a tester): `tm-import-qtest` (a qTest workbook: each case with the sheet and row it
+ *    starts on, qTest's columns and words, and the two cases the project has already);
  *  - `/test-management` Import (a tester): `tm-import-mapping` (a file with its own column names and priorities, half
  *    mapped: a changed choice, a word nobody knows, and the form that saves the mapping);
  *  - `/test-management` Import (a QA lead): `tm-import-list` (a large file checked in the background, and the earlier
@@ -38,6 +42,8 @@ import { FEATURE, FEATURE_FILE, FEATURES_ZIP, featureDryRun, featuresAnswer } fr
 import { TOOL_FILE, importMappingWorld, savedMappingRow, toolCsv } from './production/fixtures-import-mapping'
 import { TESTRAIL_FILE, TESTRAIL_XML, testrailAnswer } from './production/fixtures-testrail-import'
 import { ZEPHYR_FILE, ZEPHYR_XML, zephyrAnswer } from './production/fixtures-zephyr-scale-import'
+import { XRAY_FILE, XRAY_READ_VALUES, XRAY_XML, xrayAnswer } from './production/fixtures-xray-import'
+import { QTEST_BYTES, QTEST_FILE, QTEST_PLACES, QTEST_READ_VALUES, QTEST_TYPE, qtestAnswer } from './production/fixtures-qtest-import'
 import {
   caseFiltersWorld,
   EMPTY_SUITE_NAME,
@@ -193,6 +199,35 @@ for (const theme of THEMES_WITH_PAPER) {
     await networkQuiet(page, api)
     await blur(page)
     await visualRegion(page, 'tm-import-zephyr-scale', theme, section)
+    assertHermetic(api, errors)
+  })
+
+  test(`the Import preview of Jira's export of Xray's tests — ${theme}`, async ({ page }) => {
+    const world = importWorld({ role: 'TESTER', answer: (mode, applied) => xrayAnswer(mode, applied) })
+    const { api, errors } = await openTm(page, { theme, handlers: world.handlers, role: 'TESTER' })
+    await page.getByRole('button', { name: 'Import', exact: true }).click()
+    const section = page.locator('[data-tm-import]')
+    await section.locator('[data-import-file]').setInputFiles({ name: XRAY_FILE, mimeType: 'text/xml', buffer: Buffer.from(XRAY_XML, 'utf8') })
+    await expect(section.locator('[data-import-summary]')).toHaveText('3 rows: 2 to create · 1 duplicate · 0 invalid')
+    await expect(section.locator('[data-import-headers]')).toContainText(XRAY_READ_VALUES)
+    await networkQuiet(page, api)
+    await blur(page)
+    await visualRegion(page, 'tm-import-xray', theme, section)
+    assertHermetic(api, errors)
+  })
+
+  test(`the Import preview of a qTest workbook — ${theme}`, async ({ page }) => {
+    const world = importWorld({ role: 'TESTER', answer: (mode, applied) => qtestAnswer(mode, applied) })
+    const { api, errors } = await openTm(page, { theme, handlers: world.handlers, role: 'TESTER' })
+    await page.getByRole('button', { name: 'Import', exact: true }).click()
+    const section = page.locator('[data-tm-import]')
+    await section.locator('[data-import-file]').setInputFiles({ name: QTEST_FILE, mimeType: QTEST_TYPE, buffer: Buffer.from(QTEST_BYTES, 'latin1') })
+    await expect(section.locator('[data-import-summary]')).toHaveText('4 rows: 2 to create · 2 duplicates · 0 invalid')
+    await expect(section.locator('[data-import-headers]')).toContainText(QTEST_READ_VALUES)
+    await expect(section.locator('[data-import-source]')).toHaveText(QTEST_PLACES)
+    await networkQuiet(page, api)
+    await blur(page)
+    await visualRegion(page, 'tm-import-qtest', theme, section)
     assertHermetic(api, errors)
   })
 

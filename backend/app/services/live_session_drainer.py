@@ -29,6 +29,7 @@ from app.models.postgres import (
 from app.services.execution_time import QUIET_FUTURE_SKEW
 from app.services.ingestion_sanitization import sanitize_test_result_payload
 from app.services.report_timings import TIMING_SOURCE_LIVE, case_timing_columns, to_utc
+from app.services.rerun_evidence import rerun_fields
 from app.services.run_tombstone_service import run_is_tombstoned
 from app.streams import (
     LIVE_BATCH_DEDUP_KEY,
@@ -169,8 +170,9 @@ def live_test_status(event: Mapping[str, Any]) -> str:
 
 
 def _fingerprint(event: dict) -> str:
-    value = f"{event.get('test_name') or ''}:{event.get('class_name') or ''}"
-    return hashlib.md5(value.encode()).hexdigest()
+    from app.services.ingestion import make_test_fingerprint
+
+    return make_test_fingerprint(event.get("test_name") or "", event.get("class_name"))
 
 
 def live_test_case_id(run_uuid: _uuid_mod.UUID, test_name: str, class_name: Optional[str]) -> _uuid_mod.UUID:
@@ -543,7 +545,21 @@ async def _upsert_projection_rows(
         constraint="uq_live_event_receipt_event"
     ), receipts)
 
-    by_fingerprint = {}
+    # The run's drain lock spans this transaction. Load only the fields
+    # needed for earlier outcomes. Archive recovery can supply a much
+    # larger batch than a client, so bound the number of SQL parameters.
+    from app.services.ingestion import _chunked
+
+    fingerprints = {_fingerprint(item["payload"]) for item in evidence if item["event_type"] == "test_result"}
+    prior: dict[str, Mapping] = {}
+    for keys in _chunked(list(fingerprints)):
+        existing = await db.execute(
+            _sel(TestCase.test_fingerprint, TestCase.status, TestCase.retry_count,
+                 TestCase.is_flaky_run, TestCase.source_extensions)
+            .where(TestCase.test_run_id == run_uuid, TestCase.test_fingerprint.in_(keys))
+        )
+        prior.update((row["test_fingerprint"], row) for row in existing.mappings())
+    by_fingerprint: dict[str, dict] = {}
     # EXEC-01: a ``test_start`` earlier in this batch gives the start of the same test's result.
     starts: dict[str, Any] = {}
     for item in evidence:
@@ -555,12 +571,15 @@ async def _upsert_projection_rows(
                 start_ms=starts.pop(_fingerprint(item["payload"]), None),
                 session_started_at=session_started_at, now=now,
             )
-            by_fingerprint[row["test_fingerprint"]] = row
+            fp = row["test_fingerprint"]
+            row.update(rerun_fields(by_fingerprint.get(fp) or prior.get(fp), row["status"]))
+            by_fingerprint[fp] = row
     rows = list(by_fingerprint.values())
     if rows:
         case_insert = _pg_insert(TestCase)
         fields = ("test_name", "suite_name", "class_name", "status", "duration_ms",
-                  "error_message", "stack_trace", "tags", *LIVE_TIMING_COLUMNS)
+                  "error_message", "stack_trace", "tags", "retry_count", "is_flaky_run",
+                  "source_extensions", *LIVE_TIMING_COLUMNS)
         statement = case_insert.on_conflict_do_update(
             constraint="uq_test_cases_run_fingerprint",
             set_={name: getattr(case_insert.excluded, name) for name in fields},

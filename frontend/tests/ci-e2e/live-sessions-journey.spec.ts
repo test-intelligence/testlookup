@@ -25,8 +25,9 @@ import {
   watchPageErrors,
   type ApiHandlers,
 } from '../lib/production-pages'
-import { networkQuiet, observed, requestsTo } from '../lib/rollout'
-import { LAYOUT, NOW, PROJECT_ID, RUNS, USER } from '../visual/production/fixtures'
+import { networkQuiet, observed, openRollout, requestsTo } from '../lib/rollout'
+import { LAYOUT, NOW, PROJECT_ID, RUN_ID, RUNS, RUNS_PAGE, USER } from '../visual/production/fixtures'
+import { RUN, RUN_PAGE, runTests } from '../visual/production/fixtures-run'
 import { TESTER, VIEWER } from '../visual/production/fixtures-defects'
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
@@ -41,7 +42,8 @@ const RUNNING = {
   project_id: P,
   build_number: 'build-1042',
   status: 'running',
-  total: 40,
+  total: 32,
+  planned_tests: 40,
   passed: 30,
   failed: 2,
   skipped: 0,
@@ -161,6 +163,9 @@ for (const user of [VIEWER, TESTER]) {
     await expect(bodyRows(page).nth(0)).not.toContainText('Run #12')
     await expect(bodyRows(page).nth(1)).toContainText('Run #11')
     await expect(bodyRows(page).nth(0)).toContainText('running')
+    await expect(bodyRows(page).nth(0).getByRole('cell').nth(3)).toHaveText('32 of 40 planned')
+    await expect(page.getByText('8 tests still to run')).toBeVisible()
+    await expect(bodyRows(page).nth(1)).not.toContainText('planned')
     await expect(bodyRows(page).nth(0)).toContainText('93.8%')
     await expect(bodyRows(page).nth(1)).toContainText('completed')
     await expect(bodyRows(page).nth(1)).toContainText('100.0%')
@@ -174,3 +179,43 @@ for (const user of [VIEWER, TESTER]) {
     await expectCleanEnd(page, opened, user.role)
   })
 }
+
+const runningRun = {
+  ...RUN, status: 'IN_PROGRESS', ingestion_source: 'live', trigger_source: 'live_stream',
+  total_tests: 2, planned_tests: 50, passed_tests: 1, failed_tests: 1, skipped_tests: 0, broken_tests: 0,
+  pass_rate: 50, end_time: null,
+}
+
+test('the run list separates received counts from the plan', async ({ page }) => {
+  const { api, errors } = await openRollout(page, '/runs', {
+    handlers: [
+      ['/api/v1/runs', () => ({ items: [runningRun], total: 1, size: 20, page: 1, pages: 1 })],
+      ...RUNS_PAGE,
+    ],
+    ready: p => p.locator('[data-status-banner]'),
+  })
+  const counts = page.locator(`#run-row-${RUN_ID} [data-run-tests-counts]`)
+  await expect(counts).toContainText('1 · 1 · 2 total')
+  await expect(counts).toContainText('50 planned')
+  await networkQuiet(page, api)
+  assertHermetic(api, errors)
+})
+
+test('the run page counts received results and shows the plan separately while streaming', async ({ page }) => {
+  const cases = runTests()
+  const items = ['FAILED', 'PASSED'].map(status => cases.find(row => row.status === status))
+  const { api, errors } = await openRollout(page, `/runs/${RUN_ID}`, {
+    handlers: [
+      [`/api/v1/runs/${RUN_ID}`, () => runningRun],
+      [`/api/v1/runs/${RUN_ID}/tests`, () => ({ items, total: 2, page: 1, size: 50, pages: 1 })],
+      ...RUN_PAGE,
+    ],
+    ready: p => p.locator('[data-primary] table'),
+  })
+  await expect(page.getByRole('button', { name: 'All 2', exact: true })).toBeVisible()
+  await expect(page.locator('[data-status-chip="PASSED"]')).toHaveText('1 passed')
+  await expect(page.locator('[data-status-chip="FAILED"]')).toHaveText('1 failed')
+  await expect(page.getByText('50 planned', { exact: true })).toBeVisible()
+  await networkQuiet(page, api)
+  assertHermetic(api, errors)
+})

@@ -492,6 +492,51 @@ def test_the_upload_form_names_every_format_the_server_reads():
     assert missing == [], f"the upload form does not name: {missing}"
 
 
+@pytest.mark.parametrize("size, expected", [(100, "stored"), (101, "truncated")])
+async def test_batch_poll_distinguishes_a_full_range_from_a_truncated_one(world, capture_durable_status, size, expected):
+    commits = [{"sha": f"{i:040x}"} for i in range(size)]
+    resp = await _post("/api/v1/ingest", json=_batch(world.project_id, commit_range=commits))
+    assert resp.status_code == 202
+    task_id = resp.json()["task_id"]
+    capture_durable_status(task_id)
+
+    def run():
+        with _worker(task_id=task_id) as w:
+            w.run._commit_range_outcome = "stored"
+            w.task.run(**world.published[0]["kwargs"])
+
+    await asyncio.to_thread(run)
+    poll = await _get(f"/api/v1/ingest/uploads/{task_id}")
+    assert poll.json()["result"]["commit_range"] == expected
+
+
+@pytest.mark.parametrize("days", [330, 365, 366, 400, 730])
+async def test_batch_poll_reports_when_an_old_execution_time_was_replaced(world, capture_durable_status, days):
+    from app.services.execution_time import resolve_execution_time
+
+    now = datetime.now(timezone.utc)
+    supplied = now - timedelta(days=days)
+    resp = await _post("/api/v1/ingest", json=_batch(world.project_id, executed_at=supplied.isoformat()))
+    task_id = resp.json()["task_id"]
+    capture_durable_status(task_id)
+
+    async def create(_db, **kw):
+        stored = resolve_execution_time(kw["executed_at"], now=now)
+        assert stored == (supplied if days <= 365 else now)
+        return SimpleNamespace(id=uuid.uuid4(), start_time=stored)
+
+    def run():
+        with _worker(task_id=task_id, create=create) as w:
+            w.task.run(**world.published[0]["kwargs"])
+
+    await asyncio.to_thread(run)
+    result = (await _get(f"/api/v1/ingest/uploads/{task_id}")).json()["result"]
+    if days > 365:
+        assert "365 days" in result["executed_at_warning"]
+    else:
+        assert "executed_at_warning" not in result
+
+
 async def test_a_batch_commit_range_failure_reaches_the_poll(world, capture_durable_status):
     resp = await _post("/api/v1/ingest", json=_batch(world.project_id, commit_range=[{"sha": "abc1234"}]))
     task_id = resp.json()["task_id"]

@@ -139,6 +139,10 @@ sequenceDiagram
 
 > **Important.** `202` means *accepted*, not *stored*. A report that parses to zero results still returned 202. Always verify — see [Confirming it worked](#confirming-it-worked).
 
+For a file, the initial `total_results` of `0` means parsing is pending. Read `result.total` on the completed receipt for the stored count. A JSON batch returns the submitted row count at acceptance.
+
+Send JSON as UTF-8. A byte order mark is accepted. For XML, use UTF-8 or declare the file's encoding. The reader also recognises UTF-16 byte order marks.
+
 ## Key behaviours
 
 ### Project and run resolution
@@ -151,13 +155,19 @@ sequenceDiagram
 
 > **Tip.** Joining a run adds the new results to it; it does not replace the run's other fields. A value the first delivery did not send (a CI link, a pull request number) is filled in; one it did send is kept.
 
+In GitHub Actions, sending the same workflow URL for `unit` and `e2e` joins their results. Send the two job URLs in `ci_run_url` for separate runs.
+
+For the same account and project, an `Idempotency-Key` belongs to one request across both upload routes. A change to the file, batch or metadata requires a new key. Reusing the key for a different request returns HTTP 409.
+
 ### When the tests ran
 
-Both routes take an optional `executed_at` (ISO-8601, for example `2026-11-20T08:15:00Z`): the time the tests ran. Send it when you upload results some time after the run, such as a backfill or a report sent the next morning. Without it, the time the results arrive is used. A time in the future, or one too old to be believable, is ignored in the same way.
+Both routes take an optional `executed_at` (ISO-8601, for example `2026-11-20T08:15:00Z`): the time the tests ran. Send it when you upload results some time after the run, such as a backfill or a report sent the next morning. Without it, the time the results arrive is used. The same applies to times in the future or more than 365 days old. For an older time, the upload receipt includes `result.executed_at_warning` with the time used.
 
 ### Test fingerprints
 
 Each test gets a **fingerprint** — a stable identity derived from its name and location — so the same test can be followed across runs and branches. History, flakiness and regression detection all depend on it. Rename a test and its history follows the old fingerprint.
+
+Live runs and uploads use the same class and name for the fingerprint. Within a report, a repeated name in different suites or examples can identify separate tests. Send a complete report so the reader can tell them apart. A repeated result for the same test in a live session replaces the previous status.
 
 ### Suite-name resolution
 

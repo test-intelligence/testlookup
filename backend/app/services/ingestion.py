@@ -8,6 +8,7 @@ import hashlib
 import json
 import structlog
 import uuid
+from collections import Counter
 from datetime import datetime, timezone
 from typing import Any, Optional, cast
 
@@ -28,8 +29,9 @@ from app.models.postgres import (
     TestStepRun,
 )
 from app.models.schemas import SentinelFile
-from app.services.allure_parser import parse_allure_result
+from app.services.allure_parser import allure_history_key, parse_allure_result
 from app.services.report_timings import ReportTimings, case_timing_columns, empty_timings, merge_timings
+from app.services.rerun_evidence import rerun_fields
 from app.services.run_status import terminal_run_status
 from app.services.testng_parser import parse_testng_xml_with_timings
 from app.services.upload_limits import (
@@ -112,6 +114,40 @@ def make_test_fingerprint(test_name: str, class_name: Optional[str]) -> str:
     return hashlib.sha256(key.encode()).hexdigest()[:16]
 
 
+def _report_scope(case: dict) -> tuple:
+    """The stable location a report gives a test beyond its class and name."""
+    fmt = case.get("parser_format") or case.get("framework")
+    if fmt == "allure":
+        return (fmt, allure_history_key(case))
+    if fmt == "cucumber":
+        # The scenario id in full_name includes the outline's example row.
+        return (fmt, case.get("full_name"))
+    if fmt in ("junit", "playwright", "cypress", "robot"):
+        return (fmt, case.get("suite_name"))
+    return ()
+
+
+def _report_fingerprints(results: list[dict]) -> list[str]:
+    """Keep legacy identities unless this report names distinct tests under one key.
+
+    Split *every* member of an ambiguous group, never transferring its old
+    history or quarantine to whichever row happened to be listed first.
+    """
+    keys = [make_test_fingerprint(c.get("test_name", ""), c.get("class_name")) for c in results]
+    repeated = {key for key, count in Counter(keys).items() if count > 1}
+    if not repeated:
+        return keys
+    scopes: dict[str, set[tuple]] = {}
+    for key, case in zip(keys, results):
+        if key in repeated:
+            scopes.setdefault(key, set()).add(_report_scope(case))
+    for i, key in enumerate(keys):
+        if key in repeated and len(scopes[key]) > 1:
+            identity = json.dumps([key, _report_scope(results[i])], separators=(",", ":"))
+            keys[i] = hashlib.sha256(identity.encode()).hexdigest()[:16]
+    return keys
+
+
 #: How concerning each outcome is when one report names the same test more
 #: than once. Higher wins. Ties keep the later entry, which preserves the
 #: previous last-one-wins behaviour for combinations that were never harmful.
@@ -129,6 +165,11 @@ _DUPLICATE_STATUS_PRECEDENCE = {
 
 
 def collapse_duplicate_cases(results: list[dict]) -> list[dict]:
+    """Return the winning cases in first-appearance order without mutating the input."""
+    return list(cases_by_fingerprint(results).values())
+
+
+def cases_by_fingerprint(results: list[dict]) -> dict[str, dict]:
     """Collapse repeated tests within ONE report, worst outcome winning.
 
     A single report may legitimately name the same test more than once —
@@ -153,19 +194,13 @@ def collapse_duplicate_cases(results: list[dict]) -> list[dict]:
     so a corrected report can still flip a verdict. Only duplicates **within
     one payload** are merged.
 
-    Returns a new list in first-appearance order; the input is not mutated.
+    Return the exact keys for prefetch and persistence alongside their winners.
     """
     winners: dict[str, dict] = {}
-    order: list[str] = []
-
-    for case in results:
-        fp = make_test_fingerprint(
-            case.get("test_name", ""), case.get("class_name")
-        )
+    for fp, case in zip(_report_fingerprints(results), results):
         incumbent = winners.get(fp)
         if incumbent is None:
             winners[fp] = case
-            order.append(fp)
             continue
 
         def _rank(c: dict) -> int:
@@ -177,7 +212,7 @@ def collapse_duplicate_cases(results: list[dict]) -> list[dict]:
         if _rank(case) >= _rank(incumbent):
             winners[fp] = case
 
-    return [winners[fp] for fp in order]
+    return winners
 
 
 async def process_sentinel(sentinel: SentinelFile, minio_prefix: str) -> None:
@@ -290,7 +325,9 @@ async def process_sentinel(sentinel: SentinelFile, minio_prefix: str) -> None:
                     try:
                         content = await storage.get_object_content(obj["Key"])
                         _refuse_oversized_object(obj["Key"], len(content))
-                        xml_text = content.decode("utf-8")
+                        from app.services.report_encoding import decode_report
+
+                        xml_text = decode_report(content)
                         # A cheap count first: a file several times over the
                         # result cap is refused without being parsed.
                         refuse_before_parsing(xml_text, "testng")
@@ -314,20 +351,17 @@ async def process_sentinel(sentinel: SentinelFile, minio_prefix: str) -> None:
             # EXEC-01: each XML file's run/suite timing, merged for the run.
             # Allure results carry their own start/stop on each result dict.
             report_timings = merge_timings([timing for cases, timing in testng_parsed if cases])
-            # Dedup by fingerprint (test_name + class_name), NOT bare test_name:
-            # two distinct tests with the same method name in different classes
-            # are different tests and must both survive — the same multi-class
-            # case the per-run fingerprint already distinguishes everywhere else.
-            existing_fps = {
+            # Keep Allure's precedence over an XML copy of the same test, but
+            # let the full report distinguish suites and resolve XML retries.
+            allure_fps = {
                 make_test_fingerprint(p["test_name"], p.get("class_name"))
                 for p in parsed_cases
             }
             for xml_cases in testng_results:
                 for case in xml_cases:
                     fp = make_test_fingerprint(case["test_name"], case.get("class_name"))
-                    if fp not in existing_fps:
+                    if fp not in allure_fps:
                         parsed_cases.append(case)
-                        existing_fps.add(fp)
 
             # The exact check, on everything the build holds (Allure and
             # TestNG together), before a single row is written.
@@ -340,22 +374,18 @@ async def process_sentinel(sentinel: SentinelFile, minio_prefix: str) -> None:
             # before each INSERT (a 1000-test upload = 1000 extra round
             # trips). Mirrors the prefetch in
             # ingestion_pipeline.ingest_test_results.
-            case_fps = [
-                make_test_fingerprint(c.get("test_name", ""), c.get("class_name"))
-                for c in parsed_cases
-            ]
-            existing_by_fp = await _prefetch_test_cases(db, run.id, case_fps)
-            for case_data, fingerprint in zip(parsed_cases, case_fps):
-                test_case = await _upsert_test_case(
-                    db, case_data, run,
+            from app.services.ingestion_sanitization import strip_nul_bytes  # noqa: PLC0415
+
+            winners = cases_by_fingerprint([strip_nul_bytes(case) for case in parsed_cases])
+            existing_by_fp = await _prefetch_test_cases(db, run.id, list(winners))
+            # Lock the shared step snapshots in the same order as file uploads.
+            for fingerprint in sorted(winners):
+                await _upsert_test_case(
+                    db, winners[fingerprint], run,
                     existing=existing_by_fp.get(fingerprint),
                     fingerprint=fingerprint,
                     existing_was_prefetched=True,
                 )
-                # Preserve the existing same-batch retry behavior. A second
-                # occurrence must update the row just inserted by the first,
-                # rather than attempt a duplicate unique-key insert.
-                existing_by_fp[fingerprint] = test_case
 
             # This path is atomic: any per-row exception escapes to the outer
             # transaction handler and rolls the entire sentinel ingest back.
@@ -363,7 +393,7 @@ async def process_sentinel(sentinel: SentinelFile, minio_prefix: str) -> None:
             # complete unless a file of the build could not be read.
             from app.services.ingestion_pipeline import note_unreadable_files  # noqa: PLC0415
 
-            run.ingestion_attempted_tests = len(parsed_cases)
+            run.ingestion_attempted_tests = len(winners)
             run.ingestion_rejected_tests = 0
             run.ingestion_complete = True
             run.ingestion_rejection_reasons = None
@@ -464,7 +494,7 @@ async def process_sentinel(sentinel: SentinelFile, minio_prefix: str) -> None:
             from app.services.cache_service import invalidate_analytics_cache
 
             await invalidate_analytics_cache(str(run.project_id))
-            logger.info(f"Ingestion complete: {len(parsed_cases)} test cases processed")
+            logger.info(f"Ingestion complete: {len(winners)} test cases processed")
 
             # W10 INT-03: the OpenShift pod lookup runs in a worker task after
             # the commit (reads, then HTTP with no session open, then its own
@@ -681,6 +711,13 @@ async def _upsert_test_case(
     # non-JSON value, and a parser's ``started_at`` is a datetime.
     timing = case_timing_columns(case_data)
 
+    # Snapshot before the winning result replaces the previous execution.
+    previous = {
+        "status": existing.status,
+        "source_extensions": getattr(existing, "source_extensions", None),
+        "retry_count": getattr(existing, "retry_count", None),
+        "is_flaky_run": getattr(existing, "is_flaky_run", None),
+    } if existing else None
     if existing:
         existing.status = status
         existing.duration_ms = case_data.get("duration_ms")
@@ -799,8 +836,11 @@ async def _upsert_test_case(
         if isinstance(raw_attachments, list)
         else []
     )
-    tc.retry_count = case_data.get("retry_count")
-    tc.is_flaky_run = case_data.get("is_flaky") if case_data.get("is_flaky") is not None else None
+    for field, value in rerun_fields(
+        previous, status, retry_count=case_data.get("retry_count"),
+        is_flaky=case_data.get("is_flaky"), extensions=getattr(tc, "source_extensions", None),
+    ).items():
+        setattr(tc, field, value)
     tc.stack_trace = _safe_case.get("stack_trace") or None
     tc.step_count = len(raw_steps) if "steps" in case_data else None
     tc.steps_present = bool(raw_steps)
@@ -1266,7 +1306,18 @@ async def _update_run_aggregates(db, run_id: uuid.UUID) -> None:
         "suite_names":   suite_names_sorted,
     }
     if existing_psn is None:
-        values_to_update["primary_suite_name"] = primary_suite
+        # A live primary label overrides every per-test suite in analytics.
+        # Only a caller-supplied label can do that on a multi-suite stream.
+        # Uploads still use their most frequent suite as the display label.
+        if len(suite_names_sorted or []) > 1:
+            from sqlalchemy import case
+
+            values_to_update["primary_suite_name"] = case(
+                (TestRun.trigger_source == "live_stream", None),
+                else_=primary_suite,
+            )
+        else:
+            values_to_update["primary_suite_name"] = primary_suite
 
     await db.execute(
         update(TestRun)
