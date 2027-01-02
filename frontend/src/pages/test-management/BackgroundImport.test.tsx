@@ -32,7 +32,7 @@ vi.mock('./caseImportModel', async (original) => ({ ...(await original<typeof im
 
 import ImportCasesSection from './ImportCasesSection'
 import { DIRECT_MAX_BYTES, LEAVE_CHECK_TEXT, LEAVE_IMPORT_TEXT, UNDO_ADMIN_TEXT } from './caseImportModel'
-import { FEATURE_TEXT, TESTRAIL_TEXT_UPSERT } from './importCasesModel'
+import { FEATURE_TEXT, TESTRAIL_TEXT_UPSERT, toolText } from './importCasesModel'
 
 const onClose = vi.fn()
 const onImported = vi.fn()
@@ -248,6 +248,39 @@ describe('a large file', () => {
     expect(await screen.findByRole('button', { name: 'Update 11,999 and add 1 case' })).toBeEnabled()
     expect(document.querySelector('[data-import-upsert-help]')).toHaveTextContent('Keep the ID and Version columns as exported')
     expect(screen.queryByText(TESTRAIL_TEXT_UPSERT)).toBeNull()
+  })
+
+  it('comes back with the check of a qTest workbook as one: the tool the check named says so, not the file (TM-1 I5)', async () => {
+    const report = (tool: string | null) => ({
+      columns: [
+        { name: 'Name', state: 'read', reads_as: 'Title' }, { name: 'Id', state: 'read', reads_as: 'External Ref' },
+        { name: 'Test Steps', state: 'read', reads_as: 'Steps JSON' }, { name: 'Assigned To', state: 'unknown', reads_as: null },
+      ],
+      targets: ['Title', 'External Ref', 'Steps JSON'], values: [], tool,
+    }) as CaseImport['mapping_report']
+    const left = (tool: string | null) => checked({
+      mode: 'upsert', summary: { ...ZERO, rows: 12000, create: 1, update: 11999 }, file_name: 'Test Cases.xlsx', format: 'xlsx',
+      headers: { recognised: ['Name', 'Id', 'Test Steps'], ignored: ['Test Step Attachment'], unknown: ['Assigned To'] }, mapping_report: report(tool),
+    })
+    jobs.list.mockResolvedValueOnce({ items: [], total: 0, check: left('qTest') })
+    const { unmount } = render(<Harness />)
+    expect(await screen.findByRole('button', { name: 'Update 11,999 and add 1 case' })).toBeEnabled()
+    expect(screen.getByText(toolText('qTest', true))).toBeInTheDocument()
+    expect(screen.getByText('Read: Name as Title, Id as External Ref, Test Steps as Steps JSON')).toBeInTheDocument()
+    expect(screen.getByText('Not imported: Test Step Attachment')).toBeInTheDocument()
+    expect(screen.getByText('Columns not imported: Assigned To')).toBeInTheDocument()
+    // A case is found by its qTest ID: nothing about ID and Version columns.
+    expect(document.querySelector('[data-import-upsert-help]')).toBeNull()
+    unmount()
+
+    // The same workbook without a tool's name is a spreadsheet.
+    jobs.list.mockResolvedValueOnce({ items: [], total: 0, check: left(null) })
+    render(<Harness />)
+    expect(await screen.findByRole('button', { name: 'Update 11,999 and add 1 case' })).toBeEnabled()
+    expect(document.querySelector('[data-import-upsert-help]')).toHaveTextContent('Keep the ID and Version columns as exported')
+    expect(screen.getByText('Ignored columns: Test Step Attachment')).toBeInTheDocument()
+    expect(screen.getByText('Unknown columns: Assigned To')).toBeInTheDocument()
+    expect(screen.queryByText(toolText('qTest', true))).toBeNull()
   })
 
   it('reads the rows page by page, and one outcome at a time', async () => {

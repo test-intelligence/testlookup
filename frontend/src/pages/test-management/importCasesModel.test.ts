@@ -116,6 +116,17 @@ describe('importCasesModel', () => {
     expect(summaryLine({ rows: 6, create: 6, duplicate: 0, invalid: 0 }, 'create', countedAs('xml', 'master.xml'))).toBe('6 rows: 6 to create · 0 duplicates · 0 invalid')
     expect(duplicateTarget({ row: 3 }, 'xml')).toBe('row 3')
     expect([isToolExport('Master.XML'), isToolExport('cases.xml.csv'), isToolExport('a.feature'), isToolExport(undefined)]).toEqual([true, false, false, false])
+    // A workbook is a tool's export when its check named the tool (qTest); its name says nothing.
+    expect([isToolExport('Test Cases.xlsx', 'qTest'), isToolExport('Test Cases.xlsx', null), isToolExport('Test Cases.xlsx', ''), isToolExport('Test Cases.xlsx')]).toEqual([true, false, false, false])
+    expect(headerReportLines({ recognised: ['Name'], ignored: ['Status', 'Test Step Attachment'], unknown: ['Assigned To'] }, 'xlsx', 'qTest')).toEqual({
+      ignored: 'Not imported: Status, Test Step Attachment', unknown: 'Columns not imported: Assigned To',
+    })
+    for (const none of [undefined, null, '']) {
+      expect(headerReportLines({ recognised: ['Title'], ignored: ['Status'], unknown: ['Reviewer'] }, 'xlsx', none)).toEqual({
+        ignored: 'Ignored columns: Status', unknown: 'Unknown columns: Reviewer',
+      })
+    }
+    expect(sourceLine({ source_file: 'MD-2 Homepage, row 5', source_line: null })).toBe('MD-2 Homepage, row 5')
     expect(isFeatureFile('master.xml')).toBe(false)
   })
 

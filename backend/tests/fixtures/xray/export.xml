@@ -1,0 +1,268 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This file is an XML representation of some issues
+-->
+<rss version="0.92">
+<channel>
+    <title>Jira</title>
+    <link>https://jira.example.test/issues/?jql=project+%3D+SHOP</link>
+    <description>An XML representation of a search request</description>
+    <language>en-us</language>
+    <issue start="0" end="6" total="6"/>
+    <build-info>
+        <version>9.12.4</version>
+        <build-number>9120004</build-number>
+        <build-date>12-02-2024</build-date>
+    </build-info>
+
+<item>
+    <title>[SHOP-12] Return an order</title>
+    <link>https://jira.example.test/browse/SHOP-12</link>
+    <project id="10000" key="SHOP">Shop</project>
+    <description>&lt;p&gt;A customer returns an order within 30 days.&lt;/p&gt;
+
+&lt;ul&gt;
+	&lt;li&gt;paid by card&lt;/li&gt;
+	&lt;li&gt;paid by voucher&lt;/li&gt;
+&lt;/ul&gt;
+</description>
+    <environment>&lt;p&gt;Staging, shop 4.2&lt;/p&gt;</environment>
+    <key id="10112">SHOP-12</key>
+    <summary>Return an order</summary>
+    <type id="10100" iconUrl="https://jira.example.test/images/test.png">Test</type>
+    <priority id="1" iconUrl="https://jira.example.test/images/highest.svg">Highest</priority>
+    <status id="10000" iconUrl="https://jira.example.test/images/open.png" description="">To Do</status>
+    <statusCategory id="2" key="new" colorName="blue-gray"/>
+    <resolution id="-1">Unresolved</resolution>
+    <assignee username="mira">Mira Okafor</assignee>
+    <reporter username="jonas">Jonas Weber</reporter>
+    <labels>
+        <label>returns</label>
+        <label>smoke</label>
+    </labels>
+    <created>Mon, 2 Dec 2026 09:15:02 +0000</created>
+    <updated>Tue, 10 Dec 2026 14:01:40 +0000</updated>
+    <version>4.1</version>
+    <fixVersion>4.2</fixVersion>
+    <component>Orders</component>
+    <component>Payments</component>
+    <due></due>
+    <votes>0</votes>
+    <watches>2</watches>
+    <timeoriginalestimate seconds="1800">30 minutes</timeoriginalestimate>
+    <comments>
+        <comment id="10400" author="jonas" created="Tue, 3 Dec 2026 08:00:00 +0000">&lt;p&gt;Checked with support.&lt;/p&gt;</comment>
+    </comments>
+    <issuelinks>
+        <issuelinktype id="10300">
+            <name>Tests</name>
+            <outwardlinks description="tests">
+                <issuelink>
+                    <issuekey id="10001">SHOP-3</issuekey>
+                </issuelink>
+                <issuelink>
+                    <issuekey id="10002">SHOP-4</issuekey>
+                </issuelink>
+            </outwardlinks>
+        </issuelinktype>
+        <issuelinktype id="10003">
+            <name>Relates</name>
+            <inwardlinks description="relates to">
+                <issuelink>
+                    <issuekey id="10090">SHOP-90</issuekey>
+                </issuelink>
+            </inwardlinks>
+        </issuelinktype>
+    </issuelinks>
+    <attachments>
+        <attachment id="10500" name="receipt.png" size="20482" author="mira" created="Mon, 2 Dec 2026 09:20:00 +0000"/>
+    </attachments>
+    <subtasks/>
+    <customfields>
+        <customfield id="customfield_10200" key="com.xpandit.plugins.xray:test-type-custom-field">
+            <customfieldname>Test Type</customfieldname>
+            <customfieldvalues>
+                <customfieldvalue>Manual</customfieldvalue>
+            </customfieldvalues>
+        </customfield>
+        <customfield id="customfield_10204" key="com.xpandit.plugins.xray:manual-test-steps-custom-field">
+            <customfieldname>Manual Test Steps</customfieldname>
+            <customfieldvalues>
+                <steps>
+                    <step>
+                        <index>2</index>
+                        <step>Choose &lt;b&gt;Return&lt;/b&gt; and confirm</step>
+                        <data>reason: too small</data>
+                        <result>The order reads &quot;Return requested&quot;</result>
+                    </step>
+                    <step>
+                        <index>1</index>
+                        <step>Open the order</step>
+                        <data/>
+                        <result>The order is shown</result>
+                    </step>
+                    <step>
+                        <index>3</index>
+                        <step>Print the label</step>
+                        <data>printer: A4
+tray: 2</data>
+                        <result/>
+                    </step>
+                </steps>
+            </customfieldvalues>
+        </customfield>
+        <customfield id="customfield_10210" key="com.xpandit.plugins.xray:test-repository-path-custom-field">
+            <customfieldname>Test Repository Path</customfieldname>
+            <customfieldvalues>
+                <customfieldvalue>/Orders/Returns</customfieldvalue>
+            </customfieldvalues>
+        </customfield>
+        <customfield id="customfield_10300" key="com.atlassian.jira.plugin.system.customfieldtypes:select">
+            <customfieldname>Automation</customfieldname>
+            <customfieldvalues>
+                <customfieldvalue key="10400"><![CDATA[Planned]]></customfieldvalue>
+            </customfieldvalues>
+        </customfield>
+        <customfield id="customfield_10301" key="com.atlassian.jira.plugin.system.customfieldtypes:multicheckboxes">
+            <customfieldname>Browsers</customfieldname>
+            <customfieldvalues>
+                <customfieldvalue key="10410"><![CDATA[Chrome]]></customfieldvalue>
+                <customfieldvalue key="10411"><![CDATA[Firefox]]></customfieldvalue>
+            </customfieldvalues>
+        </customfield>
+        <customfield id="customfield_10019" key="com.pyxis.greenhopper.jira:gh-lexo-rank">
+            <customfieldname>Rank</customfieldname>
+            <customfieldvalues>
+                <customfieldvalue>0|i0003r:</customfieldvalue>
+            </customfieldvalues>
+        </customfield>
+    </customfields>
+</item>
+
+<item>
+    <title>[SHOP-13] A return after 30 days is refused</title>
+    <link>https://jira.example.test/browse/SHOP-13</link>
+    <project id="10000" key="SHOP">Shop</project>
+    <description></description>
+    <environment></environment>
+    <key id="10113">SHOP-13</key>
+    <summary>A return after 30 days is refused</summary>
+    <type id="10100" iconUrl="https://jira.example.test/images/test.png">Test</type>
+    <priority id="3" iconUrl="https://jira.example.test/images/medium.svg">Medium</priority>
+    <status id="10001" iconUrl="https://jira.example.test/images/done.png" description="">Done</status>
+    <statusCategory id="3" key="done" colorName="green"/>
+    <resolution id="10000">Done</resolution>
+    <assignee username="-1">Unassigned</assignee>
+    <reporter username="jonas">Jonas Weber</reporter>
+    <labels>
+    </labels>
+    <created>Mon, 2 Dec 2026 09:30:00 +0000</created>
+    <updated>Mon, 2 Dec 2026 09:30:00 +0000</updated>
+    <component>Orders</component>
+    <votes>0</votes>
+    <watches>0</watches>
+    <customfields>
+        <customfield id="customfield_10200" key="com.xpandit.plugins.xray:test-type-custom-field">
+            <customfieldname>Test Type</customfieldname>
+            <customfieldvalues>
+                <customfieldvalue>Cucumber</customfieldvalue>
+            </customfieldvalues>
+        </customfield>
+        <customfield id="customfield_10201" key="com.xpandit.plugins.xray:automated-test-type-custom-field">
+            <customfieldname>Cucumber Test Type</customfieldname>
+            <customfieldvalues>
+                <customfieldvalue>Scenario</customfieldvalue>
+            </customfieldvalues>
+        </customfield>
+        <customfield id="customfield_10202" key="com.xpandit.plugins.xray:steps-editor-custom-field">
+            <customfieldname>Cucumber Scenario</customfieldname>
+            <customfieldvalues>
+                <customfieldvalue>Given an order delivered 31 days ago
+When the customer asks to return it
+Then the return is refused</customfieldvalue>
+            </customfieldvalues>
+        </customfield>
+    </customfields>
+</item>
+
+<item>
+    <title>[SHOP-14] The refund reaches the card</title>
+    <link>https://jira.example.test/browse/SHOP-14</link>
+    <project id="10000" key="SHOP">Shop</project>
+    <description>&lt;p&gt;See &lt;img src=&quot;https://jira.example.test/secure/attachment/10500/receipt.png&quot;/&gt; for the receipt.&lt;/p&gt;</description>
+    <key id="10114">SHOP-14</key>
+    <summary>The refund reaches the card</summary>
+    <type id="10100" iconUrl="https://jira.example.test/images/test.png">Test</type>
+    <priority id="4" iconUrl="https://jira.example.test/images/low.svg">Low</priority>
+    <status id="10000" iconUrl="https://jira.example.test/images/open.png" description="">To Do</status>
+    <reporter username="mira">Mira Okafor</reporter>
+    <customfields>
+        <customfield id="customfield_10200" key="com.xpandit.plugins.xray:test-type-custom-field">
+            <customfieldname>Test Type</customfieldname>
+            <customfieldvalues>
+                <customfieldvalue>Manual</customfieldvalue>
+            </customfieldvalues>
+        </customfield>
+        <customfield id="customfield_10204" key="com.xpandit.plugins.xray:manual-test-steps-custom-field">
+            <customfieldname>Manual Test Steps</customfieldname>
+            <customfieldvalues>
+                <steps>
+                    <step>
+                        <index>1</index>
+                        <Action>Refund the order</Action>
+                        <Data>amount: 19.90</Data>
+                        <Expected_Result>The card is credited</Expected_Result>
+                    </step>
+                    <step>
+                        <index>2</index>
+                        <Action></Action>
+                        <Data></Data>
+                        <Expected_Result>Nothing to do</Expected_Result>
+                    </step>
+                </steps>
+            </customfieldvalues>
+        </customfield>
+    </customfields>
+</item>
+
+<item>
+    <title>[SHOP-20] An order exists</title>
+    <link>https://jira.example.test/browse/SHOP-20</link>
+    <project id="10000" key="SHOP">Shop</project>
+    <description>&lt;p&gt;The customer has one delivered order.&lt;/p&gt;</description>
+    <key id="10120">SHOP-20</key>
+    <summary>An order exists</summary>
+    <type id="10101" iconUrl="https://jira.example.test/images/precondition.png">Pre-Condition</type>
+    <priority id="3" iconUrl="https://jira.example.test/images/medium.svg">Medium</priority>
+    <status id="10000" iconUrl="https://jira.example.test/images/open.png" description="">To Do</status>
+    <customfields>
+        <customfield id="customfield_10220" key="com.xpandit.plugins.xray:pre-condition-type-custom-field">
+            <customfieldname>Pre-Condition Type</customfieldname>
+            <customfieldvalues>
+                <customfieldvalue>Manual</customfieldvalue>
+            </customfieldvalues>
+        </customfield>
+    </customfields>
+</item>
+
+<item>
+    <title>[SHOP-21] Returns</title>
+    <link>https://jira.example.test/browse/SHOP-21</link>
+    <project id="10000" key="SHOP">Shop</project>
+    <key id="10121">SHOP-21</key>
+    <summary>Returns</summary>
+    <type id="10102" iconUrl="https://jira.example.test/images/testset.png">Test Set</type>
+    <status id="10000" iconUrl="https://jira.example.test/images/open.png" description="">To Do</status>
+</item>
+
+<item>
+    <title>[SHOP-3] As a customer I can return an order</title>
+    <link>https://jira.example.test/browse/SHOP-3</link>
+    <project id="10000" key="SHOP">Shop</project>
+    <key id="10001">SHOP-3</key>
+    <summary>As a customer I can return an order</summary>
+    <type id="10001" iconUrl="https://jira.example.test/images/story.png">Story</type>
+    <status id="10000" iconUrl="https://jira.example.test/images/open.png" description="">To Do</status>
+</item>
+</channel>
+</rss>

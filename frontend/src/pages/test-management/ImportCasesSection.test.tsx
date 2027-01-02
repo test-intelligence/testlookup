@@ -28,7 +28,7 @@ vi.mock('react-hot-toast', () => ({ default: Object.assign(vi.fn(), { success: (
 import ImportCasesSection from './ImportCasesSection'
 import {
   FEATURE_TEXT, FEATURE_TEXT_UPSERT, IMPORT_LIMITS_TEXT, IMPORT_LIMITS_TEXT_STATUS, IMPORT_STATUS_LABEL, IMPORT_TEMPLATE_HEADERS, TESTRAIL_TEXT,
-  TESTRAIL_TEXT_UPSERT, UTF8_BOM, ZEPHYR_SCALE_TEXT, ZEPHYR_SCALE_TEXT_UPSERT,
+  IMPORT_UPSERT_TEXT, QTEST_TEXT, QTEST_TEXT_UPSERT, TESTRAIL_TEXT_UPSERT, UTF8_BOM, XRAY_TEXT, XRAY_TEXT_UPSERT, ZEPHYR_SCALE_TEXT, ZEPHYR_SCALE_TEXT_UPSERT,
 } from './importCasesModel'
 import { useAuthStore } from '@/store/authStore'
 
@@ -100,7 +100,7 @@ describe('ImportCasesSection', () => {
     const section = screen.getByRole('region', { name: 'Import test cases' })
     expect(section.querySelector('#tm-import-title')).not.toBeNull()
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(screen.getByText('CSV (UTF-8), Excel or an XML export of TestRail or Zephyr Scale, up to 50 MB and 50,000 rows, or Gherkin feature files: one, several, a folder or a .zip, up to 5 MB a file and 20 MB together. A large file is imported in the background. Every case is imported as a Draft.')).toBeInTheDocument()
+    expect(screen.getByText('CSV (UTF-8), Excel (a qTest export too) or an XML export of TestRail, Zephyr Scale or Xray, up to 50 MB and 50,000 rows, or Gherkin feature files: one, several, a folder or a .zip, up to 5 MB a file and 20 MB together. A large file is imported in the background. Every case is imported as a Draft.')).toBeInTheDocument()
     const input = document.querySelector('input[type="file"]') as HTMLInputElement
     expect([input.accept, input.multiple]).toEqual(['.csv,.xlsx,.xml,.feature,.zip', true])
     expect(screen.getByRole('button', { name: 'Choose a folder' })).toBeEnabled()
@@ -224,7 +224,7 @@ describe('ImportCasesSection', () => {
     })
 
     it('shows the sentence of a file that is no export the import reads', async () => {
-      const sentence = 'This XML file is not an export of test cases that the import reads. Of XML files, it reads the ones that Export to XML writes in TestRail and in Zephyr Scale.'
+      const sentence = "This XML file is not an export of test cases that the import reads. Of XML files, it reads the ones that Export to XML writes in TestRail and in Zephyr Scale, and the one that Jira's XML export writes of Xray's tests."
       importCases.mockRejectedValueOnce({ response: { status: 422, data: { detail: sentence } } })
       render(<Harness />)
       chooseFile(new File(['<testsuites/>'], 'junit.xml'))
@@ -287,6 +287,152 @@ describe('ImportCasesSection', () => {
       expect(document.querySelector('[data-import-upsert-help]')).toBeNull()
       expect(screen.queryByText(ZEPHYR_SCALE_TEXT)).toBeNull()
       expect(screen.queryByText(TESTRAIL_TEXT_UPSERT)).toBeNull()
+    })
+  })
+
+  describe("Jira's export of Xray's tests (TM-1 I5)", () => {
+    const FILE_XML = new File(['<rss><channel/></rss>'], 'SearchRequest.xml', { type: 'text/xml' })
+    const column = (name: string, state: string, reads_as: string | null = null) => ({ name, state, reads_as })
+    const answer = (mode = 'create', over: Partial<TestCaseImportResponse> = {}): TestCaseImportResponse => ({
+      project_id: 'p-1', dry_run: true, file_name: FILE_XML.name, format: 'xml', mode,
+      headers: { recognised: ['Key', 'Summary', 'Priority', 'Test Type', 'Labels', 'Steps'], ignored: ['Status', 'Issues that are not tests: 2 (Bug, Story)', 'Comments'], unknown: ['Issue Type', 'Assignee', 'Field: Sprint'] },
+      mapping_report: {
+        tool: 'Xray',
+        columns: [
+          column('Key', 'read', 'External Ref'), column('Summary', 'read', 'Title'), column('Issue Type', 'unknown'), column('Status', 'ignored'),
+          column('Priority', 'read', 'Priority'), column('Test Type', 'read', 'Type'), column('Labels', 'read', 'Tags'), column('Steps', 'read', 'Steps JSON'),
+          column('Assignee', 'unknown'), column('Field: Sprint', 'unknown'),
+        ],
+        targets: ['Title', 'Priority', 'Owner', 'Tags'],
+        values: [
+          { column: 'Priority', value: 'Highest', rows: 1, mapped: false, reads_as: 'critical' },
+          { column: 'Priority', value: 'Medium', rows: 1, mapped: false, reads_as: 'medium' },
+          { column: 'Priority', value: 'Minor', rows: 1, mapped: false, reads_as: 'low' },
+        ],
+      },
+      summary: { rows: 3, create: 3, duplicate: 0, invalid: 0, created: 0 },
+      rows: [row(1, 'create'), row(2, 'create', { warnings: ['A step with an expected result and no text of its own was left out.'] }), row(3, 'create')],
+      ...over,
+    })
+
+    it("says whose tests they are, what Jira's columns and its words for a priority were read as, and what was left out", async () => {
+      importCases.mockResolvedValueOnce(answer())
+      render(<Harness />)
+      chooseFile(FILE_XML)
+      expect(await screen.findByText('3 rows: 3 to create · 0 duplicates · 0 invalid')).toBeInTheDocument()
+      const said = [...(document.querySelector('[data-import-headers]') as HTMLElement).querySelectorAll('p')].map((one) => one.textContent)
+      expect(said).toEqual([
+        XRAY_TEXT,
+        'Read: Key as External Ref, Summary as Title, Test Type as Type, Labels as Tags, Steps as Steps JSON',
+        'Read values: Highest as Critical, Minor as Low',
+        'Not imported: Status, Issues that are not tests: 2 (Bug, Story), Comments',
+        'Columns not imported: Issue Type, Assignee, Field: Sprint',
+      ])
+      expect(XRAY_TEXT).toBe('Each case of the Xray export is one row, in the order of the file. A case that was imported before is left as it is: choose Update existing cases to update its test case.')
+    })
+
+    it.each(['Xray', 'Zephyr Squad', 'Jira'])('says that an update finds a case of %s by its Jira key', async (tool) => {
+      const named = (mode: string) => ({ ...answer(mode), mapping_report: { ...(answer().mapping_report as NonNullable<TestCaseImportResponse['mapping_report']>), tool } })
+      importCases.mockResolvedValueOnce(named('create')).mockResolvedValueOnce(named('upsert'))
+      render(<Harness />)
+      chooseFile(FILE_XML)
+      await screen.findByText('3 rows: 3 to create · 0 duplicates · 0 invalid')
+      fireEvent.click(screen.getByRole('radio', { name: /^Update existing cases/ }))
+      expect(await screen.findByText(XRAY_TEXT_UPSERT.replace('Xray', tool))).toBeInTheDocument()
+      expect(XRAY_TEXT_UPSERT).toContain('found by its Jira key, in the columns the file has.')
+      expect(document.querySelector('[data-import-upsert-help]')).toBeNull()
+    })
+  })
+
+  describe('a qTest workbook (TM-1 I5)', () => {
+    // It is an Excel workbook like any other: only the server's answer says that it is qTest's.
+    const FILE_XLSX = new File(['PK'], 'Test Cases.xlsx')
+    const column = (name: string, state: string, reads_as: string | null = null) => ({ name, state, reads_as })
+    const answer = (mode = 'create', over: Partial<TestCaseImportResponse> = {}): TestCaseImportResponse => ({
+      project_id: 'p-1', dry_run: true, file_name: FILE_XLSX.name, format: 'xlsx', mode,
+      headers: { recognised: ['Name', 'Id', 'Type', 'Priority', 'Test Steps', 'Module'], ignored: ['Status', 'Test Step Attachment'], unknown: ['Assigned To', 'Version (qTest)'] },
+      mapping_report: {
+        tool: 'qTest',
+        columns: [
+          column('Name', 'read', 'Title'), column('Id', 'read', 'External Ref'), column('Status', 'ignored'), column('Type', 'read', 'Type'),
+          column('Priority', 'read', 'Priority'), column('Assigned To', 'unknown'), column('Version (qTest)', 'unknown'),
+          column('Test Steps', 'read', 'Steps JSON'), column('Module', 'read', 'Folder path'),
+        ],
+        targets: ['Title', 'Priority', 'Owner', 'Tags'],
+        values: [
+          { column: 'Priority', value: 'Urgent', rows: 1, mapped: false, reads_as: 'critical' },
+          { column: 'Priority', value: 'Undecided', rows: 2, mapped: false, reads_as: 'medium' },
+        ],
+      },
+      summary: { rows: 3, create: 3, duplicate: 0, invalid: 0, created: 0 },
+      rows: [
+        row(1, 'create', { source_file: 'MD-2 Homepage, row 2', source_line: null }), row(2, 'create', { source_file: 'MD-2 Homepage, row 5', source_line: null }),
+        row(3, 'create', { source_file: 'MD-3 Checkout, row 2', source_line: null }),
+      ],
+      ...over,
+    })
+
+    it('is shown as a qTest export once the check says so: its columns, its words for a priority, and where each case is from', async () => {
+      importCases.mockResolvedValueOnce(answer())
+      render(<Harness />)
+      chooseFile(FILE_XLSX)
+      expect(await screen.findByText('3 rows: 3 to create · 0 duplicates · 0 invalid')).toBeInTheDocument()
+      const said = [...(document.querySelector('[data-import-headers]') as HTMLElement).querySelectorAll('p')].map((one) => one.textContent)
+      expect(said).toEqual([
+        QTEST_TEXT,
+        'Read: Name as Title, Id as External Ref, Test Steps as Steps JSON, Module as Folder path',
+        'Read values: Urgent as Critical, Undecided as Medium',
+        'Not imported: Status, Test Step Attachment',
+        'Columns not imported: Assigned To, Version (qTest)',
+      ])
+      expect([...document.querySelectorAll('[data-import-source]')].map((one) => one.textContent)).toEqual([
+        'MD-2 Homepage, row 2', 'MD-2 Homepage, row 5', 'MD-3 Checkout, row 2',
+      ])
+      fireEvent.click(document.querySelector('[data-import-map-open]') as HTMLElement)
+      expect(await screen.findByLabelText('Import the column Assigned To as')).toBeInTheDocument()
+    })
+
+    it('says that an update finds a case by its qTest ID; the ID and Version help goes once the file is known as qTest\'s', async () => {
+      importCases.mockResolvedValueOnce(answer())
+        .mockResolvedValueOnce(answer('upsert', { summary: { rows: 3, create: 0, update: 1, unchanged: 2, conflict: 0, duplicate: 0, invalid: 0, created: 0 }, rows: [row(1, 'update', { changed_fields: ['steps'] }), row(2, 'unchanged'), row(3, 'unchanged')] }))
+      render(<Harness />)
+      chooseFile(FILE_XLSX)
+      expect(await screen.findByText(QTEST_TEXT)).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('radio', { name: /^Update existing cases/ }))
+      // While the file is checked again it is still the qTest file: the help for a spreadsheet does not come back.
+      expect(document.querySelector('[data-import-upsert-help]')).toBeNull()
+      expect(await screen.findByText(QTEST_TEXT_UPSERT)).toBeInTheDocument()
+      expect(QTEST_TEXT_UPSERT).toContain('found by its qTest ID, in the columns the file has.')
+      expect(importCases).toHaveBeenLastCalledWith('p-1', FILE_XLSX, true, 'upsert', false)
+      expect(document.querySelector('[data-import-upsert-help]')).toBeNull()
+    })
+
+    it('leaves a spreadsheet that names no tool as it was: its columns are unknown or ignored, and an update needs ID and Version', async () => {
+      const plain = { ...answer(), file_name: 'cases.xlsx', mapping_report: { ...(answer().mapping_report as NonNullable<TestCaseImportResponse['mapping_report']>), tool: null },
+        rows: [row(2, 'create'), row(3, 'create'), row(4, 'create')] }
+      importCases.mockResolvedValueOnce(plain).mockResolvedValueOnce({ ...plain, mode: 'upsert' })
+      render(<Harness />)
+      chooseFile(new File(['PK'], 'cases.xlsx'))
+      expect(await screen.findByText('3 rows: 3 to create · 0 duplicates · 0 invalid')).toBeInTheDocument()
+      const said = [...(document.querySelector('[data-import-headers]') as HTMLElement).querySelectorAll('p')].map((one) => one.textContent)
+      expect(said).toEqual([
+        'Read: Name as Title, Id as External Ref, Test Steps as Steps JSON, Module as Folder path',
+        'Ignored columns: Status, Test Step Attachment',
+        'Unknown columns: Assigned To, Version (qTest)',
+      ])
+      fireEvent.click(screen.getByRole('radio', { name: /^Update existing cases/ }))
+      expect(await screen.findByText(IMPORT_UPSERT_TEXT)).toBeInTheDocument()
+    })
+
+    it('shows the help again when another file follows the qTest one', async () => {
+      importCases.mockResolvedValueOnce(answer()).mockResolvedValueOnce(answer('upsert')).mockResolvedValueOnce(dryRun())
+      render(<Harness />)
+      chooseFile(FILE_XLSX)
+      await screen.findByText(QTEST_TEXT)
+      fireEvent.click(screen.getByRole('radio', { name: /^Update existing cases/ }))
+      await screen.findByText(QTEST_TEXT_UPSERT)
+      chooseFile()
+      expect(await screen.findByText(IMPORT_UPSERT_TEXT)).toBeInTheDocument()
     })
   })
 
@@ -460,7 +606,8 @@ describe('ImportCasesSection', () => {
 
   it.each([
     [422, { code: 'import_conflict', message: 'The cases changed while the file was being imported: check it again.' }],
-    [400, 'Upload a .csv, .xlsx or .feature file, an .xml export of TestRail or Zephyr Scale, or a .zip of feature files.'],
+    [400, 'Upload a .csv, .xlsx or .feature file, an .xml export of TestRail, Zephyr Scale or Xray, or a .zip of feature files.'],
+    [400, 'An .xls workbook is not read. Open it in a spreadsheet program, save it as an Excel workbook (.xlsx) and upload that file.'],
   ])('renders the server sentence of a %i in the section', async (status, detail) => {
     const sentence = typeof detail === 'string' ? detail : detail.message
     importCases.mockRejectedValueOnce(httpError(status, detail))

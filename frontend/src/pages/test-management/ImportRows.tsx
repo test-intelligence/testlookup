@@ -32,6 +32,8 @@ export interface ImportRowsProps {
   format?: string
   /** Several feature files: the rows are numbered over all of them, and each says its file and line. */
   archive?: boolean
+  /** TM-1 I5: the tool whose export the file is, as the server named it. It is what says so of a workbook (qTest). */
+  tool?: string | null
   headers: ImportHeaderReport | undefined
   /** What the file, or its own columns and words (TM-1 I4), were read as, a line each. */
   mapped?: string[]
@@ -105,8 +107,8 @@ function WhatHappens({ row, format, archive }: { row: ImportRowResult; format?: 
   )
 }
 
-export default function ImportRows({ format, archive = false, headers, mapped = [], mapping, newFolders, chips, filter, onFilter, rows, onOpenCase, after }: ImportRowsProps) {
-  const headerLines = headerReportLines(headers, format)
+export default function ImportRows({ format, archive = false, tool, headers, mapped = [], mapping, newFolders, chips, filter, onFilter, rows, onOpenCase, after }: ImportRowsProps) {
+  const headerLines = headerReportLines(headers, format, tool)
   return (
     <>
       {(headerLines.ignored || headerLines.unknown || mapped.length > 0) && (

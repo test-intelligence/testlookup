@@ -18,7 +18,8 @@ A scenario of a feature file has no ``ID`` cell. Its case is found by the
 reference its names make (``test_case_import_gherkin.Names``): ``mode=upsert``
 updates that case with what the file says now (:func:`_named_before`). A case
 of another tool's export is found the same way, by that tool's number for it
-(``testrail:C3863``, ``zephyr-scale:SHOP-T12``; TM-1 I5).
+(``testrail:C3863``, ``zephyr-scale:SHOP-T12``, ``jira:SHOP-12``, ``qtest:TC-7``;
+TM-1 I5).
 
 Stage-only: the router commits (once, when at least one case was created or
 changed), and the runner after each batch.

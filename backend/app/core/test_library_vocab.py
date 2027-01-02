@@ -270,9 +270,17 @@ AUTOMATION_STATUSES: tuple[str, ...] = ("not_automated", "in_progress", "automat
 #: = ``test_management_exports._excel_text``'s prefixes (pinned).
 FORMULA_PREFIXES: tuple[str, ...] = ("=", "+", "-", "@", "\t", "\r")
 #: TM-1 I5: the tools whose XML export of test cases the import reads, as a sentence names them.
-IMPORT_XML_TOOLS: tuple[str, ...] = ("TestRail", "Zephyr Scale")
+IMPORT_XML_TOOLS: tuple[str, ...] = ("TestRail", "Zephyr Scale", "Xray")
+#: And the tools whose workbook of test cases it reads: the file is an ``.xlsx`` like any other.
+IMPORT_WORKBOOK_TOOLS: tuple[str, ...] = ("qTest",)
 IMPORT_NOT_A_FILE = (
-    "Upload a .csv, .xlsx or .feature file, an .xml export of TestRail or Zephyr Scale, or a .zip of feature files."
+    "Upload a .csv, .xlsx or .feature file, an .xml export of TestRail, Zephyr Scale or Xray, or a .zip of "
+    "feature files."
+)
+#: An old Excel workbook, which qTest's export can be: said by itself, because the way on is short.
+IMPORT_XLS = (
+    "An .xls workbook is not read. Open it in a spreadsheet program, save it as an Excel workbook (.xlsx) and "
+    "upload that file."
 )
 #: TM-1 I3: the refusal of a file that only the background import takes: ``{"code": ..., "message": ...}``.
 IMPORT_TOO_LARGE_CODE = "import_too_large"
@@ -289,6 +297,10 @@ IMPORT_ARCHIVE_TOO_LARGE = f"The feature files come to more than 1 MB together. 
 IMPORT_ARCHIVE_UNREADABLE = "The .zip file could not be read."
 IMPORT_ARCHIVE_TOO_MANY = "The .zip file has more than 20,000 files. Zip only the folder with the feature files."
 IMPORT_ARCHIVE_NO_FEATURE = "The .zip file has no .feature file."
+#: TM-1 I5: some tools download an export zipped (qTest does). A ``.zip`` is read only for its feature files.
+IMPORT_ARCHIVE_UNZIP_FIRST = (
+    "The .zip file has no .feature file. To import the spreadsheet or the export that is in it, unzip it and upload that file."
+)
 IMPORT_ARCHIVE_NO_SCENARIO = "None of the feature files has a scenario."
 #: What a row says of a feature file in a ``.zip`` that could not be read from it.
 IMPORT_ARCHIVE_MEMBER = "The file could not be read from the .zip file."
@@ -298,11 +310,16 @@ IMPORT_ARCHIVE_EMPTY_FILES = ("1 feature file without a scenario", "{count} feat
 IMPORT_NO_TITLE_COLUMN = "The first row must name the columns, and one of them must be Title."
 IMPORT_UNREADABLE = "The file could not be read as CSV (UTF-8) or as an Excel workbook."
 IMPORT_XLSX_TOO_BIG = f"The workbook expands to more than 50 MB. {IMPORT_IN_BACKGROUND}"
+#: A sheet whose cells are a long way from one another costs its whole width and height to read.
+IMPORT_XLSX_TOO_SPARSE = (
+    "The workbook has far more cells than its test cases fill: some are a long way below or beside them. "
+    "Delete the unused rows and columns, save the workbook and upload it again."
+)
 #: TM-1 I5: an ``.xml`` file is the export of another tool.
 IMPORT_XML_UNREADABLE = "The file could not be read as XML."
 IMPORT_XML_UNKNOWN = (
     "This XML file is not an export of test cases that the import reads. Of XML files, it reads the ones that "
-    "Export to XML writes in TestRail and in Zephyr Scale."
+    "Export to XML writes in TestRail and in Zephyr Scale, and the one that Jira's XML export writes of Xray's tests."
 )
 IMPORT_XML_NO_CASE = "The file has no test case."
 IMPORT_TOOL_NO_STEP_TEXT = "A step with an expected result and no text of its own was left out."
