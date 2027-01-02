@@ -981,7 +981,7 @@ function OwnerCell({ row }: { row: DefectRow }) {
   )
 }
 
-const DEFECT_ACTIONS: readonly DefectAction[] = ['status', 'assign', 'link']
+const DEFECT_ACTIONS: readonly DefectAction[] = ['status', 'severity', 'assign', 'link']
 
 function DefectRowEl({
   row, highlighted = false, onUpdated, rowRef, formSlot, closeForm,

@@ -15944,7 +15944,7 @@
       },
       "DefectPatchRequest": {
         "additionalProperties": false,
-        "description": "PATCH /api/v1/projects/{project_id}/defects/{defect_id}.\n\nOnly the fields SENT are applied (``model_fields_set``); ``null`` or ``\"\"``\nclears ``assignee_user_id``, ``owner_team`` and ``jira_key``. No field takes\na URL: a Jira link is built by the server from the configured domain, and\n``extra=\"forbid\"`` makes a client-sent ``jira_url`` a 422, never stored.",
+        "description": "PATCH /api/v1/projects/{project_id}/defects/{defect_id}.\n\nOnly the fields SENT are applied (``model_fields_set``); ``null`` or ``\"\"``\nclears ``assignee_user_id``, ``owner_team`` and ``jira_key``. Only ``null`` clears\n``severity``. The server builds Jira links from the configured domain and\n``extra=\"forbid\"`` makes a client-sent ``jira_url`` a 422, never stored.",
         "properties": {
           "assignee_user_id": {
             "anyOf": [
@@ -16005,6 +16005,24 @@
               }
             ],
             "title": "Resolution Status"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "CRITICAL",
+                  "HIGH",
+                  "MEDIUM",
+                  "LOW"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "TestLookup severity. Send null to clear it. This leaves Jira priority unchanged.",
+            "title": "Severity"
           }
         },
         "title": "DefectPatchRequest",
@@ -100663,7 +100681,7 @@
     },
     "/api/v1/projects/{project_id}/defects/{defect_id}": {
       "patch": {
-        "description": "Triage a defect: status, assignee, owner team, Jira link (DEF-01). QA_ENGINEER+.\n\nOnly the fields SENT change. Each step's failure leaves nothing written:\nthe Jira lookup (online only) runs with the request's connection handed\nback and BEFORE any write; the writes and their ledger rows commit\ntogether; the Jira status write-back runs after the commit and never\nundoes it.",
+        "description": "Update defect status, severity, assignee, owner team or Jira link (DEF-01). QA_ENGINEER+.\n\nSeverity changes apply only in TestLookup. Send ``null`` to clear the severity.\n\nOnly the fields SENT change. Each step's failure leaves nothing written:\nthe Jira lookup (online only) runs with the request's connection handed\nback and BEFORE any write; the writes and their ledger rows commit\ntogether; the Jira status write-back runs after the commit and never\nundoes it.",
         "operationId": "update_defect_api_v1_projects__project_id__defects__defect_id__patch",
         "parameters": [
           {

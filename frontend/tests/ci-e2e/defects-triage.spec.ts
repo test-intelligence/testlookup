@@ -45,6 +45,28 @@ async function openMenuItem(page: Page, testName: string, item: string) {
 
 const patchLine = (id: string) => `PATCH /api/v1/projects/${P}/defects/${id}`
 
+test('an engineer can set, change and clear severity without changing status or Jira', async ({ page }) => {
+  const { handlers, writes } = defectsWorld()
+  const { api, errors } = await openRollout(page, '/defects', { handlers, ready, user: QA_ENGINEER })
+  const name = 'search paginates'
+  for (const [label, priority] of [['P0 — Blocker', 'P0'], ['P2 — Medium', 'P2'], ['Not set', null]] as const) {
+    await openMenuItem(page, name, 'Change severity…')
+    const form = opened(page, 'Change severity')
+    await form.getByRole('radio', { name: label, exact: true }).check()
+    await form.getByRole('button', { name: 'Save' }).click()
+    await expect(form).toHaveCount(0)
+    if (priority) await expect(cell(page, name, 'Severity')).toContainText(priority)
+    await expect(cell(page, name, 'Status')).toHaveText('Open')
+    await networkQuiet(page, api)
+  }
+  await openMenuItem(page, name, 'Change severity…')
+  await expect(opened(page, 'Change severity').getByRole('radio', { name: 'Not set' })).toBeChecked()
+  expect(writes).toEqual(['CRITICAL', 'MEDIUM', null].map(severity => ({
+    line: patchLine(DEFECT_ID.searchPaginates), body: { severity },
+  })))
+  assertHermetic(api, errors)
+})
+
 test('the Owner column: the assignee with the team, the defect\'s own team, a team from the ownership rules, and Unassigned', async ({ page }) => {
   const { handlers } = defectsWorld()
   const { api, errors } = await openRollout(page, '/defects', { handlers, ready, user: QA_ENGINEER })
