@@ -12,6 +12,7 @@ Browser CI and the required exploratory regression lane own a Vite server in the
 |---|---|---|
 | Backend unit/regression | `backend/tests`, mocked services and targeted local databases | From backend: `python -m pytest tests -m 'not integration and not live'` |
 | Backend integration/live | `backend/tests/integration`, live-tagged tests | Run selected tests only with their explicitly configured disposable services |
+| API on a running server | `backend/tests/running_server`, over HTTP only ([how to run it](#api-tests-on-a-running-server)) | From backend: `python -m pytest -c tests/running_server/pytest.ini tests/running_server` |
 | Frontend unit | Colocated Vitest tests under `frontend/src` | `npm test` from frontend |
 | Frontend type/build | TypeScript and Vite | `npm run type-check`, `npm run build` |
 | Browser E2E | `frontend/tests`, Playwright configs | `npm run test:e2e:ci` or explicitly configured live target |
@@ -27,6 +28,23 @@ Browser CI and the required exploratory regression lane own a Vite server in the
 Backend pytest sets `TESTING=true`, disables OTel and supplies a non-routable placeholder DB URL when unset. This allows imports; it does not create a real database or prove every test is service-free. Integration/live markers are assigned by config/hooks. Inspect fixtures before running large suites against any external infrastructure. Separate SDK/MCP/CLI test runs can avoid Python import-path collisions.
 
 The backend CI job measures PR drafting and background test case imports on a fresh PostgreSQL database, then appends coverage from the full backend suite on the same checkout. Both runs must pass, the PostgreSQL subset must run without skips, and combined coverage must reach 94%. The protected PostgreSQL suite and migration rollback checks run independently.
+
+### API tests on a running server
+
+`backend/tests/running_server` holds 170 tests that know TestLookup only through its API. They cover what a mocked service cannot show: the same facts on every view of a run, live runs, upload receipts and repeated deliveries, report formats, API keys and agents, redaction, and who may read or change what. Three sweeps take their routes from `docs/reference/openapi.json`, so a new route that names a project is asked as an outsider and with another project's key from its first pull request.
+
+The CI job **Backend — API tests on a running server** starts the API and a Celery worker from the checkout, with PostgreSQL, MongoDB, Valkey and the S3 store, and runs all of them. The unit run (`pytest tests/`) does not collect this folder.
+
+To run them yourself, start a development server and a worker with `DEV_AUTO_LOGIN_ENABLED=true`, then from `backend/`:
+
+```sh
+export TESTLOOKUP_TEST_SERVER=http://127.0.0.1:8000
+python -m pytest -c tests/running_server/pytest.ini tests/running_server
+```
+
+Name one file in place of the folder to run a part. Use a throwaway server: the tests sign in as administrator, switch settings of the whole instance for a moment and create people, projects and runs. Only an address on this machine is accepted, and without `TESTLOOKUP_TEST_SERVER` the run fails rather than skips.
+
+A few tests name a public issue in a comment where they leave something out. Add that part back when the issue is fixed.
 
 ## High-value regression scenarios
 
@@ -171,7 +189,7 @@ The CI workflow starts for every pull request to `main`. Its first job, **CI —
 
 The Docs, secret scan and DCO workflows are separate and run as before. A renamed file counts under both its old and its new path. The list is read from the base branch, so a pull request cannot widen the rule that judges it. A classifier that fails skips nothing: the jobs run and the policy result fails.
 
-**CI — Policy result** checks the classifier, the individual jobs listed in `REQUIRED_JOBS`, the combined Linux visual regression result and the exploratory defect regression lane. The visual shards keep their own check names. A failed or cancelled shard or regression lane blocks the policy result. Full runs require success for every policy check. Documentation and QA changes may skip the checks after a successful classification. A missing result always fails the policy. Other jobs, such as the JS SDK build, report separately. Check the full workflow before approving a release.
+**CI — Policy result** checks the classifier, the individual jobs listed in `REQUIRED_JOBS`, the combined Linux visual regression result, the exploratory defect regression lane and the API tests on a running server. The visual shards keep their own check names. A failed or cancelled shard or regression lane blocks the policy result. Full runs require success for every policy check. Documentation and QA changes may skip the checks after a successful classification. A missing result always fails the policy. Other jobs, such as the JS SDK build, report separately. Check the full workflow before approving a release.
 
 The classifier and verdict live in `scripts/ci_policy.py`. Run `python -m pytest scripts/test_ci_policy.py` to exercise the trigger matrix against the workflow file.
 

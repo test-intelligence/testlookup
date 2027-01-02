@@ -1,6 +1,6 @@
 # backend/tests — layout guide
 
-There are 71 top-level test files plus 4 subdirectories. The naming is dense; this file maps every prefix to what it covers and where new tests should land.
+There are 71 top-level test files plus 5 subdirectories. The naming is dense; this file maps every prefix to what it covers and where new tests should land.
 
 ## Running tests
 
@@ -28,6 +28,7 @@ See `tests/conftest.py` for shared fixtures (`FakeExecuteResult`, `FakeRedis`, `
 | `tests/integration/` | full HTTP stack — httpx + ASGITransport against the FastAPI app, `dependency_overrides` fake the DB | End-to-end router contract tests: status codes, auth wiring, request/response shapes. See `integration/conftest.py` for the fixture rationale. |
 | `tests/routers/` | router-internal helpers | Router-private logic that doesn't need the full app (e.g. `test_detect_format.py`, `test_ingest_security.py`). |
 | `tests/core/` | core/deps unit tests | Auth/permission helpers (`test_resolve_project_scope.py`, `test_token_revocation.py`). |
+| `tests/running_server/` | HTTP only, against a server and a worker that run | What a caller sees across routes, people and keys. Has its own `pytest.ini`; `pytest tests/` leaves it out. See [how to run it](../../docs/operations/testing.md#api-tests-on-a-running-server). |
 
 ## Top-level prefix taxonomy
 

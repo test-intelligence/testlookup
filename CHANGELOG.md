@@ -153,6 +153,7 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 
 ### Tests
 
+- 170 API tests that ask a running server and worker over HTTP (2027-01-01, `claude/optimistic-fermi-3f3bgy`): runs, live runs, receipts, report formats, keys, agents, roles and redaction, and sweeps of every route in the API reference by people and keys outside a project. They are in `backend/tests/running_server`, and the new CI job **Backend — API tests on a running server** runs them on every pull request. [How to run them](docs/operations/testing.md#api-tests-on-a-running-server).
 - #1105 covers recorded and preview decisions in `test_post_gate_evaluate_displays_test_names_beside_raw_reasons` and `test_post_gate_evaluate_resolves_fingerprints_in_the_release_project`. `ReleasesPage.gate.test.tsx` and `exploratory-release-gate.spec.ts` check the notification after evaluation.
 - #1106 covers each field in `test_search_defects_matches_each_field`, project scope in `test_global_search_finds_local_defects_in_member_projects`, and filters in `test_global_search_defect_filters_and_literal_text`. `test_search_defects_frontend_fixture_matches_adapter` checks the search response used in `exploratory-search-defects.spec.ts` against the backend.
 
