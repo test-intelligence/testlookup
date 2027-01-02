@@ -590,7 +590,7 @@ test('K2 a streaming key\'s Revoke: dismissed sends nothing; accepted → the DE
   await expect(row).toBeVisible()
   await networkQuiet(page, api)
   const asked = await answerConfirm(page, row.getByRole('button', { name: 'Revoke' }), 'dismiss')
-  expect(asked.message).toBe(`Revoke "${STREAMING_KEY.name}"? Active clients using this key will start failing immediately.`)
+  expect(asked.message).toBe(`Revoke "${STREAMING_KEY.name}"? Clients using this key will fail immediately. 2 other keys created through it will stop working.`)
   await networkQuiet(page, api)
   expect(world.writes).toEqual([])
   const reads = requestsTo(api, KEYS).length
@@ -642,7 +642,7 @@ test('K4 Revoke key: dismissed sends nothing; accepted → the DELETE, the toast
   await expect(revoke()).toBeVisible()
   await networkQuiet(page, api)
   const asked = await answerConfirm(page, revoke(), 'dismiss')
-  expect(asked.message).toBe(`Revoke your key "${PERSONAL_KEY.name}"? This cannot be undone.`)
+  expect(asked.message).toBe(`Revoke your key "${PERSONAL_KEY.name}"? No other keys will stop working. This cannot be undone.`)
   await networkQuiet(page, api)
   expect(world.writes).toEqual([])
   await answerConfirm(page, revoke(), 'accept', { confirmLabel: 'Revoke' })

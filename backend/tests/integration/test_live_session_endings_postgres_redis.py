@@ -181,12 +181,13 @@ async def test_active_session_shows_test_start_through_heartbeat(infra, api):
 
 async def test_api_key_run_is_listed_before_completion(infra, api):
     response = await api.post("stream/ingest", headers={"X-API-Key": infra.raw_key},
-                              json={"run_id": "checkout", "events": [_test("first")]})
+                              json={"run_id": "checkout", "meta": {"total_tests": 50}, "events": [_test("first")]})
     assert response.status_code == 202, response.text
     result = await api.get("runs", params={"project_id": str(infra.project)})
     assert result.status_code == 200, result.text
     [run] = result.json()["items"]
     assert run["status"] == "IN_PROGRESS" and run["id"] == response.json()["session_id"]
+    await _progress(api, infra, response.json(), (1, 0, 0, 0, 0), plan=50)
     await _finish(api, response.json(), "close")
 
 
@@ -403,3 +404,107 @@ async def test_dispatch_failure_does_not_lose_or_repeat_admission(infra, api, pi
     async with infra.sessions() as db:
         assert (await db.get(pg.LiveSession, run_id)).events_received == 1
         assert (await db.get(pg.TestRun, run_id)).passed_tests == 1
+
+
+async def _progress(api, infra, opened, counts, *, plan=None, completed=False):
+    run_id = opened["session_id"]
+    query = {"project_id": str(infra.project)}
+    detail = await api.get(f"runs/{run_id}")
+    listing = await api.get("runs", params=query)
+    active = await api.get("stream/active", params=query)
+    session_read = await api.get(f"stream/sessions/{run_id}")
+    for response in (detail, listing, active, session_read):
+        assert response.status_code == 200, response.text
+    assert session_read.json()["total_tests"] == sum(counts)
+    assert session_read.json().get("planned_tests") == plan
+    session = next(s for s in active.json()["sessions"] if s["test_run_id"] == run_id)
+    summary = next(r for r in listing.json()["items"] if r["id"] == run_id)
+    buckets = ("passed", "failed", "broken", "skipped", "unknown")
+    for run in (detail.json(), summary):
+        assert (run["status"] != "IN_PROGRESS") == completed
+        assert tuple(run[key + "_tests"] for key in buckets) == counts
+        assert run["total_tests"] == sum(counts)
+        assert run.get("planned_tests") == plan
+        assert run["pass_rate"] == session["pass_rate"]
+    assert session["status"] == ("completed" if completed else "running")
+    assert session["total"] == sum(counts)
+    assert session.get("planned_tests") == plan
+    assert tuple(session[key] for key in buckets) == counts
+
+
+@pytest.mark.parametrize("plan", [None, 1, 2, 50])
+async def test_live_progress_matches_both_run_routes_after_each_batch(infra, api, pipeline, plan):
+    opened = await _open(api, infra, total_tests=plan)
+    await _progress(api, infra, opened, (0, 0, 0, 0, 0), plan=plan)
+    await _send(api, opened, _test("one"))
+    await _progress(api, infra, opened, (1, 0, 0, 0, 0), plan=plan)
+    await _send(api, opened, _test("two", "FAILED"))
+    await _progress(api, infra, opened, (1, 1, 0, 0, 0), plan=plan)
+    await _send(api, opened, _test("two"), _test("three", "SKIPPED"), _test("four", "BROKEN"), _test("five", "other"))
+    await _progress(api, infra, opened, (2, 0, 1, 1, 1), plan=plan)
+    # Reads do not publish speculative counts to the SQL row.
+    async with infra.sessions() as db:
+        run_id = uuid.UUID(opened["session_id"])
+        session = await db.get(pg.LiveSession, run_id)
+        assert session.total_tests == (plan or 0)
+        stub = await db.get(pg.TestRun, run_id)
+        assert (stub.total_tests, stub.passed_tests) == (0, 0)
+    await _finish(api, opened, "close")
+    await _persist(infra, pipeline, opened)
+    await _progress(api, infra, opened, (2, 0, 1, 1, 1), completed=True)
+
+
+async def test_live_progress_survives_cache_loss_without_counting_the_plan(infra, api, monkeypatch):
+    from app.services.live_session_drainer import drain_run_buffer
+    from app.streams import LIVE_STATE_KEY
+
+    opened = await _open(api, infra, total_tests=50)
+    await _send(api, opened, _test("a"), _test("b", "FAILED"))
+    await drain_run_buffer(opened["session_id"], str(infra.project))
+    await _send(api, opened, _test("c"))
+    await _progress(api, infra, opened, (2, 1, 0, 0, 0), plan=50)
+
+    def unavailable():
+        raise ConnectionError("cache unavailable")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("app.streams.live_run_state.get_redis", unavailable)
+        await _progress(api, infra, opened, (1, 1, 0, 0, 0), plan=50)
+    # A hash for a different tenant must not be used for this run, either.
+    key = LIVE_STATE_KEY.format(run_id=opened["session_id"])
+    await infra.client.hset(key, mapping={"project_id": str(uuid.uuid4()), "passed": 999})
+    await _progress(api, infra, opened, (1, 1, 0, 0, 0), plan=50)
+    await infra.client.delete(key)
+    await _progress(api, infra, opened, (1, 1, 0, 0, 0), plan=50)
+    await _finish(api, opened, "close")
+
+
+async def test_run_page_reads_active_counts_in_bulk_and_preserves_history(infra, api, monkeypatch):
+    from app.streams import LIVE_STATE_KEY
+    from app.streams.live_run_state import RedisLiveRunState
+
+    old = await _open(api, infra, total_tests=20)
+    await _send(api, old, _test("finished", "FAILED"))
+    await _finish(api, old, "close")
+    # A late cache write cannot change SQL history.
+    await infra.client.hset(LIVE_STATE_KEY.format(run_id=old["session_id"]), "passed", 999)
+    first = await _open(api, infra, total_tests=50)
+    second = await _open(api, infra, total_tests=2)
+    await _send(api, first, _test("a"))
+    await _send(api, second, _test("b", "FAILED"), _test("c", "SKIPPED"))
+    fetch = AsyncMock(wraps=RedisLiveRunState.for_runs)
+    monkeypatch.setattr(RedisLiveRunState, "for_runs", fetch)
+    response = await api.get("runs", params={"project_id": str(infra.project)})
+    assert response.status_code == 200, response.text
+    listing = {row["id"]: row for row in response.json()["items"]}
+    fetch.assert_awaited_once()
+    assert set(fetch.await_args.args[0]) == {first["session_id"], second["session_id"]}
+    assert listing[first["session_id"]]["passed_tests"] == 1
+    assert listing[second["session_id"]]["total_tests"] == 2
+    historic = (await api.get("runs/" + old["session_id"])).json()
+    for record in (historic, listing[old["session_id"]]):
+        assert (record["passed_tests"], record["failed_tests"], record["total_tests"]) == (0, 1, 1)
+        assert record.get("planned_tests") is None
+    fetch.assert_awaited_once()
+    for opened in (first, second):
+        await _finish(api, opened, "close")

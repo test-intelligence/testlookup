@@ -997,7 +997,12 @@ export default function LiveExecutionPage() {
                         )
                       })()}
                     </td>
-                    <td className="px-3 py-3 text-right tabular-nums text-[var(--color-text)]">{s.total}</td>
+                    <td className="px-3 py-3 text-right tabular-nums text-[var(--color-text)]">
+                      {s.total}
+                      {s.status === 'running' && s.planned_tests != null && (
+                        <span className="block text-2xs text-[var(--color-text-muted)]"> of {s.planned_tests} planned</span>
+                      )}
+                    </td>
                     <td className="px-3 py-3 text-right tabular-nums text-[var(--color-text)]">{s.passed}</td>
                     <td className="px-3 py-3 text-right tabular-nums text-[var(--status-failed-ink)] font-medium">
                       {s.failed > 0 ? s.failed : <span className="text-[var(--color-text-faint)]">0</span>}

@@ -26,7 +26,7 @@ An **AI agent** has its own identity and a human sponsor. It never signs in, use
 
 ## API keys
 
-A key carries the permissions of the user who created it, and is displayed once.
+A key uses its owner's permissions, limited by its scopes, and is displayed once. Revoking it also stops every key it created, directly or indirectly. See [how to replace a CI key](/docs/administration#api-keys).
 
 > **Warning.** A key in a build log is a leaked credential. Store keys in your CI secret store, never in the repository, a ticket, or a chat message. Revoke on any suspicion.
 

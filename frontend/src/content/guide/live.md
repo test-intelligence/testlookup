@@ -17,6 +17,8 @@ A run only appears here if it is **streamed**. A report file uploaded after the 
 
 **Runs** lists each streaming run (and recently completed ones) with its build, suite, status, test count, passes, failures, outcome, release and timing, 25 to a page. **All**, **Running** and **Has failures** filter the list, and **Search runs…** finds one by name. Click a build to open that run's page.
 
+**Tests** counts distinct tests with a result. **2 of 50 planned** means that two tests have reported so far and the runner expects 50. The estimate can be too low or too high. A retry updates the test's outcome without adding another test. When a run finishes, only the received count remains.
+
 A session marked **idle** has sent nothing for over a minute. It is cleaned up automatically: a reporter that died mid-run does not leave a run "in progress" forever.
 
 **Run events** is a feed of the most recent 200 events (**Run started**, **Test result**, **Run completed**, warnings), filterable to errors or run events only.

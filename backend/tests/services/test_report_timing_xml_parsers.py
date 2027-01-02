@@ -65,6 +65,21 @@ def testng():
     return parse_testng_xml_with_timings(_fixture("testng-results-config.xml"), RUN)
 
 
+def test_stock_testng_reports_duration_but_does_not_identify_config_scope():
+    # Unedited output of TestNG 7.11.0 (org.testng.TestNG -testclass TimingExample).
+    # @BeforeSuite/Class/Method and @AfterMethod/Class/Suite are all is-config.
+    xml = _fixture("testng-7.11.0.xml")
+    assert xml.count('is-config="true"') == 8
+    cases, timings = parse_testng_xml_with_timings(xml, RUN)
+    assert [case["test_name"] for case in cases] == ["one", "two"]
+    for case in cases:
+        assert case["duration_ms"] > 0
+        assert all(case.get(field) is None for field in ("setup_ms", "call_ms", "teardown_ms"))
+    suite = _suites(timings)["Command line suite"]
+    assert suite["wall_ms"] > 0
+    assert suite["setup_ms"] is suite["teardown_ms"] is None
+
+
 def test_testng_config_methods_are_still_not_tests(testng):
     cases, _ = testng
     assert sorted(case["test_name"] for case in cases) == [

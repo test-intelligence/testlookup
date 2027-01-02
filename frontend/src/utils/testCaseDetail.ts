@@ -273,13 +273,14 @@ function normalizeExecution(record: UnknownRecord): TestCaseExecution | null {
     : null
   const result: TestCaseExecution = {
     status: nullableString(value.status ?? record.status),
+    previous_status: nullableString(value.previous_status ?? record.previous_status),
     stage: nullableString(value.stage),
     started_at: nullableString(value.started_at),
     finished_at: nullableString(value.finished_at),
     duration_ms: numberValue(value.duration_ms ?? record.duration_ms),
-    retry_count: numberValue(value.retry_count),
-    is_flaky: booleanValue(value.is_flaky ?? value.is_flaky_run),
-    is_flaky_run: booleanValue(value.is_flaky_run ?? value.is_flaky),
+    retry_count: numberValue(value.retry_count ?? record.retry_count),
+    is_flaky: booleanValue(value.is_flaky ?? value.is_flaky_run ?? record.is_flaky_run),
+    is_flaky_run: booleanValue(value.is_flaky_run ?? value.is_flaky ?? record.is_flaky_run),
     step_count: numberValue(value.step_count ?? record.step_count),
     steps_present: booleanValue(value.steps_present ?? record.steps_present) ?? undefined,
     has_attachments: booleanValue(value.has_attachments ?? record.has_attachments) ?? undefined,

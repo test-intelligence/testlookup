@@ -75,8 +75,10 @@ Deploy the receipt-aware server contract and CORS allowance for
 API needs that header allowed and its receipt headers exposed. The usual
 same-origin proxy path remains supported. Older servers may ignore the optional
 key, so this client does not infer safe automatic lost-response replay from
-merely sending it. On current servers a key is scoped to project, actor and
-route kind, and changed content conflicts. The server's terminal receipt replay
+merely sending it. On current servers a key belongs to one project and account.
+Changing the route, submitted fields or file bytes conflicts. Receipts from
+older versions compare only the fields in their original digest.
+The server's terminal receipt replay
 horizon is 30 days. Pending/unknown receipts are not automatically expired.
 Retention expiry ends that deduplication guarantee.
 

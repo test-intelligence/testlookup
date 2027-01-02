@@ -2,6 +2,7 @@ export interface ApiKey {
   id: string
   name: string
   key_hint: string
+  active_descendants?: number
   scopes: string[]
   project_id: string | null
   is_active: boolean

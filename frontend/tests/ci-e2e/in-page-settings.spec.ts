@@ -291,7 +291,7 @@ for (const width of [1280, 1440]) {
       const closed = await tableBox(table)
       await row.getByRole('button', { name: 'Revoke' }).click()
       const revoke = strip(page)
-      await expect(revoke.locator('p').first()).toHaveText(`Revoke "${STREAMING_KEY.name}"? Active clients using this key will start failing immediately.`)
+      await expect(revoke.locator('p').first()).toHaveText(`Revoke "${STREAMING_KEY.name}"? Clients using this key will fail immediately. 2 other keys created through it will stop working.`)
       await expectRowForm(page, '/settings/api-keys revoke', width, table, row, 7, revoke, closed)
       await revoke.getByRole('button', { name: 'Cancel', exact: true }).click()
 

@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 from fastapi import HTTPException, status
+from redis.exceptions import RedisError
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -885,7 +886,7 @@ async def _stage_run_stub(db: AsyncSession, session: LiveSession, payload=None) 
                 trigger_source="live_stream",
                 ingestion_source="live",
                 status=LaunchStatus.IN_PROGRESS,
-                total_tests=session.total_tests or 0,
+                total_tests=0,  # LiveSession holds the plan until close.
                 passed_tests=0,
                 failed_tests=0,
                 skipped_tests=0,
@@ -973,7 +974,18 @@ async def get_session(
 
     from app.streams.live_run_state import RedisLiveRunState
 
-    live_stats = await RedisLiveRunState.get(str(session.id)) or {}
+    try:
+        live_stats = await RedisLiveRunState.get(str(session.id)) or {}
+    except (RedisError, OSError):
+        live_stats = {}
+    if live_stats.get("project_id", str(session.project_id)) != str(session.project_id):
+        live_stats = {}
+    if session.status == "active" and not live_stats:
+        run = await db.get(TestRun, uid)
+        if run and run.project_id == session.project_id:
+            live_stats = build_test_run_fallback_state(
+                run, session_run_id=session.run_id, planned_tests=session.total_tests or None,
+            ).model_dump()
     return {
         "session_id": str(session.id),
         "run_id": session.run_id,
@@ -984,7 +996,8 @@ async def get_session(
         "framework": session.framework,
         "branch": session.branch,
         "status": session.status,
-        "total_tests": session.total_tests,
+        "total_tests": live_stats.get("total", 0) if session.status == "active" else session.total_tests,
+        "planned_tests": (session.total_tests or None) if session.status == "active" else None,
         # Prefer the live counter while the run is in flight — the column is
         # only written when the session closes, so reading it alone reports 0
         # for the entire duration of the run it is describing.
@@ -1908,13 +1921,18 @@ def _session_pass_rate(stored, passed: int, failed: int, broken: int) -> float |
 def build_live_session_state(payload: dict) -> LiveSessionState:
     raw_run_id = payload.get("run_id", "")
     display_run_id = payload.get("display_run_id") or raw_run_id
+    running = payload.get("status", "running") == "running"
+    received = sum(int(payload.get(key) or 0) for key in ("passed", "failed", "skipped", "broken", "unknown"))
+    plan = payload.get("planned_tests", payload.get("total"))
     return LiveSessionState(
         run_id=display_run_id,
         test_run_id=str(canonical_test_run_uuid(raw_run_id)) if raw_run_id else None,
         project_id=payload.get("project_id", ""),
         build_number=payload.get("build_number", ""),
         status=payload.get("status", "running"),
-        total=int(payload.get("total", 0)),
+        total=received if running else int(payload.get("total", 0)),
+        planned_tests=(int(plan or 0) or None) if running else None,
+        unknown=int(payload.get("unknown", 0)),
         passed=int(payload.get("passed", 0)),
         failed=int(payload.get("failed", 0)),
         skipped=int(payload.get("skipped", 0)),
@@ -1943,6 +1961,8 @@ def build_completed_session_state(session) -> LiveSessionState:
         build_number=session.build_number or "",
         status="completed",
         total=int(final_state.get("total", session.total_tests or 0)),
+        planned_tests=None,
+        unknown=int(final_state.get("unknown", 0)),
         passed=int(final_state.get("passed", 0)),
         failed=int(final_state.get("failed", 0)),
         skipped=int(final_state.get("skipped", 0)),
@@ -1968,25 +1988,36 @@ def _fallback_status(run_status) -> str:
     return "running" if value == LaunchStatus.IN_PROGRESS.value else "completed"
 
 
-async def _live_session_run_ids(db: AsyncSession, run_ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
-    """``LiveSession.run_id`` (the SDK's id) for each of these TestRun ids that has a session."""
+async def _session_labels(db: AsyncSession, run_ids: list[uuid.UUID]) -> dict[uuid.UUID, tuple[str, int | None]]:
+    """The SDK's run id and active plan for the SQL fallback, in one read."""
     if not run_ids:
         return {}
     rows = (
-        await db.execute(select(LiveSession.id, LiveSession.run_id).where(LiveSession.id.in_(run_ids)))
+        await db.execute(select(
+            LiveSession.id, LiveSession.run_id, LiveSession.status, LiveSession.total_tests,
+        ).where(LiveSession.id.in_(run_ids)))
     ).all()
-    return {row[0]: row[1] for row in rows if row[1]}
+    return {uid: (slug, (total or None) if state == "active" else None) for uid, slug, state, total in rows}
 
 
-def build_test_run_fallback_state(run, session_run_id: str | None = None) -> LiveSessionState:
+def build_test_run_fallback_state(
+    run, session_run_id: str | None = None, planned_tests: int | None = None,
+) -> LiveSessionState:
+    state = _fallback_status(getattr(run, "status", None))
+    unknown = getattr(run, "unknown_tests", 0) or 0
+    total = run.total_tests or 0
+    if state == "running":
+        total = sum(getattr(run, name + "_tests", 0) or 0 for name in ("passed", "failed", "broken", "skipped")) + unknown
     return LiveSessionState(
         run_id=session_run_id or str(run.id),
         test_run_id=str(run.id),
         project_id=str(run.project_id),
         build_number=run.build_number or "",
         # The run's own state: a run still in progress read "completed".
-        status=_fallback_status(getattr(run, "status", None)),
-        total=run.total_tests or 0,
+        status=state,
+        total=total,
+        planned_tests=planned_tests if state == "running" else None,
+        unknown=unknown,
         passed=run.passed_tests or 0,
         failed=run.failed_tests or 0,
         skipped=run.skipped_tests or 0,
@@ -1998,7 +2029,7 @@ def build_test_run_fallback_state(run, session_run_id: str | None = None) -> Liv
         started_at=run.start_time.isoformat() if run.start_time else None,
         last_event_at=run.end_time.isoformat() if run.end_time else None,
         client_name=None,
-        completed_at=run.end_time.isoformat() if run.end_time else None,
+        completed_at=run.end_time.isoformat() if state == "completed" and run.end_time else None,
         suite_name=getattr(run, "primary_suite_name", None) or None,
     )
 
@@ -2046,7 +2077,11 @@ async def list_active_sessions(
         ).scalars().all()
     }
 
-    all_active = await RedisLiveRunState.get_all_active()
+    try:
+        all_active = await RedisLiveRunState.get_all_active()
+    except (RedisError, OSError, ValueError):
+        logger.warning("Active session cache unavailable, reading stored runs")
+        all_active = []
     all_active = [s for s in all_active if s.get("project_id") in live_project_ids]
     if project_id:
         all_active = [session for session in all_active if session.get("project_id") == project_id]
@@ -2161,10 +2196,11 @@ async def list_active_sessions(
     # ``completed`` reaches this fallback. Listing it under its UUID while the
     # page still held it under the SDK's id showed one run twice; give it the
     # session's own ``run_id`` when there is one, as the other two sources do.
-    session_run_ids = await _live_session_run_ids(db, [run.id for run in fallback_runs])
+    labels = await _session_labels(db, [run.id for run in fallback_runs])
     for run in fallback_runs:
+        session_id, plan = labels.get(run.id, (None, None))
         completed_sessions.append(
-            build_test_run_fallback_state(run, session_run_id=session_run_ids.get(run.id))
+            build_test_run_fallback_state(run, session_run_id=session_id, planned_tests=plan)
         )
 
     sessions = active_sessions + completed_sessions

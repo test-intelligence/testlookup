@@ -117,6 +117,9 @@ def _published_fields() -> set[str]:
 _ROW_BACKED = {
     "session_id", "run_id", "project_id", "client_name", "machine_id",
     "build_number", "framework", "branch", "status", "total_tests",
+    # LiveSession.total_tests holds the plan until the close replaces it
+    # with the final count. The API exposes that active value separately.
+    "planned_tests",
     "started_at", "completed_at", "live_stats",
 }
 

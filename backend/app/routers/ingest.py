@@ -21,7 +21,7 @@ from datetime import datetime
 from typing import Any
 
 import structlog
-from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -159,7 +159,7 @@ async def _publish_receipt(row) -> None:
 async def _stage_upload(*, content: bytes, metadata: dict, kind: str, project_id: str,
                         actor_id: str, run_id: str, storage_key: str,
                         task_kwargs: dict, idempotency_key: str | None,
-                        content_type: str):
+                        content_type: str, request: Request):
     import asyncio
     import hashlib
 
@@ -170,6 +170,21 @@ async def _stage_upload(*, content: bytes, metadata: dict, kind: str, project_id
     try:
         key_digest = receipts.idempotency_digest(idempotency_key)
         content_digest = receipts.request_digest(content, metadata)
+        legacy_digest = None
+        if key_digest:
+            # FastAPI has cached these inputs. Bind even ignored or redacted
+            # values without putting them into storage or worker arguments.
+            # Earlier receipts knew only the normalized request.
+            legacy_digest = content_digest
+            if kind == "batch":
+                content_digest = receipts.request_digest(b"", {"batch": await request.json()})
+            else:
+                form = await request.form()
+                fields = {
+                    key: [value if isinstance(value, str) else value.filename for value in form.getlist(key)]
+                    for key in form
+                }
+                content_digest = receipts.request_digest(content, {"file": fields})
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from None
     if not _PREPARATION_SLOTS.acquire(blocking=False):
@@ -178,7 +193,7 @@ async def _stage_upload(*, content: bytes, metadata: dict, kind: str, project_id
     try:
         row = await boundary.reserve_upload(
             task_id=task_id, run_id=run_id, project_id=project_id, actor_id=actor_id,
-            kind=kind, key_digest=key_digest, content_digest=content_digest,
+            kind=kind, key_digest=key_digest, content_digest=content_digest, legacy_digest=legacy_digest,
             payload_sha256=hashlib.sha256(content).hexdigest(), storage_key=storage_key, task_kwargs=task_kwargs,
         )
     except receipts.UploadIdentityConflict as exc:
@@ -256,12 +271,13 @@ async def _stage_upload(*, content: bytes, metadata: dict, kind: str, project_id
 )
 async def ingest_batch(
     payload: IngestPayload,
+    request: Request,
     idempotency_key: str | None = Header(
         None, alias="Idempotency-Key", max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
         description=(
             "Optional. Repeat the identical request with the same key to get the first upload's "
             "task_id and run_id back instead of a second run. The same key with different content or "
-            "metadata answers 409. Remembered while the upload's receipt is kept."
+            "metadata answers 409, including reuse on the file route. Remembered while the receipt is kept."
         ),
     ),
     db: AsyncSession = Depends(get_db),
@@ -331,7 +347,7 @@ async def ingest_batch(
         run_id=run_id, storage_key=batch_storage_key,
         task_kwargs={"run_id": run_id, "payload_storage_key": batch_storage_key},
         idempotency_key=idempotency_key if isinstance(idempotency_key, str) else None,
-        content_type="application/json",
+        content_type="application/json", request=request,
     )
     run_id, task_id = str(row.run_id), str(row.task_id)
 
@@ -520,6 +536,7 @@ _SUPPORTED_FORMATS = {
     responses=_DISPATCH_RESPONSES,
 )
 async def ingest_file(
+    request: Request,
     file: UploadFile = File(...),
     project_id: str = Form(...),
     build_number: str = Form(..., min_length=1, max_length=BUILD_NUMBER_MAX_LENGTH),
@@ -570,7 +587,7 @@ async def ingest_file(
         description=(
             "Optional. Repeat the identical request with the same key to get the first upload's "
             "task_id and run_id back instead of a second run. The same key with different content or "
-            "metadata answers 409. Remembered while the upload's receipt is kept."
+            "metadata answers 409, including reuse on the JSON batch route. Remembered while the receipt is kept."
         ),
     ),
     db: AsyncSession = Depends(get_db),
@@ -773,6 +790,7 @@ async def ingest_file(
     identity_metadata["file_format"] = format
     row = await _stage_upload(
         content=content, metadata=identity_metadata, kind="file", project_id=str(target_project_id),
+        request=request,
         actor_id=str(current_user.id), run_id=run_id, storage_key=queued_storage_key,
         task_kwargs=task_kwargs, idempotency_key=idempotency_key if isinstance(idempotency_key, str) else None,
         content_type="application/zip" if is_archive else "application/octet-stream",

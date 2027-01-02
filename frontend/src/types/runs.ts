@@ -10,12 +10,17 @@ export interface TestRun {
   status: string
   passed_tests: number
   failed_tests: number
+  /** Opposite results seen earlier in this run, counted across all test pages. */
+  passed_after_failure_tests?: number
+  failed_after_pass_tests?: number
   skipped_tests: number
   broken_tests?: number
   /** Results whose reported status was outside PASSED/FAILED/SKIPPED/BROKEN. */
   unknown_tests?: number
   total_tests: number
-  /** `null` while the run is in progress (the list sends it so); read it with `measuredRunPassRate`. */
+  /** Runner estimate while a live run is in progress. */
+  planned_tests?: number | null
+  /** Use `measuredRunPassRate` to exclude partial rates from completed-run comparisons. */
   pass_rate: number | null
   /**
    * TEST TIME (SUMMED): every test's duration added up, ms. NOT how long the
@@ -156,6 +161,9 @@ export interface RunTestCase {
   class_name?: string
   suite_name?: string
   status: string
+  previous_status?: string | null
+  retry_count?: number | null
+  is_flaky_run?: boolean | null
   duration_ms?: number
   failure_category?: string
   severity?: string
@@ -225,6 +233,9 @@ export interface TestCaseHistoryPoint {
   build_number: string | null
   run_seq: number | null
   status: string
+  previous_status?: string | null
+  retry_count?: number | null
+  is_flaky_run?: boolean | null
   duration_ms: number | null
   created_at: string | null
 }

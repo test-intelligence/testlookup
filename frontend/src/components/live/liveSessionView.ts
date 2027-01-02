@@ -40,13 +40,14 @@ export function windowPhrase(days: number): string {
   return days === 1 ? 'the last 24 hours' : `the last ${days} days`
 }
 
-type Counts = Pick<LiveSessionState, 'total' | 'passed' | 'failed' | 'broken' | 'skipped'>
+type Counts = Pick<LiveSessionState, 'total' | 'planned_tests' | 'passed' | 'failed' | 'broken' | 'skipped' | 'unknown'>
 
 /** D-89: tests running sessions have declared but not reported yet (never below zero per session). */
 export function testsStillToRun(sessions: Counts[]): number {
   return sessions.reduce((n, s) => {
-    const done = (s.passed || 0) + (s.failed || 0) + (s.broken || 0) + (s.skipped || 0)
-    return n + Math.max(0, (s.total || 0) - done)
+    // Older servers carried the plan in total. New ones count results there.
+    const done = (s.passed || 0) + (s.failed || 0) + (s.broken || 0) + (s.skipped || 0) + (s.unknown || 0)
+    return n + Math.max(0, (s.planned_tests ?? s.total ?? 0) - done)
   }, 0)
 }
 

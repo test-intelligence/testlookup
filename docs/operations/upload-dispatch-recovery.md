@@ -6,7 +6,7 @@ A 503 containing `Location`, `X-Upload-Task-ID` and `X-Upload-Run-ID` preserves 
 
 ## Client retries
 
-Supply an `Idempotency-Key` for each logical upload. It accepts 1–128 ASCII letters, digits, `_`, `.`, `:`, or `-`, starting with a letter or digit. Keep the same key, file bytes and accepted metadata when repeating the POST after an interrupted response. The server stores a digest of the key, scoped to project, authenticated account and upload route. Reusing it for different content or metadata returns 409. Independent file uploads without a key continue to create separate runs.
+Supply an `Idempotency-Key` for each logical upload. It accepts 1–128 ASCII letters, digits, `_`, `.`, `:`, or `-`, starting with a letter or digit. Keep the same key, file bytes and submitted fields when repeating the POST after an interrupted response. The server stores a digest of the key for the project and authenticated account. Changing the route, content or metadata returns 409. Receipts from older versions can compare only the fields included in their original digest. Independent file uploads without a key continue to create separate runs.
 
 A same-key POST reuses the first receipt's task, run, object and parser policy. It can finish an interrupted object write and republish that same task. A terminal receipt returns its existing identity and leaves the queued object deleted. Keep the original generated build label and archive bytes when retrying. Repacking a ZIP can change its bytes.
 

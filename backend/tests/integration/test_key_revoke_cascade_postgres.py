@@ -189,6 +189,56 @@ async def test_a_key_minted_by_a_key_records_its_parent(world):
     assert minted == {parent_id: None, child_id: parent_id}
 
 
+async def test_list_reports_the_active_keys_a_revocation_will_stop(world):
+    keys = await _tree(world)
+
+    async def listed(**params):
+        response = await world.client.get("/api/v1/keys", headers=world.jwt, params=params)
+        assert response.status_code == 200
+        return {row["name"]: row["active_descendants"] for row in response.json()}
+
+    # The inactive link is traversed but not counted. The other owner's
+    # child contributes to the count without appearing in the personal list.
+    counts = {"parent": 6, "root": 4, "child": 2, "grandchild": 0, "orphan": 0, "sibling": 0}
+    assert await listed() == counts
+    assert await listed(project_id=str(world.project)) == {**counts, "foreign": 0}
+    await _revoke(world, keys)
+    assert await listed() == {"parent": 1, "sibling": 0}
+
+
+async def test_a_project_key_for_a_qa_engineer_can_only_rotate_while_the_owner_is_a_member(world):
+    from sqlalchemy import update
+
+    from app.models.postgres import ProjectMember, User, UserRole
+
+    async with world.sessions.begin() as db:
+        await db.execute(update(User).where(User.id == world.other_owner).values(role=UserRole.QA_ENGINEER.value))
+        db.add(ProjectMember(user_id=world.other_owner, project_id=world.project, role=UserRole.QA_ENGINEER.value))
+
+    url = "/api/v1/keys"
+    parent = await world.client.post(url, headers=world.jwt, json={
+        "name": "CI", "project_id": str(world.project), "target_user_id": str(world.other_owner),
+        "scopes": ["stream:write", "project:write"], "expires_days": 30,
+    })
+    assert parent.status_code == 201
+    headers = {"X-API-Key": parent.json()["raw_key"]}
+    for extra in ({}, {"project_id": str(world.project)}):
+        result = await world.client.post(url, headers=headers, json={"name": "rotate", **extra})
+        assert result.status_code == 201, result.text
+        for field in ("scopes", "project_id", "expires_at"):
+            assert result.json()[field] == parent.json()[field]
+        assert result.json()["active_descendants"] == 0
+    async with world.sessions.begin() as db:
+        await db.execute(delete(ProjectMember).where(ProjectMember.user_id == world.other_owner))
+    refused = await world.client.post(url, headers=headers, json={"name": "refused"})
+    assert refused.status_code == 403
+    async with world.sessions() as db:
+        children = await db.scalars(select(world.ApiKey.user_id).where(
+            world.ApiKey.minted_by_key_id == uuid.UUID(parent.json()["id"]),
+        ))
+        assert children.all() == [world.other_owner, world.other_owner]
+
+
 async def test_revoking_a_key_revokes_its_whole_subtree_and_nothing_else(world):
     keys = await _tree(world)
     await _revoke(world, keys)

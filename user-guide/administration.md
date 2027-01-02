@@ -33,12 +33,14 @@ A job role ranks as `VIEWER`: wherever a page or action asks for a rank, a job r
 The pages below are offered by rank:
 
 - **The settings area** (the sidebar's **Admin**, `/settings` and every settings page except **Profile**, **My notifications** and **My API keys**) needs **`QA_LEAD` or `ADMIN`**.
-- **Administrator only, read and write**: **SSO & identity**, **Feature flags**, **MFA & lockout**, **Retention & purge** (the pages, which only an administrator is offered; through the API a QA lead can also read the MFA policy, and any project member a project's retention policy), **Project data** (import and reset; a QA lead with the project can export), changing user roles, removing people from a project (QA leads can add members and set their project role), generating streaming (project-bound) API keys.
+- **Administrator only, read and write**: **SSO & identity**, **Feature flags**, **MFA & lockout**, **Retention & purge** (the pages, which only an administrator is offered; through the API a QA lead can also read the MFA policy, and any project member a project's retention policy), **Project data** (import and reset; a QA lead with the project can export), changing user roles, removing people from a project (QA leads can add members and set their project role), binding a new API key to a project.
 - **QA leads can read, administrators change**: **AI configuration**, **Integrations** (Jira, Splunk, OpenShift, Slack, Teams), **Email (SMTP)**, **Data & storage**, **LLM cost budget**, **Gate policies**, the **AI evaluation** write actions, and the audit dashboard's CSV export.
 - **QA leads**: projects, releases and their phases, linking runs to releases, ownership rules, team channels, outbound webhooks, quarantine decisions, AI-report reviews, gate overrides, agent policies, workflows.
 - **QA engineers**: sending results, owning API keys, triage, corrections, defects, suites and test cases.
 
 Some pages show a button to a QA lead that the API then refuses (for example **Save** on Email (SMTP), the audit **Export CSV**, editing gate policies, deleting a release). The API's rule is the one listed above.
+
+A QA engineer's project key can create a replacement for the same owner and project. Revoking a key also stops every key it created, directly or indirectly. Review the count before confirming and see [how to replace a CI key](../frontend/src/content/guide/administration.md#api-keys).
 
 ## People & projects
 

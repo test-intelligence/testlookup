@@ -52,6 +52,7 @@ function key(id: string, projectId: string | null): ApiKey {
     scopes: projectId ? ['stream:write'] : [],
     project_id: projectId,
     is_active: true,
+    active_descendants: 1,
     expires_at: null,
     last_used_at: null,
     created_at: '2026-10-01T00:00:00Z',
@@ -163,7 +164,7 @@ describe('ApiKeysPage — Revoke asks under the key row (W27b)', () => {
     expect(cell).toHaveAttribute('colspan', '7')
     expect(cell.closest('tr')).toHaveAttribute('data-in-page-row')
     expect(row.nextElementSibling).toBe(cell.closest('tr'))
-    expect(strip.querySelector('p')?.textContent).toBe('Revoke "key-a"? Active clients using this key will start failing immediately.')
+    expect(strip.querySelector('p')?.textContent).toBe('Revoke "key-a"? Clients using this key will fail immediately. 1 other key created through it will stop working.')
 
     fireEvent.click(within(strip).getByRole('button', { name: 'Cancel' }))
     expect(document.querySelector('[data-inline-confirm]')).toBeNull()

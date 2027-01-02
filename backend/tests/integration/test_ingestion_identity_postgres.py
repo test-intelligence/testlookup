@@ -102,6 +102,32 @@ async def test_manual_and_ci_runs_remain_distinct_and_ci_retry_converges(
         await engine.dispose()
 
 
+@pytest.mark.parametrize("split", [False, True])
+async def test_actions_jobs_share_a_workflow_run_unless_given_job_urls(split):
+    from app.models.postgres import Project
+    from app.services.ingestion_pipeline import create_run_from_payload
+
+    engine = create_async_engine(_dsn())
+    project_id = uuid.uuid4()
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with factory() as db:
+            db.add(Project(id=project_id, name=str(project_id), slug=str(project_id)))
+            await db.flush()
+            runs = []
+            for name, job_id in (("unit", 456), ("e2e", 789)):
+                workflow = "https://github.com/acme/repo/actions/runs/123"
+                run = await create_run_from_payload(
+                    db, project_id=str(project_id), build_number="123", ingestion_source="sdk",
+                    ci_provider="github_actions", ci_repo="acme/repo", jenkins_job=name,
+                    ci_run_url=f"{workflow}/job/{job_id}" if split else workflow,
+                )
+                runs.append(run.id)
+            assert len(set(runs)) == (2 if split else 1)
+    finally:
+        await engine.dispose()
+
+
 async def test_context_free_sdk_ingest_does_not_promote_manual_upload():
     from app.models.postgres import Project, TestRun
     from app.routers.ingest import _resolve_run_id

@@ -34,6 +34,7 @@ import EmptyState from '@/components/ui/EmptyState'
 import { helpTopicParam } from '@/components/help/helpTopics'
 import { usePermissions } from '@/hooks/usePermissions'
 import InlineConfirm from '@/components/ui/inPage/InlineConfirm'
+import { revocationImpact } from './keyRevocation'
 import InlineFormSection from '@/components/ui/inPage/InlineFormSection'
 import InlineRowSection from '@/components/ui/inPage/InlineRowSection'
 import { useInlineSlot, type InlineSlot } from '@/components/ui/inPage/useInlineSlot'
@@ -156,7 +157,7 @@ function ApiKeysTab({ canGenerateApiKeys }: { canGenerateApiKeys: boolean }) {
               {confirmingRevoke === k.id && (
                 <InlineRowSection colSpan={6}>
                   <InlineConfirm
-                    message={<>Revoke your key &quot;<strong>{k.name}</strong>&quot;? This cannot be undone.</>}
+                    message={<>Revoke your key &quot;<strong>{k.name}</strong>&quot;? {revocationImpact(k.active_descendants)} This cannot be undone.</>}
                     confirmLabel="Revoke"
                     tone="danger"
                     onConfirm={() => { setConfirmingRevoke(null); void handleRevoke(k.id) }}

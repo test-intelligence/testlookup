@@ -6,11 +6,11 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import bindparam, column, event, insert, select, text, update
+from sqlalchemy import bindparam, column, delete, event, insert, select, text, update
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 
 from app.core.security import get_password_hash, hash_token
-from app.models.postgres import ApiKey, IdentityEvent, IdentityEventType, ProjectActivityEvent, UserRole
+from app.models.postgres import ApiKey, IdentityEvent, IdentityEventType, ProjectActivityEvent, ProjectMember, User, UserRole
 from app.models.schemas import ApiKeyCreate
 from app.routers import api_keys as routes
 from tests.routers.deployed_app import deployed_app
@@ -146,6 +146,70 @@ async def test_an_administrator_cannot_name_a_missing_target_or_an_agent(client,
 # -- a key creating a key --------------------------------------------------------------
 
 
+@pytest.mark.parametrize("max_days", [0, 90])
+async def test_a_project_key_can_rotate_but_cannot_change_its_owner_project_scopes_or_expiry(
+    client, sessions, monkeypatch, max_days,
+):
+    monkeypatch.setattr(routes.settings, "API_KEY_MAX_LIFETIME_DAYS", max_days)
+    project, other = await make_project(sessions), await make_project(sessions)
+    owner = await make_user(sessions, UserRole.QA_ENGINEER, project, other)
+    admin = await make_user(sessions, UserRole.ADMIN)
+    scopes = ["project:write", "stream:write"]
+    parent = await client.post(KEYS, headers=auth(admin), json={
+        "name": "pipeline", "project_id": str(project.id), "target_user_id": str(owner.id),
+        "scopes": scopes, "expires_days": 30,
+    })
+    assert parent.status_code == 201
+    headers = {"X-API-Key": parent.json()["raw_key"]}
+    for name, fields in (
+        ("implicit", {}),
+        ("explicit", {"project_id": str(project.id)}),
+        ("narrower", {"target_user_id": str(owner.id), "scopes": ["stream:write"], "expires_days": 5}),
+    ):
+        made = await client.post(KEYS, headers=headers, json={"name": name, **fields})
+        assert made.status_code == 201, made.text
+        child = made.json()
+        assert child["project_id"] == str(project.id)
+        assert child["scopes"] == fields.get("scopes", scopes)
+        if name == "narrower":
+            assert child["expires_at"] < parent.json()["expires_at"]
+        else:
+            assert child["expires_at"] == parent.json()["expires_at"]
+
+    for fields in (
+        {"project_id": str(other.id)}, {"target_user_id": str(admin.id)},
+        {"scopes": ["project:admin"]}, {"scopes": []}, {"expires_days": 31},
+    ):
+        response = await client.post(KEYS, headers=headers, json={"name": "refused", **fields})
+        assert response.status_code == 403, fields
+    unbound = await save(sessions, _key(owner, "unbound"))
+    for credential in (auth(owner), {"X-API-Key": unbound.name}):
+        response = await client.post(KEYS, headers=credential, json={"name": "refused", "project_id": str(project.id)})
+        assert response.status_code == 403
+    async with sessions() as db:
+        children = (await db.scalars(select(ApiKey).where(ApiKey.minted_by_key_id == uuid.UUID(parent.json()["id"])))).all()
+    assert {k.name for k in children} == {"implicit", "explicit", "narrower"}
+    assert all(k.user_id == owner.id and k.project_id == project.id for k in children)
+    assert "refused" not in await _names(sessions)
+
+
+@pytest.mark.parametrize("change", ["instance demotion", "project demotion", "membership ended"])
+async def test_project_key_rotation_requires_current_qa_engineer_authority(client, sessions, change):
+    project = await make_project(sessions)
+    owner = await make_user(sessions, UserRole.QA_ENGINEER, project)
+    await save(sessions, _key(owner, "ci", project_id=project.id, scopes=["stream:write"]))
+    async with sessions.begin() as db:
+        if change == "instance demotion":
+            await db.execute(update(User).where(User.id == owner.id).values(role=UserRole.TESTER.value))
+        elif change == "project demotion":
+            await db.execute(update(ProjectMember).where(ProjectMember.user_id == owner.id).values(role=UserRole.TESTER.value))
+        else:
+            await db.execute(delete(ProjectMember).where(ProjectMember.user_id == owner.id))
+    response = await client.post(KEYS, headers={"X-API-Key": "ci"}, json={"name": "replacement"})
+    assert response.status_code == 403
+    assert await _names(sessions) == {"ci"}
+
+
 async def test_a_scoped_key_hands_on_no_more_than_it_holds(client, sessions):
     user = await make_user(sessions, UserRole.QA_ENGINEER)
     parent = await save(sessions, _key(user, "ci", scopes=["stream:write", "project:write"], expires_at=PARENT_ENDS))
@@ -224,6 +288,29 @@ async def _family(sessions, project, owner, stranger):
     orphan = _key(stranger, "orphan", minted_by_key_id=dormant.id)
     await save(sessions, root, child, dormant, orphan, _key(owner, "sibling"), _key(stranger, "theirs"))
     return root, child
+
+
+async def test_listing_counts_active_descendants_without_revealing_other_owners_keys(client, sessions):
+    project = await make_project(sessions)
+    owner = await make_user(sessions, UserRole.QA_ENGINEER, project)
+    stranger = await make_user(sessions, UserRole.QA_ENGINEER)
+    await _family(sessions, project, owner, stranger)
+    response = await client.get(KEYS, headers=auth(owner))
+    assert response.status_code == 200
+    assert {key["name"]: key["active_descendants"] for key in response.json()} == {
+        "root": 2, "child": 1, "sibling": 0,
+    }
+
+
+async def test_a_cycle_in_key_history_never_counts_the_root_or_any_other_key_twice(client, sessions):
+    owner = await make_user(sessions, UserRole.QA_ENGINEER)
+    root = await save(sessions, _key(owner, "root"))
+    child = await save(sessions, _key(owner, "child", minted_by_key_id=root.id))
+    async with sessions.begin() as db:
+        await db.execute(update(ApiKey).where(ApiKey.id == root.id).values(minted_by_key_id=child.id))
+    response = await client.get(KEYS, headers=auth(owner))
+    assert response.status_code == 200
+    assert {key["name"]: key["active_descendants"] for key in response.json()} == {"root": 1, "child": 1}
 
 
 async def test_revoking_a_key_ends_every_key_made_from_it_and_no_other(client, sessions):

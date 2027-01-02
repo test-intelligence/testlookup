@@ -89,7 +89,7 @@ Every test result in the run. Filter chips (**All**, **failed**, **broken**, **p
 
 Click a row to open the test beside the list, with **Previous failure** / **Next failure** to step through the failures on the page and **Open full page** for the test result page. The address carries the open test (`?test=`), so a refresh or a shared link opens it again, and **Back** closes it. Ctrl- or ⌘-click opens the full page directly.
 
-While a run is still streaming, the list shows the tests already stored, then the tests still in the live buffer, and its count covers both, so it matches what **Live** shows. If a live run shows no tests, **Recover from buffer** asks the server to rebuild them.
+While a run is streaming, the list shows saved results followed by results still in the live buffer. The status filters and the run list count both. A **planned** count is the runner's estimate. If the live buffer is unavailable, the counts reflect the last saved results. If a live run shows no tests, **Recover from buffer** asks the server to rebuild them.
 
 ### Analysis
 
