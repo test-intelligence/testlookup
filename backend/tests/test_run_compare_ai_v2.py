@@ -101,17 +101,21 @@ async def test_a_v1_cached_row_is_never_read_for_a_v2_request_and_new_rows_are_v
 
     async def execute(stmt, *a, **k):
         seen.append(stmt)
-        return MagicMock(scalar_one_or_none=MagicMock(return_value=None))
+        return MagicMock(scalar_one_or_none=MagicMock(return_value=uuid.uuid4() if stmt.is_insert else None))
 
-    db = SimpleNamespace(execute=AsyncMock(side_effect=execute), add=MagicMock(), flush=AsyncMock())
+    db = SimpleNamespace(
+        execute=AsyncMock(side_effect=execute),
+        get_bind=lambda: SimpleNamespace(dialect=SimpleNamespace(name="sqlite")),
+    )
     assert await service.get_cached_report(db, project_id=PROJECT, left_run_id=LEFT, right_run_id=RIGHT,
                                            suite_name="Checkout") is None
     params = seen[0].compile().params
     assert "run_compare_v2" in params.values() and "run_compare_v1" not in params.values()
     await service.mark_queued(db, project_id=PROJECT, left_run_id=LEFT, right_run_id=RIGHT, suite_name="Checkout",
                               compare_payload=_payload())
-    row = db.add.call_args.args[0]
-    assert row.prompt_version == "run_compare_v2" and row.compare_payload["ai_analysis_diff"]["available"] is True
+    params = seen[1].compile().params
+    assert params["prompt_version"] == "run_compare_v2"
+    assert params["compare_payload"]["ai_analysis_diff"]["available"] is True
 
 
 # ── The context and the deterministic report ─────────────────────────────────
@@ -308,7 +312,7 @@ async def test_the_cost_cap_builds_the_deterministic_report_without_an_agent(mon
 
     row = SimpleNamespace()
     db = SimpleNamespace(flush=AsyncMock())
-    monkeypatch.setattr(service, "mark_queued", AsyncMock())
+    monkeypatch.setattr(service, "mark_queued", AsyncMock(return_value=None))
     monkeypatch.setattr(service, "_get_row", AsyncMock(return_value=row))
     monkeypatch.setattr(llm_cost_budget, "check_and_apply_cap", AsyncMock(return_value=CapDecision(
         action="HARD_BLOCK", block=True, rationale="monthly cap reached", utilization_pct=100.0,

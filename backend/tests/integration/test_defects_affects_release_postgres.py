@@ -125,3 +125,60 @@ async def test_active_lists_open_and_in_progress(world):
     assert names == ["A", "B", "C", "D", "E", "F", "H"]
     in_progress, _ = await _list(world, {"project_id": str(world.P), "resolution_status": "IN_PROGRESS"})
     assert in_progress == ["B"]
+
+
+async def test_severity_edits_refresh_the_active_list_trend_and_release_gate():
+    """Give the release enough passing results that only this open question can hold it."""
+    from app.models.postgres import LaunchStatus, TestRun
+    from app.services import metrics_service, release_gate_service, release_rollup_service
+
+    async with defect_world() as w:
+        async with w.sessions.begin() as db:
+            run = await db.get(TestRun, w.run_r)
+            run.status = LaunchStatus.PASSED
+            run.failed_tests = 0
+            run.total_tests = run.passed_tests = release_rollup_service.MIN_EVIDENCE
+            for _ in range(run.total_tests):
+                await w.case(db, status="PASSED")
+            target = await w.defect(db, release_id=w.R, resolution_status="IN_PROGRESS", severity=None)
+            await w.defect(db, release_id=w.R2, severity="CRITICAL")
+        path = f"/api/v1/projects/{w.P}/defects/{target}"
+        params = {"project_id": str(w.P), "release_id": str(w.R), "release_match": "affects"}
+        analytics = "/api/v1/analytics/defects"
+
+        async def verify(severity, priority, verdict):
+            listed = await w.client.get(
+                analytics, params={**params, "resolution_status": "ACTIVE"}, headers=w.member,
+            )
+            assert listed.status_code == 200, listed.text
+            (row,) = listed.json()["items"]
+            assert row["id"] == str(target) and row["severity"] == severity
+            if severity is not None:
+                assert row["priority"] == priority
+
+            # The second request uses the same cache key except for the epoch.
+            trend = await w.client.get(f"{analytics}/trend", params=params, headers=w.member)
+            assert trend.status_code == 200, trend.text
+            totals, last = trend.json()["totals"], trend.json()["points"][-1]
+            assert totals["open"] == last["open_backlog"] == 1
+            p0, p1 = int(priority == "P0"), int(priority == "P1")
+            assert (totals["p0_open"], totals["p1_open"], last["p0p1_open"]) == (p0, p1, p0 + p1)
+
+            async with w.sessions() as db:
+                gate = await release_gate_service.evaluate_release(db, w.R, record=False)
+                critical = await metrics_service.count_open_critical_defects(db, w.P, w.R)
+            assert gate["verdict"] == verdict, gate["blocking_reasons"]
+            assert gate["defects"]["fully_triaged"] is (severity is not None)
+            assert critical == p0
+            cap = metrics_service.classify_with_policy(100, critical, 0, 0, {}, {"max_p0_defects": 0})
+            assert cap["downgrades"] == (["p0_defects:1>0"] if p0 else [])
+
+        await verify(None, None, "NOT_EVALUATED")
+        for severity, priority, verdict in (
+            ("MEDIUM", "P2", "GO"), ("CRITICAL", "P0", "NO_GO"), ("HIGH", "P1", "NO_GO"),
+            ("LOW", "P3", "GO"), (None, None, "NOT_EVALUATED"),
+        ):
+            response = await w.client.patch(path, json={"severity": severity}, headers=w.member)
+            assert response.status_code == 200, response.text
+            assert response.json()["defect"]["severity"] == severity
+            await verify(severity, priority, verdict)

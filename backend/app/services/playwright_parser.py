@@ -45,8 +45,8 @@ Key nuances:
 * Playwright's "test" is a (spec, browser project) pair. We emit one
   normalized case per combination so the same spec running on chromium
   and webkit show up as two cases — matching how users actually triage.
-* Results contain retry attempts. We take the final attempt for the
-  normalized status but surface ``retry_count`` on the case.
+* Results contain retry attempts. We take the final attempt, respecting
+  ``expectedStatus`` for test.fail(), and surface ``retry_count`` on the case.
 * ``flaky`` in the test-level ``status`` means "failed then passed on
   retry" — Playwright still runs it as PASSED overall but we tag
   ``is_flaky`` so the downstream flaky detector can pick it up.
@@ -400,6 +400,11 @@ def _normalize_test(
         result_status = raw_status
 
     status = _STATUS_MAP.get(result_status) or _STATUS_MAP.get(raw_status) or "BROKEN"
+    # test.fail() expects an assertion failure. Timeouts, interruptions and
+    # skips keep their own meaning. Without an attempt, use the reported outcome.
+    expects_failure = str(test.get("expectedStatus") or "").lower() == "failed"
+    if expects_failure and result_status in ("passed", "failed"):
+        status = "PASSED" if result_status == "failed" else "FAILED"
 
     # Flaky == the test had BOTH a failed and a passed attempt (Playwright's own
     # ``flaky`` top-level status means exactly this: failed then passed on retry).
@@ -428,7 +433,9 @@ def _normalize_test(
         # error carried only ``snippet``; now it is persisted via assertion_trace
         # on the step entries and the headline error here.
         first_errs = _result_errors(final_result)
-        if first_errs:
+        if expects_failure and result_status == "passed":
+            error_message = "Expected the test to fail, but it passed."
+        elif first_errs and not (expects_failure and result_status == "failed"):
             head = _parse_pw_error(first_errs[0])
             error_message = head.get("assertion_message")
             stack_trace = head.get("assertion_trace") or head.get("expected")

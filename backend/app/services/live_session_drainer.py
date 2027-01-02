@@ -169,8 +169,9 @@ def live_test_status(event: Mapping[str, Any]) -> str:
 
 
 def _fingerprint(event: dict) -> str:
-    value = f"{event.get('test_name') or ''}:{event.get('class_name') or ''}"
-    return hashlib.md5(value.encode()).hexdigest()
+    from app.services.ingestion import make_test_fingerprint
+
+    return make_test_fingerprint(event.get("test_name") or "", event.get("class_name"))
 
 
 def live_test_case_id(run_uuid: _uuid_mod.UUID, test_name: str, class_name: Optional[str]) -> _uuid_mod.UUID:

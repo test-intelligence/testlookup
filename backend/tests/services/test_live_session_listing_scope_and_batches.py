@@ -216,7 +216,7 @@ def admitted(factory, fake_redis, monkeypatch):
     """The batch endpoint over real session rows; ``admitted`` lists what reached the evidence store."""
     batches: list[str] = []
 
-    async def persist(*, session_id, run_id, events, batch_id):
+    async def persist(*, session_id, run_id, events, batch_id, project_id, session_closed):
         batches.append(run_id)
         return len(events)
 
@@ -237,7 +237,7 @@ def _batch(session_id, run_id="nightly-7"):
 
 async def _stored_session(factory, **values) -> uuid.UUID:
     async with factory() as db:
-        session = await _session(db, uuid.uuid4(), **values)
+        session = await _session(db, (await _project(db)).id, **values)
         await db.commit()
         return session.id
 
@@ -302,7 +302,7 @@ async def test_a_session_whose_start_time_cannot_be_read_counts_as_expired(admit
 
     class Lookup:
         async def __aenter__(self):
-            return SimpleNamespace(get=AsyncMock(return_value=SimpleNamespace(id=session_id, run_id="nightly-7")))
+            return SimpleNamespace(get=AsyncMock(return_value=SimpleNamespace(id=session_id, project_id=uuid.uuid4(), run_id="nightly-7")))
 
         async def __aexit__(self, *_exc):
             return False

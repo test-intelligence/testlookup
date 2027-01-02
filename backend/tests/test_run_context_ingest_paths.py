@@ -213,6 +213,19 @@ def _loc_names_run_context(body: dict[str, Any], *prefix: str) -> bool:
 # ── POST /api/v1/ingest (JSON) ───────────────────────────────────────────────
 
 
+async def test_direct_send_must_bound_environment_values_to_200_characters(harness):
+    value = ("UTC " * 51)[:201]
+    ctx = {"v": 1, "env": {"TZ": value}}
+    response = await _post("/api/v1/ingest", json=_batch(harness["project_id"], ctx))
+    assert response.status_code == 422
+    assert "200 characters" in response.text
+    assert not harness["batch_kwargs"]
+    ctx["env"]["TZ"] = value[:200]
+    response = await _post("/api/v1/ingest", json=_batch(harness["project_id"], ctx))
+    assert response.status_code == 202
+    assert response.json()["total_results"] == 1
+
+
 async def test_json_ingest_stores_only_the_redacted_context_in_object_storage(harness):
     resp = await _post("/api/v1/ingest", json=_batch(harness["project_id"], _context()))
     assert resp.status_code == 202, resp.text
@@ -294,6 +307,17 @@ async def test_file_ingest_queues_the_redacted_context_and_the_real_task_binds_i
     bound = inspect.signature(harness["real_file_task"].run).bind(**kwargs)
     assert bound.arguments["run_context"] == kwargs["run_context"]
     json.dumps(kwargs)
+
+
+async def test_file_acceptance_count_is_the_documented_pending_placeholder(harness):
+    from app.models.schemas import IngestResponse
+
+    response = await _post("/api/v1/ingest/file", files={"file": ("r.xml", _JUNIT, "application/xml")},
+                           data=_form(harness["project_id"]))
+    assert response.status_code == 202
+    assert response.json()["total_results"] == 0
+    assert response.json()["task_id"]
+    assert "result.total" in IngestResponse.model_fields["total_results"].description
 
 
 async def test_file_ingest_without_a_context_queues_no_run_context_key(harness):

@@ -8,6 +8,11 @@ pages read, goes back to the old revision and upgrades once more. After each
 step it checks that no row that was there before has changed. It prints one
 line per step with its time and exits 1 when anything is wrong.
 
+A copy of an installation that is already past the last release (one that
+follows ``main``, say) holds rows that the newer version wrote. It is first
+taken back to that release's revision (:data:`RELEASED`), which removes them
+from the copy, and is then rehearsed like any other.
+
 ``DATABASE_URL`` says where the database server is; ``--database`` names the
 copy on it. It only runs on a database whose name contains "rehearsal" and
 that nothing else is connected to. It reaches nothing else: no Redis, no
@@ -36,6 +41,8 @@ from sqlalchemy.engine import make_url
 
 BACKEND = Path(__file__).resolve().parents[1]
 WORD = "rehearsal"
+#: The last release before this version, and the revision its database is at. A copy past it is taken back to it.
+RELEASE, RELEASED = "0.1.1", "0282"
 #: The live Redis must not see a copy's settings: a flag this script turns on would be cached for the real app.
 NOWHERE = "redis://127.0.0.1:1/0"
 #: At most this many projects, plans and strategies are read through the API, the newest first.
@@ -127,6 +134,23 @@ async def check_copy() -> str:
         return str(await db.scalar(text("SELECT version_num FROM alembic_version")))
 
 
+def released_before(start: str) -> Optional[str]:
+    """:data:`RELEASED` for a copy at a later revision than the release's; ``None`` for one at it or before it."""
+    from alembic.config import Config  # noqa: PLC0415
+    from alembic.script import ScriptDirectory  # noqa: PLC0415
+    from alembic.script.revision import RevisionError  # noqa: PLC0415
+    from alembic.util import CommandError  # noqa: PLC0415
+
+    config = Config(str(BACKEND / "alembic.ini"))
+    config.set_main_option("script_location", str(BACKEND / "migrations"))      # wherever this is started from
+    try:
+        earlier = {step.revision for step in ScriptDirectory.from_config(config).iterate_revisions(start, "base")}
+    except (CommandError, RevisionError):
+        raise Problem(f"The copy is at revision {start}, which this version does not have. Rehearse with the version "
+                      "you upgrade to.") from None
+    return RELEASED if RELEASED in earlier - {start} else None
+
+
 async def columns_now() -> Columns:
     async with _session() as db:
         rows = await db.execute(text(
@@ -203,6 +227,17 @@ def _migrate(command: Sequence[str]) -> dict[str, Any]:
     ends = [at for _, at in steps[1:]] + [time.monotonic()]
     took = sorted(((round(end - at, 2), name) for (name, at), end in zip(steps, ends)), reverse=True)
     return {"revisions": len(steps), "slowest": {name: seconds for seconds, name in took[:3]}}
+
+
+async def take_back(back: str) -> dict[str, Any]:
+    """Downgrade the copy to the release's revision. A failure here is the rehearsal's, and says nothing of the upgrade."""
+    try:
+        return await migrate("downgrade", back)
+    except Problem as problem:
+        raise Problem(
+            f"The copy could not be taken back to release {RELEASE} ({back}), so the upgrade was not rehearsed. "
+            f"A backup from before the upgrade can be rehearsed as it is.\n{problem}"
+        ) from None
 
 
 async def verify_audit(before: Optional[dict[str, Any]] = None) -> dict[str, Any]:
@@ -369,6 +404,16 @@ class Rehearsal:
 
     async def run(self) -> None:
         start = await self.step("Check the copy", check_copy())
+        back = released_before(start)
+        if back:
+            sys.stdout.write(
+                f"The copy is at {start}, past release {RELEASE} ({back}). It is taken back to {back} first: what the "
+                "newer version stored is removed from the copy, and the upgrade is rehearsed from there.\n"
+            )
+            sealed = await self.step("Verify the audit trail", verify_audit())
+            await self.step(f"Go back to release {RELEASE} ({back})", take_back(back), tell=True)
+            await self.step("Verify the audit trail", verify_audit(sealed))
+            start = back
         flags = await flags_now()
         columns = await columns_now()
         before: Digest = await self.step("Read every row", digest(columns, sorted(flags)))

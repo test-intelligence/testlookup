@@ -104,7 +104,7 @@ const affectsScope = (request: ApiRequest) =>
 const ACTIVE = new Set(['OPEN', 'IN_PROGRESS'])
 const STATUSES = new Set(['OPEN', 'IN_PROGRESS', 'RESOLVED', 'INVALID'])
 const JIRA_KEY = /^[A-Z][A-Z0-9_]+-[0-9]+$/
-const PATCH_FIELDS = new Set(['resolution_status', 'assignee_user_id', 'owner_team', 'jira_key', 'note'])
+const PATCH_FIELDS = new Set(['resolution_status', 'severity', 'assignee_user_id', 'owner_team', 'jira_key', 'note'])
 
 /** A member the server lets own a defect: a person, active (the W05 owner rule). */
 function eligibleMember(userId: string) {
@@ -140,6 +140,13 @@ function patchDefect(rows: DefectRowFixture[], request: ApiRequest, body: Record
       changed.push('resolution_status')
       statusChanged = true
     }
+  }
+  if ('severity' in patch) {
+    const priorities: Record<string, string> = { CRITICAL: 'P0', HIGH: 'P1', MEDIUM: 'P2', LOW: 'P3' }
+    const severity = patch.severity
+    if (severity !== null && !priorities[severity]) return respond(422, { detail: 'Unknown severity' })
+    if (severity !== row.severity) changed.push('severity')
+    Object.assign(next, { severity, priority: severity === null ? null : priorities[severity] })
   }
   if ('assignee_user_id' in patch) {
     const value = patch.assignee_user_id

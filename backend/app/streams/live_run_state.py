@@ -259,6 +259,7 @@ class RedisLiveRunState:
         pipe = redis.pipeline(transaction=True)
         pipe.hset(key, mapping={
             "status":       "completed",
+            "current_test": "",
             "last_event_at": datetime.now(timezone.utc).isoformat(),
         })
         pipe.expire(key, 3600)
@@ -318,5 +319,10 @@ class RedisLiveRunState:
         all_completed = (result.get("passed", 0) + result.get("failed", 0)
                          + result.get("skipped", 0) + result.get("broken", 0)
                          + result.get("unknown", 0))
-        result["total"] = max(result.get("total", 0), all_completed)
+        # The announced total is a progress estimate only. At completion
+        # count the tests actually received, including unknown outcomes.
+        result["total"] = (
+            all_completed if result.get("status") == "completed"
+            else max(result.get("total", 0), all_completed)
+        )
         return result

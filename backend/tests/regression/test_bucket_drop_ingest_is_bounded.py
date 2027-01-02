@@ -162,6 +162,21 @@ async def test_a_build_inside_the_limits_is_ingested(drop):
 
 
 @pytest.mark.asyncio
+async def test_bucket_drop_distinguishes_suites_and_allure_histories_before_prefetch(drop):
+    for scope in ("one", "two"):
+        drop.objects[f"{PREFIX}allure/{scope}-result.json"] = json.dumps({
+            "name": "example", "status": "passed", "historyId": scope, "uuid": f"attempt-{scope}",
+        }).encode()
+        drop.objects[f"{PREFIX}testng/{scope}.xml"] = (
+            f'<testsuite name="{scope}"><testcase classname="C" name="same"/></testsuite>'
+        ).encode()
+
+    with pytest.raises(_Reached):
+        await drop.run()
+    assert len(set(drop.reached[0])) == 4
+
+
+@pytest.mark.asyncio
 async def test_more_allure_files_than_the_result_cap_refuses_the_build_unread(drop):
     for index in range(6):
         drop.objects[f"{PREFIX}allure/{index}-result.json"] = _allure(f"a{index}")

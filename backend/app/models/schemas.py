@@ -4153,13 +4153,16 @@ class DefectCandidateResponse(BaseModel):
     member_count: int = 0
 
 
+DefectSeverity = Literal["CRITICAL", "HIGH", "MEDIUM", "LOW"]
+
+
 class DefectPromotionRequest(BaseModel):
     """User-editable fields submitted from the promotion modal."""
     title: str
     # A closed set, upper-cased on the way in: the release gate upper-cases
     # before comparing and the P0 count does not, so "critical" blocked a
     # release without counting as a critical defect, and "P0" did neither.
-    severity: Literal["CRITICAL", "HIGH", "MEDIUM", "LOW"] = "HIGH"
+    severity: DefectSeverity = "HIGH"
 
     @field_validator("severity", mode="before")
     @classmethod
@@ -4219,13 +4222,16 @@ class DefectPatchRequest(BaseModel):
     """PATCH /api/v1/projects/{project_id}/defects/{defect_id}.
 
     Only the fields SENT are applied (``model_fields_set``); ``null`` or ``""``
-    clears ``assignee_user_id``, ``owner_team`` and ``jira_key``. No field takes
-    a URL: a Jira link is built by the server from the configured domain, and
+    clears ``assignee_user_id``, ``owner_team`` and ``jira_key``. Only ``null`` clears
+    ``severity``. The server builds Jira links from the configured domain and
     ``extra="forbid"`` makes a client-sent ``jira_url`` a 422, never stored.
     """
     model_config = ConfigDict(extra="forbid")
 
     resolution_status: Optional[str] = Field(None, max_length=20)
+    severity: Optional[DefectSeverity] = Field(
+        None, description="TestLookup severity. Send null to clear it. This leaves Jira priority unchanged."
+    )
     assignee_user_id: Optional[str] = Field(None, max_length=64)
     owner_team: Optional[str] = Field(None, max_length=255)
     jira_key: Optional[str] = Field(None, max_length=50)
@@ -8099,7 +8105,10 @@ class IngestResponse(BaseModel):
     status: str = "accepted"
     run_id: str
     task_id: str
-    total_results: int
+    total_results: int = Field(description=(
+        "Submitted row count for a JSON batch. For an unparsed file, 0 means the count is pending. "
+        "Poll GET /api/v1/ingest/uploads/{task_id} for result.total after processing."
+    ))
 
 
 class UploadStatusResponse(BaseModel):

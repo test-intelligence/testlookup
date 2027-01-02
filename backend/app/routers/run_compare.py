@@ -374,7 +374,20 @@ async def _generate_ai_report(
     if cached:
         return cached
 
+    # Serialize cache misses before recording a generation attempt. Another
+    # request may have finished or queued this report since the cache read.
     user_id = current_user.id
+    cached = await run_compare_ai_service.mark_queued(
+        db,
+        project_id=project_id,
+        left_run_id=left_run_id,
+        right_run_id=right_run_id,
+        suite_name=suite_name,
+        compare_payload=result,
+        created_by_user_id=user_id,
+    )
+    if cached is not None:
+        return cached
     await record_activity(
         None,
         project_id=project_id,
@@ -387,29 +400,24 @@ async def _generate_ai_report(
         context={"kind": "run_comparison"},
     )
     try:
-        return await asyncio.wait_for(
-            run_compare_ai_service.generate_and_save_report(
-                db,
-                project_id=project_id,
-                left_run_id=left_run_id,
-                right_run_id=right_run_id,
-                suite_name=suite_name,
-                compare_payload=result,
-                created_by_user_id=user_id,
-            ),
-            timeout=_AI_REPORT_TIMEOUT_SECONDS,
-        )
+        # Roll back only generation on timeout. Keeping the queued row in
+        # the outer transaction prevents a waiting request from taking over
+        # between rollback and dispatching the background task.
+        async with db.begin_nested():
+            return await asyncio.wait_for(
+                run_compare_ai_service.generate_and_save_report(
+                    db,
+                    project_id=project_id,
+                    left_run_id=left_run_id,
+                    right_run_id=right_run_id,
+                    suite_name=suite_name,
+                    compare_payload=result,
+                    created_by_user_id=user_id,
+                    already_claimed=True,
+                ),
+                timeout=_AI_REPORT_TIMEOUT_SECONDS,
+            )
     except asyncio.TimeoutError:
-        await db.rollback()
-        await run_compare_ai_service.mark_queued(
-            db,
-            project_id=project_id,
-            left_run_id=left_run_id,
-            right_run_id=right_run_id,
-            suite_name=suite_name,
-            compare_payload=result,
-            created_by_user_id=user_id,
-        )
         try:
             from app.worker.tasks import generate_run_compare_report
             generate_run_compare_report.delay(
@@ -419,7 +427,14 @@ async def _generate_ai_report(
                 suite_name=suite_name,
             )
         except Exception as exc:
-            logger.warning("run_compare_report_queue_failed", error=str(exc))
+            # No worker accepted the request. Release the claim so a retry
+            # can start work instead of polling an orphaned queued report.
+            await db.rollback()
+            logger.warning("run_compare_report_queue_failed", error_type=type(exc).__name__)
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="The comparison report could not be queued. Try again.",
+            ) from exc
         return {
             "status": "queued",
             "executive_summary": "",

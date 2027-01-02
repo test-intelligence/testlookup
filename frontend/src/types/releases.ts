@@ -137,6 +137,8 @@ export interface PhaseGateResult {
   phase_name: string
   verdict: string
   blocking_reasons: string[]
+  /** Included when recording or previewing an individual phase gate. */
+  blocking_reasons_display?: string[]
   may_exit: boolean
   recorded: boolean
   scorecard: { evidence_count: number; denominator: number; pass_rate: number | null; measured: boolean } | null
@@ -183,6 +185,8 @@ export interface ReleaseGateEvaluation {
   release_id: string
   verdict: string
   blocking_reasons: string[]
+  /** Readable, capped list. Use the raw array for the full count. */
+  blocking_reasons_display?: string[]
   recorded: boolean
   decision_id: string | null
 }

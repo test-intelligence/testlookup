@@ -79,6 +79,25 @@ async def test_valid_invalid_valid_rows_are_isolated_and_rejection_is_durable():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("sqlstate", ["40P01", "40001"])
+async def test_transaction_conflict_reaches_the_worker_retry_instead_of_rejecting_a_case(sqlstate):
+    from sqlalchemy.exc import OperationalError
+    from app.services import ingestion_pipeline as pipeline
+
+    run = SimpleNamespace(id=uuid.uuid4(), project_id=uuid.uuid4(), framework=None)
+    db = SimpleNamespace(
+        execute=AsyncMock(return_value=_EmptyPrefetch()),
+        begin_nested=MagicMock(side_effect=_Savepoint),
+    )
+    driver_error = RuntimeError("transaction conflict")
+    driver_error.sqlstate = sqlstate
+    with patch.object(pipeline, "_upsert_test_case", side_effect=OperationalError(None, None, driver_error)):
+        with pytest.raises(OperationalError):
+            await pipeline.ingest_test_results(db, run, [{"test_name": "a", "suite_name": "smoke"}])
+    assert not hasattr(run, "ingestion_rejected_tests")
+
+
+@pytest.mark.asyncio
 async def test_rejection_samples_are_bounded():
     from app.services import ingestion_pipeline as pipeline
 

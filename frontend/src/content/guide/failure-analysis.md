@@ -151,10 +151,11 @@ Jira ticket creation needs Jira to be configured and offline mode to be off. A d
 QA engineers, QA leads and administrators get a **⋯ Defect actions** menu on each row (viewers and testers do not):
 
 - **Change status…** — **Open**, **In progress**, **Resolved** or **Invalid**, with an optional note for the activity log. A defect **In progress** still blocks the release gate. Re-opening a defect whose test already has an open one is refused and names it.
+- **Change severity…** lets you choose P0 (Blocker), P1 (High), P2 (Medium) or P3 (Low). Choose **Not set** to clear the severity. A missing severity can leave a release gate unevaluated. This changes TestLookup only. The linked Jira priority stays unchanged.
 - **Assign…** — a person of the project and a **Team**. Service accounts and deactivated users are not offered.
 - **Link Jira issue…** — an issue key such as `ABC-123`; TestLookup builds the link from the configured Jira domain. Once linked the item reads **Change Jira issue…** and offers **Remove link**.
 
-Every change is recorded in the [activity log](/docs/administration#activity-log) and the row updates in place. While offline mode is on (the default) or Jira is not set up, all three still work: a key is saved without a check ("saved locally"), and nothing is sent to Jira. With Jira reachable, a key is checked against Jira before it is saved, and changing the status of a linked defect moves its Jira issue to the matching status (To Do, In Progress or Done); if Jira refuses the move, the status is still saved and a second message says so.
+Every change is recorded in the [activity log](/docs/administration#activity-log) and the row updates in place. While offline mode is on (the default) or Jira is not set up, all four still work: a key is saved without a check ("saved locally"), and nothing is sent to Jira. With Jira reachable, a key is checked against Jira before it is saved, and changing the status of a linked defect moves its Jira issue to the matching status (To Do, In Progress or Done); if Jira refuses the move, the status is still saved and a second message says so.
 
 ## Root cause: deep investigation
 

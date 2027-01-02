@@ -10,7 +10,7 @@ List Active Sessions
 
 
 
-Source: [backend/app/routers/stream.py:346](../../../backend/app/routers/stream.py#L346).
+Source: [backend/app/routers/stream.py:357](../../../backend/app/routers/stream.py#L357).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -141,12 +141,12 @@ Ingest Event Batch
 
 Source: [backend/app/routers/stream.py:220](../../../backend/app/routers/stream.py#L220).
 
-Dependency chain: .
+Dependency chain: `get_db`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-batch: LiveEventBatch, x_session_token: str=Header(..., alias='X-Session-Token')
+batch: LiveEventBatch, x_session_token: str=Header(..., alias='X-Session-Token'), db: AsyncSession=Depends(get_db)
 ```
 
 ### Declared wire contract
@@ -216,7 +216,7 @@ session's project, and the body ``run_id`` must be the session's own. The
 exchanges were already cut and redacted by the model; the store redacts
 them again (idempotent) and never fails the request on a Mongo error.
 
-Source: [backend/app/routers/stream.py:288](../../../backend/app/routers/stream.py#L288).
+Source: [backend/app/routers/stream.py:299](../../../backend/app/routers/stream.py#L299).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_api_key_context`, `get_db`.
 
@@ -309,7 +309,7 @@ can derive ``project_id`` itself) and carry the ``stream:write`` scope.
 The first call for a given ``run_id`` auto-creates a live session;
 subsequent calls reuse it.
 
-Source: [backend/app/routers/stream.py:243](../../../backend/app/routers/stream.py#L243).
+Source: [backend/app/routers/stream.py:260](../../../backend/app/routers/stream.py#L260).
 
 Dependency chain: `get_db`, `get_streaming_api_key_context`.
 
@@ -635,7 +635,7 @@ Sse Stream
 
 
 
-Source: [backend/app/routers/stream.py:451](../../../backend/app/routers/stream.py#L451).
+Source: [backend/app/routers/stream.py:462](../../../backend/app/routers/stream.py#L462).
 
 Dependency chain: `sse_bearer_token`.
 

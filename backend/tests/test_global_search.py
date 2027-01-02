@@ -171,6 +171,71 @@ class TestEntityAdapterRegistry:
             assert callable(adapter), f"Adapter {name} is not callable"
 
 
+@pytest.fixture
+async def local_defect():
+    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+
+    from app.models.postgres import Defect, Project
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Project.metadata.create_all, tables=[Project.__table__, Defect.__table__])
+        async with AsyncSession(engine) as db:
+            project = Project(id=uuid.uuid4(), name="Search", slug="search")
+            defect = Defect(
+                project_id=project.id, title="Checkout failed", failure_category="PRODUCT_BUG",
+                description="Double charge on retry", component="Payments",
+            )
+            db.add_all([project, defect])
+            await db.flush()
+            yield db, defect
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("query", "ticket", "reason"),
+    [
+        ("CHECKOUT", None, "Matched defect title"),
+        ("double charge", None, "Matched defect description"),
+        ("payments", None, "Matched defect component"),
+        ("ops-42", "OPS-42", "Matched Jira ticket ID"),
+        ("checkout", "OPS-42", "Matched defect title"),
+    ],
+    ids=["title", "description", "component", "jira", "jira-title"],
+)
+async def test_search_defects_matches_each_field(local_defect, query, ticket, reason):
+    """Exercise the adapter's predicate and result formatting together (#1106)."""
+    from app.services.global_search_service import _search_defects
+
+    db, defect = local_defect
+    defect.jira_ticket_id = ticket
+    hits = await _search_defects(db, query, None, None)
+    assert [item["entity_id"] for item in hits] == [str(defect.id)]
+    assert hits[0]["title"] == ("OPS-42: Checkout failed" if ticket else "Checkout failed")
+    assert hits[0]["match_reasons"] == [reason]
+
+
+@pytest.mark.asyncio
+async def test_search_defects_frontend_fixture_matches_adapter(local_defect):
+    """The hermetic Playwright response must match the real defect search (#1106)."""
+    import json
+    from pathlib import Path
+
+    from app.services.global_search_service import global_search
+
+    fixture = Path(__file__).resolve().parents[2] / "frontend/tests/fixtures/search-defect.json"
+    db, _ = local_defect
+    result = await global_search(db, "CHECKOUT", entity_types={"defect"})
+    assert result["entity_counts"] == {"defect": 1}
+    [item] = result["items"]
+    item.pop("entity_id")
+    item.pop("project_id")
+    assert json.loads(fixture.read_text(encoding="utf-8")) == {"query": result["query"], "items": [item]}
+
+
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 # GS-5: Navigation URL Format
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

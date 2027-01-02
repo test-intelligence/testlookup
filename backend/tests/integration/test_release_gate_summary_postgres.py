@@ -21,7 +21,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import event, text
+from sqlalchemy import event, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 pytest.importorskip("asyncpg")
@@ -248,3 +248,53 @@ async def test_the_release_form_names_tests_from_its_own_project(world):
             f"checkout-e2e::{tag}-pay is FAILED", f"x::{tag}-ghost is FAILED", "open defect",
         ])
     assert out == ["test_pay (checkout-e2e) is FAILED", f"x::{tag}-ghost is FAILED", "open defect"]
+
+
+@pytest.mark.parametrize("phase", [False, True], ids=["release", "phase"])
+@pytest.mark.parametrize("record", [False, True], ids=["preview", "record"])
+async def test_post_gate_evaluate_resolves_fingerprints_in_the_release_project(phase, record):
+    """#1105: previews have no stored snapshot to look up after the POST."""
+    from app.models.postgres import (
+        ProjectMember, ReleaseGateDecision, ReleasePhase, ReleaseTestRunLink, TestRun, UserRole,
+    )
+    from tests.integration.defect_w06_world import defect_world
+
+    async with defect_world() as w:
+        fingerprint = "64607f64368e3519"
+        phase_id = uuid.uuid4()
+        async with w.sessions.begin() as db:
+            lead = await w.user(db, role=UserRole.QA_LEAD.value)
+            db.add(ProjectMember(project_id=w.P, user_id=lead, role=UserRole.QA_LEAD.value))
+            db.add(ReleasePhase(id=phase_id, release_id=w.R, name="QA", order_index=0))
+            run = await db.get(TestRun, w.run_r)
+            run.total_tests, run.passed_tests = 6, 5
+            db.add(ReleaseTestRunLink(
+                release_id=w.R, test_run_id=w.run_r, phase_id=phase_id, is_primary=True,
+            ))
+            await w.case(db, test_name="test_fail_1", suite_name="Rel6Cond", test_fingerprint=fingerprint)
+            for i in range(5):
+                await w.case(db, test_name=f"test_pass_{i}", suite_name="Rel6Cond", status="PASSED")
+
+            # Without the project filter, max(test_name) would select this other project's name.
+            foreign = TestRun(project_id=w.Q, build_number=f"foreign-{w.tag}", status="FAILED")
+            db.add(foreign)
+            await db.flush()
+            await w.case(db, foreign.id, test_name="zzz_foreign", test_fingerprint=fingerprint)
+
+        path = f"/api/v1/releases/{w.R}" + (f"/phases/{phase_id}" if phase else "")
+        response = await w.client.post(
+            f"{path}/gate/evaluate", params={"record": record}, json={}, headers=w.jwt(lead)
+        )
+        assert response.status_code == 200, response.text
+        body = response.json()
+        raw = [f"Rel6Cond::{fingerprint} is FAILED"]
+        assert (body["verdict"], body["recorded"], body["blocking_reasons"]) == ("NO_GO", record, raw)
+        assert body["blocking_reasons_display"] == ["test_fail_1 (Rel6Cond) is FAILED"]
+
+        async with w.sessions() as db:
+            decisions = (await db.scalars(
+                select(ReleaseGateDecision).where(ReleaseGateDecision.release_id == w.R)
+            )).all()
+            assert [(d.phase_id, d.blocking_reasons) for d in decisions] == (
+                [(phase_id if phase else None, raw)] if record else []
+            )

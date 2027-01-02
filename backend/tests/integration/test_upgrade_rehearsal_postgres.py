@@ -7,6 +7,10 @@ period, and two never run), 12 requirement links, 6 strategies and a sealed audi
 the whole upgrade path is safe and the copy is removed afterwards; and each thing that must stop it does: a database
 that is not a copy, a copy in use, an audit trail that was changed, and an upgrade that changes an older row.
 
+An installation that follows ``main`` is already past 0282 when it is rehearsed. Its copy holds tables and rows of the
+newer version, which the rehearsal would take for older rows that changed. Proven: such a copy is taken back to
+0282 first and then passes every step, whether the newer version was only installed or was in use.
+
 Databases created here are dropped here. Requires ``TESTLOOKUP_POSTGRES_TEST_DSN``; skips otherwise.
 """
 from __future__ import annotations
@@ -104,6 +108,36 @@ async def _rehearse(server: URL, name: str, tmp_path: Path, *more: str) -> tuple
     return result.returncode, result.stdout + result.stderr, found
 
 
+async def _as_this_version(server: URL, name: str, *, in_use: bool = False) -> None:
+    """Make the copy what an installation of this version holds: upgraded and, with ``in_use``, the older data
+    brought in and every new feature on."""
+    env = {**os.environ, "DATABASE_URL": server.set(database=name).render_as_string(hide_password=False), "PYTHONUTF8": "1"}
+    commands = [[sys.executable, "-m", "alembic", "upgrade", "head"]]
+    if in_use:
+        commands.append([sys.executable, "-c", _USE_IT, str(BACKEND / "scripts")])
+    for command in commands:
+        result = await asyncio.to_thread(subprocess.run, command, cwd=BACKEND, capture_output=True, text=True,
+                                         encoding="utf-8", timeout=600, env=env)
+        assert result.returncode == 0, result.stdout + result.stderr
+
+
+_USE_IT = """
+import asyncio, sys
+sys.path.insert(0, sys.argv[1])
+import rehearse_upgrade as rehearsal
+
+rehearsal.prepare(None)
+
+async def use():
+    brought = await rehearsal.bring_in()
+    assert brought["requirements"]["written"] == 12, brought
+    assert len(await rehearsal._switch(True, rehearsal.NEW_FEATURES)) >= 6
+    await rehearsal._disconnect()
+
+asyncio.run(use())
+"""
+
+
 def _found(report: dict[str, Any], step: str) -> Any:
     return next(entry["found"] for entry in report["steps"] if entry["step"] == step)
 
@@ -115,6 +149,8 @@ async def test_an_upgrade_from_0_1_1_passes_every_step_and_the_copy_is_removed(s
 
     assert code == 0, said
     assert report["ok"] and all(entry["ok"] for entry in report["steps"]), said
+    assert "taken back" not in said                                    # a copy at the release starts where it is
+    assert [entry["step"] for entry in report["steps"]][:3] == ["Check the copy", "Read every row", "Verify the audit trail"]
     assert _found(report, "Upgrade from 0282")["revisions"] >= 31
     assert _found(report, "Count what is waiting") == {
         "test_plan_runs": {"total": 10, "waiting": 8}, "test_plan_history": {"total": 10, "waiting": 10},
@@ -130,6 +166,60 @@ async def test_an_upgrade_from_0_1_1_passes_every_step_and_the_copy_is_removed(s
     assert "The upgrade is safe on this copy." in said
     assert "The copy was removed." in said
     assert not await _exists(server, name)
+
+
+@pytest.mark.parametrize("in_use", [False, True], ids=["only installed", "in use"])
+async def test_a_copy_of_an_installation_past_the_release_is_taken_back_first_and_passes(
+    server: URL, make, tmp_path: Path, in_use: bool,
+):
+    """Before, the rows of the newer version's own tables were taken for older rows that the upgrade changed."""
+    name = await make()
+    await _as_this_version(server, name, in_use=in_use)
+    db = await _connect(server.set(database=name))
+    try:
+        at = await db.fetchval("SELECT version_num FROM alembic_version")
+        assert at > "0282"
+        assert bool(await db.fetchval("SELECT count(*) FROM test_plan_runs")) is in_use
+    finally:
+        await db.close()
+
+    code, said, report = await _rehearse(server, name, tmp_path, "--drop")
+
+    assert code == 0, said
+    assert report["ok"] and all(entry["ok"] for entry in report["steps"]), said
+    assert f"The copy is at {at}, past release 0.1.1 (0282). It is taken back to 0282 first" in said
+    steps = [entry["step"] for entry in report["steps"]]
+    back = steps.index("Go back to release 0.1.1 (0282)")
+    assert steps[:back] == ["Check the copy", "Verify the audit trail"]          # sealed rows are checked before and
+    assert steps[back + 1:back + 3] == ["Verify the audit trail", "Read every row"]   # after, then the rows are read
+    assert _found(report, "Go back to release 0.1.1 (0282)")["revisions"] >= 31
+    assert _found(report, "Upgrade from 0282")["revisions"] >= 31
+    assert _found(report, "Count what is waiting") == {                  # what release 0.1.1 left, as on its own copy
+        "test_plan_runs": {"total": 10, "waiting": 8}, "test_plan_history": {"total": 10, "waiting": 10},
+        "test_strategy_history": {"total": 6, "waiting": 6}, "requirements": {"total": 12, "waiting": 12},
+    }
+    assert _found(report, "Compare old and new")["differences"] == 0
+    assert "The upgrade is safe on this copy." in said and "The copy was removed." in said
+    assert not await _exists(server, name)
+
+
+async def test_a_copy_that_cannot_be_taken_back_is_said_as_that_and_nothing_is_rehearsed(
+    server: URL, make, tmp_path: Path,
+):
+    name = await make()
+    await _as_this_version(server, name)
+    await _change(server, name, "CREATE TABLE in_the_way (run_id uuid REFERENCES test_plan_runs (id))")
+
+    code, said, report = await _rehearse(server, name, tmp_path)
+
+    assert code == 1
+    assert report["problem"].startswith(
+        "The copy could not be taken back to release 0.1.1 (0282), so the upgrade was not rehearsed. "
+        "A backup from before the upgrade can be rehearsed as it is.\nalembic downgrade 0282 failed:"
+    )
+    assert "in_the_way" in report["problem"]
+    assert [entry["step"] for entry in report["steps"] if not entry["ok"]] == ["Go back to release 0.1.1 (0282)"]
+    assert "Read every row" not in said and "Upgrade from" not in said
 
 
 async def test_a_database_that_is_not_a_copy_is_refused_untouched(server: URL, make, tmp_path: Path):

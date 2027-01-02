@@ -15944,7 +15944,7 @@
       },
       "DefectPatchRequest": {
         "additionalProperties": false,
-        "description": "PATCH /api/v1/projects/{project_id}/defects/{defect_id}.\n\nOnly the fields SENT are applied (``model_fields_set``); ``null`` or ``\"\"``\nclears ``assignee_user_id``, ``owner_team`` and ``jira_key``. No field takes\na URL: a Jira link is built by the server from the configured domain, and\n``extra=\"forbid\"`` makes a client-sent ``jira_url`` a 422, never stored.",
+        "description": "PATCH /api/v1/projects/{project_id}/defects/{defect_id}.\n\nOnly the fields SENT are applied (``model_fields_set``); ``null`` or ``\"\"``\nclears ``assignee_user_id``, ``owner_team`` and ``jira_key``. Only ``null`` clears\n``severity``. The server builds Jira links from the configured domain and\n``extra=\"forbid\"`` makes a client-sent ``jira_url`` a 422, never stored.",
         "properties": {
           "assignee_user_id": {
             "anyOf": [
@@ -16005,6 +16005,24 @@
               }
             ],
             "title": "Resolution Status"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "CRITICAL",
+                  "HIGH",
+                  "MEDIUM",
+                  "LOW"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "TestLookup severity. Send null to clear it. This leaves Jira priority unchanged.",
+            "title": "Severity"
           }
         },
         "title": "DefectPatchRequest",
@@ -25689,6 +25707,7 @@
             "type": "string"
           },
           "total_results": {
+            "description": "Submitted row count for a JSON batch. For an unparsed file, 0 means the count is pending. Poll GET /api/v1/ingest/uploads/{task_id} for result.total after processing.",
             "title": "Total Results",
             "type": "integer"
           }
@@ -88848,7 +88867,7 @@
     },
     "/api/v1/ingest": {
       "post": {
-        "description": "Accept a JSON batch of test results and queue for async processing.\n\nThe batch is dispatched to a Celery worker which creates the TestRun,\nupserts test cases, runs post-ingestion tagging, and triggers the\nAI analysis pipeline.",
+        "description": "Accept a JSON batch of test results and queue for async processing.\n\nFor direct submissions, limit each ``run_context.env`` value to 200\ncharacters. Longer values are refused with HTTP 422. If ``executed_at``\nis more than 365 days old, the receipt includes ``result.executed_at_warning``.\n\nThe batch is dispatched to a Celery worker which creates the TestRun,\nupserts test cases, runs post-ingestion tagging, and triggers the\nAI analysis pipeline.",
         "operationId": "ingest_batch_api_v1_ingest_post",
         "parameters": [
           {
@@ -88959,7 +88978,7 @@
     },
     "/api/v1/ingest/file": {
       "post": {
-        "description": "Upload a test result file for async parsing and ingestion.\n\nSupported formats: ``junit`` | ``testng`` | ``allure`` | ``cypress`` |\n``playwright`` | ``pytest`` | ``robot`` | ``cucumber`` | ``nunit`` |\n``trx`` | ``xunit``. Use\n``format=auto`` (default) for content-based detection.\nThe Cypress and Playwright parsers are gated behind the ``cypress_ingest``\nand ``playwright_ingest`` feature flags respectively — 503 is returned if\na disabled format is requested.",
+        "description": "Upload a test result file for async parsing and ingestion.\n\nAt acceptance ``total_results`` is 0 because parsing is pending. Read\n``result.total`` on the completed upload receipt for the stored count.\nIf a supplied ``executed_at`` is more than 365 days old, the new run\nuses the upload time and the receipt includes ``result.executed_at_warning``.\n\nSupported formats: ``junit`` | ``testng`` | ``allure`` | ``cypress`` |\n``playwright`` | ``pytest`` | ``robot`` | ``cucumber`` | ``nunit`` |\n``trx`` | ``xunit``. Use\n``format=auto`` (default) for content-based detection.\nThe Cypress and Playwright parsers are gated behind the ``cypress_ingest``\nand ``playwright_ingest`` feature flags respectively — 503 is returned if\na disabled format is requested.",
         "operationId": "ingest_file_api_v1_ingest_file_post",
         "parameters": [
           {
@@ -100663,7 +100682,7 @@
     },
     "/api/v1/projects/{project_id}/defects/{defect_id}": {
       "patch": {
-        "description": "Triage a defect: status, assignee, owner team, Jira link (DEF-01). QA_ENGINEER+.\n\nOnly the fields SENT change. Each step's failure leaves nothing written:\nthe Jira lookup (online only) runs with the request's connection handed\nback and BEFORE any write; the writes and their ledger rows commit\ntogether; the Jira status write-back runs after the commit and never\nundoes it.",
+        "description": "Update defect status, severity, assignee, owner team or Jira link (DEF-01). QA_ENGINEER+.\n\nSeverity changes apply only in TestLookup. Send ``null`` to clear the severity.\n\nOnly the fields SENT change. Each step's failure leaves nothing written:\nthe Jira lookup (online only) runs with the request's connection handed\nback and BEFORE any write; the writes and their ledger rows commit\ntogether; the Jira status write-back runs after the commit and never\nundoes it.",
         "operationId": "update_defect_api_v1_projects__project_id__defects__defect_id__patch",
         "parameters": [
           {
@@ -111196,7 +111215,7 @@
     },
     "/api/v1/releases/{release_id}/gate/evaluate": {
       "post": {
-        "description": "Evaluate the gate and, by default, record the verdict.\n\nQA_LEAD, not plain membership. Recording appends to an append-only audit\ntrail that a release decision is later justified by, so it is a privileged\nwrite even though it computes rather than edits.\n\nThe router owns the commit, per the repo's transaction-boundary rule, so the\ndemote of the previous verdict and the insert of the new one land as one\nunit of work — a failure cannot leave a release with two current verdicts or\nnone.",
+        "description": "Evaluate the gate and, by default, record the verdict.\n\nBoth previews and recorded evaluations keep the full ``blocking_reasons``\nlist. When blockers exist, ``blocking_reasons_display`` gives the first\n200 reasons with test names where the project can resolve them.\n\nQA_LEAD, not plain membership. Recording appends to an append-only audit\ntrail that a release decision is later justified by, so it is a privileged\nwrite even though it computes rather than edits.\n\nThe router owns the commit, per the repo's transaction-boundary rule, so the\ndemote of the previous verdict and the insert of the new one land as one\nunit of work — a failure cannot leave a release with two current verdicts or\nnone.",
         "operationId": "evaluate_release_gate_api_v1_releases__release_id__gate_evaluate_post",
         "parameters": [
           {
@@ -112056,7 +112075,7 @@
     },
     "/api/v1/releases/{release_id}/phases/{phase_id}/gate/evaluate": {
       "post": {
-        "description": "Evaluate ONE phase and, by default, record the verdict.\n\n``record=false`` previews without appending. The history is the point of\nthat table, so writing to it is a deliberate act rather than a side effect\nof looking — which is also why the read endpoint above never records.",
+        "description": "Evaluate ONE phase and, by default, record the verdict.\n\nBoth previews and recorded evaluations keep the full ``blocking_reasons``\nlist. When blockers exist, ``blocking_reasons_display`` gives the first\n200 reasons with test names where the project can resolve them.\n\n``record=false`` previews without appending. The history is the point of\nthat table, so writing to it is a deliberate act rather than a side effect\nof looking — which is also why the read endpoint above never records.",
         "operationId": "evaluate_release_phase_gate_api_v1_releases__release_id__phases__phase_id__gate_evaluate_post",
         "parameters": [
           {
@@ -139901,7 +139920,7 @@
     },
     "/api/v1/test-management/suites/{suite_name}/cases": {
       "get": {
-        "description": "Paginated test cases for a suite, merging automation runs +\nmanaged cases. Returns ``{items, total, page, pages, size}``.\n\nSuite-match semantics: per-row ``tc.suite_name`` OR run-level\n``tr.primary_suite_name`` — both contribute, so a SDK that stamps\nthe Java class as the per-row name but ``testlookup.suite`` at the\nrun level still surfaces the case under the run-level suite.",
+        "description": "Paginated test cases for a suite, merging automation runs +\nmanaged cases. Returns ``{items, total, page, pages, size}``.\n\nEach automated test belongs to one suite, as in the suite catalogue.\nAn explicit live session label takes precedence. Otherwise the test's\nown suite wins, with the run label as a fallback for missing suites.",
         "operationId": "get_suite_test_cases_api_v1_test_management_suites__suite_name__cases_get",
         "parameters": [
           {

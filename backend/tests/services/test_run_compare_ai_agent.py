@@ -62,7 +62,7 @@ async def test_deterministic_persistence_does_not_construct_llm_agent(monkeypatc
 
     row = SimpleNamespace()
     db = SimpleNamespace(flush=AsyncMock())
-    monkeypatch.setattr(service, "mark_queued", AsyncMock())
+    monkeypatch.setattr(service, "mark_queued", AsyncMock(return_value=None))
     monkeypatch.setattr(service, "_get_row", AsyncMock(return_value=row))
     monkeypatch.setattr(
         service,
@@ -104,7 +104,7 @@ async def test_service_hard_cap_uses_fallback_before_constructing_agent(monkeypa
 
     row = SimpleNamespace()
     db = SimpleNamespace(flush=AsyncMock())
-    monkeypatch.setattr(service, "mark_queued", AsyncMock())
+    monkeypatch.setattr(service, "mark_queued", AsyncMock(return_value=None))
     monkeypatch.setattr(service, "_get_row", AsyncMock(return_value=row))
     monkeypatch.setattr(
         llm_cost_budget,

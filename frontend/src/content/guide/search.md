@@ -4,7 +4,7 @@ Finding a run, a test, a defect or a release you have seen before.
 
 ## Global search
 
-Type in the search box in the top bar and press Enter (or press `/` anywhere to jump to it). Results open on the **Search** page (`/search`), where you can refine the query. It matches test names, suites, error messages, build numbers, branches, jobs, Jira IDs and release names.
+Type in the search box in the top bar and press Enter (or press `/` anywhere to jump to it). Results open on the **Search** page (`/search`), where you can refine the query. It matches test names, suites, error messages, build numbers, branches, jobs and release names. Search for a defect by title, description, component or Jira ID. Defects without a Jira link are searchable too.
 
 The **Entity scope** chips narrow the results to one kind: **All**, **Tests**, **Runs**, **Suites**, **Defects**, **Flaky** or **Releases**, each with its count. With a query on **All**, each count is that kind's matches. Otherwise it is the kind's total, except **Flaky**: flaky tests are found from their run history (5 or more runs, 10–90 % failing), so there is no stored total and the chip shows no number. The query, mode and scope are in the page address, so you can share a search.
 
