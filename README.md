@@ -5,6 +5,10 @@
   </picture>
 </p>
 
+<p align="center">
+  <b>Know why your software tests fail. Know when your release is ready.</b>
+</p>
+
 # TestLookup — self-hosted test reporting and test management
 
 TestLookup is an open-source test intelligence platform for QA and development teams. It collects test results from GitHub Actions, GitLab CI, Jenkins and other CI/CD pipelines, groups related failures, detects flaky tests and shows which tests or defects block a release.
@@ -40,7 +44,7 @@ Keep your existing test runners. Upload JUnit XML, pytest, Playwright, Cypress, 
 | --- | --- |
 | Did one outage cause many failures? | [Compare runs](https://github.com/test-intelligence/testlookup/wiki/Runs) and inspect [failure clusters](https://github.com/test-intelligence/testlookup/wiki/Failure-Triage) using error signatures and test history. |
 | Is a test flaky or a new regression? | [Review retries, pass/fail history and quarantine decisions](https://github.com/test-intelligence/testlookup/wiki/Flaky-Tests). |
-| Can this build ship? | [Check the release gate](https://github.com/test-intelligence/testlookup/wiki/Release-Gates) for blocking tests, open defects and missing evidence. |
+| Is this release ready? | [Check the release gate](https://github.com/test-intelligence/testlookup/wiki/Release-Gates) for blocking tests, open defects and missing evidence. |
 | How do I manage manual and automated tests together? | [Link test cases to requirements](https://github.com/test-intelligence/testlookup/wiki/Test-Management) and [track test plan runs](https://github.com/test-intelligence/testlookup/wiki/Test-Plans). |
 | How do I publish CI results? | [Use GitHub Actions, GitLab CI or Jenkins](https://github.com/test-intelligence/testlookup/wiki/CI-CD), the [CLI](cli/README.md) or the [REST API](docs/api/README.md). |
 | Can my AI assistant investigate a build? | [Connect ChatGPT, Claude or Codex](user-guide/assistant-connectors.md) through the [Model Context Protocol (MCP) server](mcp/README.md) with project-scoped permissions. |
