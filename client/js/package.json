@@ -1,7 +1,14 @@
 {
   "name": "testlookup-reporter",
   "version": "1.0.0",
-  "description": "TestLookup — JavaScript/TypeScript client SDK for live test execution streaming",
+  "description": "Stream JavaScript and TypeScript test results to TestLookup from Jest, Mocha, Playwright, Vitest, Cypress and Cucumber",
+  "homepage": "https://testlookup.app/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/test-intelligence/testlookup.git",
+    "directory": "client/js"
+  },
+  "bugs": "https://github.com/test-intelligence/testlookup/issues",
   "main": "dist/testlookup-reporter.js",
   "types": "dist/testlookup-reporter.d.ts",
   "exports": {

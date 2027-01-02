@@ -539,6 +539,17 @@ class TestCiYmlIsWiredToThePolicy:
         assert "github.run_attempt" in artifact["with"]["name"]
         assert "e2e-regression" in _needs_of("build-images")
 
+    def test_running_server_job_runs_the_folder_that_the_unit_run_leaves_out(self):
+        # backend/tests/conftest.py ignores this folder, so no other job would notice if this one stopped running it.
+        job = JOBS["backend-running-server"]
+        assert "continue-on-error" not in job
+        run = next(s for s in job["steps"] if "pytest" in s.get("run", ""))
+        assert "if" not in run and "continue-on-error" not in run
+        assert "-c tests/running_server/pytest.ini tests/running_server " in run["run"]
+        assert "||" not in run["run"] and " -k " not in run["run"] and "--ignore" not in run["run"]
+        assert run["env"]["TESTLOOKUP_TEST_SERVER"] == "http://127.0.0.1:8000"
+        assert "backend-running-server" in _needs_of("build-images")
+
     @pytest.mark.parametrize("job", REQUIRED)
     def test_each_required_job_is_gated_by_exactly_the_policy_condition(self, job):
         assert _needs_of(job) == [ci_policy.CLASSIFIER_JOB]

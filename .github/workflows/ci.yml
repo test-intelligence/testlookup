@@ -159,6 +159,7 @@ jobs:
         frontend-test,
         visual-regression,
         e2e-regression,
+        backend-running-server,
         security-deps,
       ]
     if: ${{ always() }}
@@ -1764,6 +1765,155 @@ jobs:
           retention-days: 90
 
   # ─────────────────────────────────────────────────────────────
+  # JOB 1b: The API as a caller sees it
+  # The jobs above start the application inside the test process. This one
+  # starts gunicorn and a Celery worker from the checkout and asks them only
+  # over HTTP: who may read and change what, whether every view of a run tells
+  # the same counts, live runs, receipts and report formats.
+  # ─────────────────────────────────────────────────────────────
+  backend-running-server:
+    name: Backend — API tests on a running server
+    runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.full != 'false' }}
+    timeout-minutes: 40
+
+    # Mirror, not Docker Hub: see backend-test's services.
+    services:
+      postgres:
+        image: mirror.gcr.io/library/postgres:16-alpine
+        env:
+          POSTGRES_DB: testlookup_test
+          POSTGRES_USER: testlookup_user
+          POSTGRES_PASSWORD: test_password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      mongo:
+        image: mirror.gcr.io/library/mongo:7
+        ports: ["27017:27017"]
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'quit(db.runCommand({ ping: 1 }).ok ? 0 : 1)'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: mirror.gcr.io/valkey/valkey:8.1-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      # Test-only root credentials; /tmp/vgw exists in the image.
+      s3:
+        image: ghcr.io/versity/versitygw:v1.12.0
+        env:
+          VGW_BACKEND: posix
+          VGW_BACKEND_ARG: /tmp/vgw
+          ROOT_ACCESS_KEY: ci-s3-root
+          ROOT_SECRET_KEY: ci-s3-root-secret-test-only
+          VGW_PORT: ":9000"
+          VGW_HEALTH: /health
+        ports: ["9000:9000"]
+        options: >-
+          --health-cmd "wget -q -O /dev/null http://127.0.0.1:9000/health"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+
+    defaults:
+      run:
+        working-directory: ./backend
+
+    env:
+      APP_ENV: development
+      # The tests sign in through /auth/dev-login, which only a development server offers.
+      DEV_AUTO_LOGIN_ENABLED: "true"
+      AI_OFFLINE_MODE: "true"
+      APP_SECRET_KEY: test-secret-key-for-ci
+      JWT_SECRET_KEY: test-jwt-key-for-ci
+      WEBHOOK_SECRET: test-webhook-secret-for-ci
+      DATABASE_URL: postgresql+asyncpg://testlookup_user:test_password@localhost:5432/testlookup_test
+      MONGO_URI: mongodb://localhost:27017
+      REDIS_URL: redis://localhost:6379/0
+      CELERY_BROKER_URL: redis://localhost:6379/0
+      CELERY_RESULT_BACKEND: redis://localhost:6379/1
+      MINIO_ENDPOINT: localhost:9000
+      MINIO_ACCESS_KEY: ci-s3-root
+      MINIO_SECRET_KEY: ci-s3-root-secret-test-only
+      MINIO_USE_SSL: "false"
+      LIVE_INGEST_SHARD_COUNT: "8"
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: backend/requirements-lock.txt
+
+      - name: Install backend dependencies
+        run: pip install --require-hashes -r requirements-lock.txt
+
+      - name: Create the buckets and the tables
+        run: |
+          python scripts/s3_setup.py
+          alembic upgrade head
+
+      - name: Start the API and the worker
+        run: |
+          set -euo pipefail
+          logs="$RUNNER_TEMP/running-server"
+          mkdir -p "$logs/prometheus"
+          export PROMETHEUS_MULTIPROC_DIR="$logs/prometheus"
+          queues=default,critical,ingestion,ai_analysis
+          for shard in $(seq 0 $((LIVE_INGEST_SHARD_COUNT - 1))); do
+            queues="$queues,ingestion.shard.$shard"
+          done
+          PG_PROCESS_ROLE=api nohup gunicorn -c gunicorn_conf.py app.main:app > "$logs/api.log" 2>&1 &
+          PG_PROCESS_ROLE=worker PG_PROCESSES_PER_POD=4 PG_POOL_SIZE=1 PG_MAX_OVERFLOW=1 \
+            nohup celery -A app.worker.celery_app worker --loglevel=info --concurrency=4 -Q "$queues" \
+            > "$logs/worker.log" 2>&1 &
+          for _ in $(seq 60); do
+            if curl -fsS -o /dev/null http://127.0.0.1:8000/health/ready && grep -q "ready\." "$logs/worker.log"; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::The API or the worker was not ready within two minutes."
+          exit 1
+
+      - name: Run the tests
+        env:
+          TESTLOOKUP_TEST_SERVER: http://127.0.0.1:8000
+        run: |
+          pytest -c tests/running_server/pytest.ini tests/running_server -v \
+            --tb=short --durations=15 --junit-xml=running-server-results.xml
+
+      - name: Show the end of the server logs
+        if: failure()
+        run: tail -n 150 "$RUNNER_TEMP"/running-server/*.log
+
+      - name: Upload test results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: backend-running-server-results-${{ github.run_attempt }}
+          path: |
+            backend/running-server-results.xml
+            ${{ runner.temp }}/running-server/*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ─────────────────────────────────────────────────────────────
   # JOB 2: Frontend tests and type check
   # ─────────────────────────────────────────────────────────────
   frontend-test:
@@ -2483,6 +2633,7 @@ jobs:
         release-runner-test,
         backend-test,
         postgres-integration,
+        backend-running-server,
         frontend-test,
         mcp-test,
         k8s-image-pin-check,
