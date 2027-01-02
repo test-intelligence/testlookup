@@ -40,6 +40,7 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 
 ### Fixed
 
+- AI analysis: a pipeline that starts on a run while a shadow investigation of that run finishes no longer fails with a database deadlock (2027-01-02, `fix/investigation-finalize-lock-order`). Both needed the run and the project's agent settings and locked them in opposite orders, so PostgreSQL ended one of them and the run was left without its analysis until a retry. Both now lock the settings first.
 - Test management: paging through a suite's cases shows every test and authored case exactly once (2027-01-02, `claude/happy-fermat-h3dca5`). `GET /api/v1/test-management/suites/{suite_name}/cases` sorted by time alone, and the tests of one run share their time, so small pages repeated some tests and never showed others. In a suite with both automated tests and authored cases, each page also dropped the rows that did not fit. Both kinds now share one fixed order, newest run first; an authored case that never ran is placed by its creation date. `total` was right and is unchanged. Test: `backend/tests/integration/test_suite_cases_paging_postgres.py`.
 - Concurrent uploads keep all valid rows and allocate distinct build numbers. Workers retry transaction conflicts. (#1109, #1120)
 - Reports retain nested JUnit cases, .NET display names and distinct tests with matching names. Missing JUnit durations stay unknown. A failed Cucumber hook fails the scenario, and Playwright expected failures use the reporter's expected status. (#1110–#1114, #1131)

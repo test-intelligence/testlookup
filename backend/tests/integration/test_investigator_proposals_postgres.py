@@ -16,6 +16,7 @@ transaction and commits once. Pinned here with real SQL (the unique key, the
   with an OPEN defect → no proposal; a fingerprint the sanitizer would rewrite
   (an all-digit 16-character id) → skipped and logged; a reused key with another
   payload → skipped, the run still completes;
+* a pipeline that starts on the run while its investigation finishes → both land, no deadlock;
 * ``_gather_bundle``'s ONE suite-owner statement (the project's owners of the
   failing suites only).
 
@@ -26,6 +27,7 @@ Requires ``TESTLOOKUP_POSTGRES_TEST_DSN`` migrated to head.
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import uuid
 from types import SimpleNamespace
@@ -437,3 +439,55 @@ async def test_gather_bundle_reads_the_projects_owners_of_the_failing_suites(wor
 
     assert {f["suite_name"] for f in bundle["failures"]} == {SUITE, "payments", "billing"}
     assert bundle["suite_owners"] == {SUITE: str(w.owner)}
+
+
+async def _waits_for_the_authority_lock(w, finishing: asyncio.Task) -> None:
+    """Return once ``finishing`` is queued behind the project's authority lock."""
+    from app.services.agent_authority_lock import project_agent_authority_lock_key
+
+    waiting = text(
+        "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted "
+        "AND ((classid::bigint << 32) | objid::bigint) = hashtextextended(:key, 0)"
+    )
+    for _ in range(200):
+        if finishing.done():
+            finishing.result()
+            pytest.fail("the investigation finished without the project's authority lock")
+        async with w.sessions() as db:
+            if await db.scalar(waiting, {"key": project_agent_authority_lock_key(w.P)}):
+                return
+        await asyncio.sleep(0.05)
+    pytest.fail("the investigation never waited for the project's authority lock")
+
+
+async def test_a_pipeline_that_starts_while_an_investigation_finishes_is_no_deadlock(world):
+    """Both need the run and the project's authority lock; they must take them in one order.
+
+    ``_create_pipeline_run`` holds the authority lock when its insert locks the run.
+    """
+    from app.models.postgres import AgentConfig, AgentInvestigation, AgentPipelineRun
+    from app.services.agent_authority_lock import lock_agent_authority_snapshot
+
+    w = world
+    inv_id, pipeline_id = await _investigation(w, "shadow")
+    started = uuid.uuid4()
+    async with w.sessions() as db:
+        await lock_agent_authority_snapshot(db, w.P)
+        finishing = asyncio.create_task(_finalize(w, inv_id, pipeline_id, {"primary_cause": "unknown"}))
+        try:
+            await _waits_for_the_authority_lock(w, finishing)
+            db.add(AgentPipelineRun(id=started, test_run_id=w.run_p, workflow_type="deep", status="running"))
+            await db.commit()
+        except BaseException:
+            await db.rollback()
+            await asyncio.gather(finishing, return_exceptions=True)
+            raise
+    await asyncio.wait_for(finishing, 30)
+
+    async with w.sessions() as db:
+        assert await db.get(AgentPipelineRun, started) is not None
+        assert (await db.get(AgentInvestigation, inv_id)).status == "completed"
+        config = await db.scalar(
+            select(AgentConfig).where(AgentConfig.project_id == w.P, AgentConfig.agent_id == "investigator")
+        )
+        assert config.config["extensions"]["investigator"]["shadow_runs_completed"] == 1

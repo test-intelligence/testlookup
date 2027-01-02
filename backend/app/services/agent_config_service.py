@@ -723,6 +723,8 @@ async def config_versions(db: AsyncSession, project_id: uuid.UUID) -> dict[str, 
 
 async def increment_investigator_shadow_runs(db: AsyncSession, project_id: uuid.UUID) -> AgentConfig:
     """Atomically increment the server-owned Investigator promotion counter."""
+    # Before the project row: a config write holds this lock when its insert locks the project.
+    await lock_agent_config_authority(db, project_id)
     await db.execute(select(Project.id).where(Project.id == project_id).with_for_update())
     from app.services.agent_config_resolver import config_in_force  # noqa: PLC0415 - it imports this module
 

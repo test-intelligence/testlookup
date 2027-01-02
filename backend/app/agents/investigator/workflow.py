@@ -725,9 +725,22 @@ async def _finalize(
 ) -> None:
     """Terminal write: investigation row + policy promotion counter + the
     AgentRun ledger entry (AI-3) in one committed unit."""
+    from app.services.agent_authority_lock import lock_project_agent_authority
     from app.services.agent_investigation_service import record_agent_run
 
     async with AsyncSessionLocal() as db:
+        # The promotion counter of a shadow investigation (below) needs the
+        # project's authority lock. A pipeline that starts holds that lock when
+        # its insert locks the run, so it is taken before the run here too: the
+        # other order is a deadlock with a pipeline that starts on this run.
+        shadow_project_id = await db.scalar(
+            select(AgentInvestigation.project_id).where(
+                AgentInvestigation.id == uuid.UUID(investigation_id),
+                AgentInvestigation.mode == "shadow",
+            )
+        )
+        if shadow_project_id is not None:
+            await lock_project_agent_authority(db, shadow_project_id)
         # Retention and project reset delete TestRun before cascading to an
         # investigation. Match that parent-before-child lock order before the
         # review service re-locks the parent to serialize first-subject inserts.

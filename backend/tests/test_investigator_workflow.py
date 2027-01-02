@@ -580,6 +580,9 @@ async def test_finalize_is_idempotent_and_cancellation_updates_pipeline_atomical
         async def __aexit__(self, *_args):
             return None
 
+        async def scalar(self, _statement):
+            return None  # No authority lock: the counter is not under test.
+
         async def execute(self, statement):
             self.statements.append(statement)
             sql = str(statement)
@@ -657,6 +660,9 @@ async def test_stale_finalizer_reconciles_outbox_in_same_commit(monkeypatch):
 
         async def __aexit__(self, *_args):
             return None
+
+        async def scalar(self, _statement):
+            return None  # No authority lock: the counter is not under test.
 
         async def execute(self, statement):
             sql = str(statement)
@@ -758,6 +764,9 @@ async def test_completed_investigator_stages_review_for_its_narrative(monkeypatc
 
         async def __aexit__(self, *_args):
             return False
+
+        async def scalar(self, _statement):
+            return None  # No authority lock: the counter is not under test.
 
         async def execute(self, statement):
             self.statements.append(statement)

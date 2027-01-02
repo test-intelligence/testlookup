@@ -64,7 +64,8 @@ async def test_a_finished_shadow_run_adds_one_and_keeps_every_other_setting():
     assert (written["project_id"], written["agent_id"], written["enabled"], written["mode"], written["updated_by"]) == (
         PROJECT, "investigator", False, "suggest", None)
     assert row.config["extensions"]["investigator"]["shadow_runs_completed"] == 4, "the row that was read is not changed in place"
-    assert db.steps == ["lock project", "read", "lock configuration", "write"], "two runs that end together would count as one"
+    assert db.steps == ["lock configuration", "lock project", "read", "lock configuration", "write"], (
+        "two runs that end together would count as one, or a configuration write at the same time is a deadlock")
 
 
 async def test_a_shadow_run_is_counted_after_a_ceiling_was_lowered(monkeypatch):
