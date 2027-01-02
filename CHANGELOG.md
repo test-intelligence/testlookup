@@ -40,6 +40,7 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 
 ### Fixed
 
+- **An AI analysis that starts while an investigation of the same run finishes is no longer lost.** The two locked the run and the project's agent settings in opposite order, so the database stopped the analysis as a deadlock before it had been recorded. It was not tried again, and the run got no AI report. The analysis now waits for the investigation.
 - Test management: paging through a suite's cases shows every test and authored case exactly once (2027-01-02, `claude/happy-fermat-h3dca5`). `GET /api/v1/test-management/suites/{suite_name}/cases` sorted by time alone, and the tests of one run share their time, so small pages repeated some tests and never showed others. In a suite with both automated tests and authored cases, each page also dropped the rows that did not fit. Both kinds now share one fixed order, newest run first; an authored case that never ran is placed by its creation date. `total` was right and is unchanged. Test: `backend/tests/integration/test_suite_cases_paging_postgres.py`.
 - Concurrent uploads keep all valid rows and allocate distinct build numbers. Workers retry transaction conflicts. (#1109, #1120)
 - Reports retain nested JUnit cases, .NET display names and distinct tests with matching names. Missing JUnit durations stay unknown. A failed Cucumber hook fails the scenario, and Playwright expected failures use the reporter's expected status. (#1110–#1114, #1131)

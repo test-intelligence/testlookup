@@ -20,11 +20,12 @@ Requires ``TESTLOOKUP_POSTGRES_TEST_DSN`` migrated to head (0230).
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import uuid
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
@@ -291,3 +292,29 @@ async def test_the_bulk_job_id_lands_and_survives_completion(world):
 async def test_an_unstamped_run_has_no_bulk_job_id(world):
     pipeline_run_id, _ = await _create(world)
     assert "bulk_job_id" not in await world["metadata"](pipeline_run_id)
+
+
+# ── the order of the locks ───────────────────────────────────────────────────
+
+
+async def test_a_start_waits_for_a_finishing_investigation_of_the_same_run(world):
+    """Finishing locks the run, then the project's agent authority. A start that took them the other
+    way round was killed as a deadlock, and no row was left that a retry could pick up."""
+    from app.db.postgres import AsyncSessionLocal
+    from app.models.postgres import TestRun
+    from app.services.agent_authority_lock import lock_project_agent_authority
+
+    async with AsyncSessionLocal() as finishing, AsyncSessionLocal() as watch:
+        await finishing.execute(select(TestRun.id).where(TestRun.id == uuid.UUID(world["run"])).with_for_update())
+        holder = await finishing.scalar(text("SELECT pg_backend_pid()"))
+        start = asyncio.create_task(_create(world))
+        blocked = text("SELECT count(*) FROM pg_stat_activity WHERE :pid = ANY(pg_blocking_pids(pid))")
+        async with asyncio.timeout(20):
+            while not await watch.scalar(blocked, {"pid": holder}):
+                assert not start.done(), "the start did not wait for the run"
+                await watch.rollback()  # a transaction sees one snapshot of the activity
+                await asyncio.sleep(0.02)
+        await lock_project_agent_authority(finishing, uuid.UUID(world["project"]))
+        await finishing.commit()
+        pipeline_run_id, _ = await start
+    assert (await world["metadata"](pipeline_run_id))["workflow_ref"] == "offline@1"

@@ -3702,6 +3702,15 @@ async def _create_pipeline_run(
             lock_agent_authority_snapshot,
         )
 
+        # Run before authority, as everything that finishes a run locks them. The
+        # insert below needs this lock for its foreign key; taken only there, a
+        # start and a finishing investigation of one run deadlocked, and the
+        # start was lost: without its row there is nothing to retry.
+        await db.execute(
+            select(TestRun.id)
+            .where(TestRun.id == uuid.UUID(str(test_run_id)))
+            .with_for_update(read=True, key_share=True)
+        )
         await lock_agent_authority_snapshot(db, authority_project_id)
         from app.services.ai_config_resolver import (  # noqa: PLC0415
             get_effective_ai_config,
