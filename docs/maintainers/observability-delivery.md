@@ -295,7 +295,7 @@ The deployment ran a build 63 commits behind `main`, so it holds none of the cha
 | Story | Observed | Still open |
 |---|---|---|
 | OBS-E03-S05 | Prometheus selected all 10 application targets (2 API, 8 worker) and reported each healthy. It loaded 10 TestLookup rule groups holding 69 rules, every one evaluating without error. | Loss and recovery of a role was not exercised. |
-| OBS-E03-S05, OBS-E02-S02 | **Defect found.** `TestLookupRequiredTelemetryMissing` (signal `metric_registry`) was firing for three healthy workers: both `worker-critical` replicas and `worker-children`. Each had run no task in the 12 hours since it started, its metric directory was empty and its metrics port answered with zero bytes. The metric module was imported only by the first task's outcome hook. `main` fixed the same defect independently while this pass ran (#1026): the worker's metrics server imports the module when it starts. | The rollout below confirmed a candidate fix from this pass. The fix on `main` has not been rolled out to the homelab. |
+| OBS-E03-S05, OBS-E02-S02 | **Defect found.** `TestLookupRequiredTelemetryMissing` (signal `metric_registry`) was firing for three healthy workers: both `worker-critical` replicas and `worker-children`. Each had run no task in the 12 hours since it started, its metric directory was empty and its metrics port answered with zero bytes. The metric module was imported only by the first task's outcome hook. `main` fixed the same defect independently while this pass ran (#1026): the worker's metrics server imports the module when it starts. | The rollout below confirmed a candidate fix from this pass. The second rollout below confirmed the fix on `main`. |
 | OBS-E02-S06 | `TestLookupDownstreamOutboxFailed` was firing for two operations. The outbox table holds 5 failed rows (2 `agent_pipeline` from September, 3 `ai_summary_notifications` from November) beside 1,131 completed ones, while every worker target was healthy. The alert therefore reports durable failure independently of Celery, on real data. | The rows are old residue. Replaying or closing them writes to the database and is the owner's decision. Collection cost was not measured. |
 | OBS-E02-S03 | Pool series (`sqlalchemy_pool_checked_out`, `_capacity`, `_acquiring`, acquisition outcomes) are scraped from API and worker targets. | Exact fleet counts under pressure were not exercised. |
 | OBS-E03-S04 | The nightly job series (`testlookup_nightly_job_enabled`, last attempt, last success) are present. No missed-schedule alert was firing. | A missed dispatch and its recovery were not exercised. |
@@ -313,6 +313,17 @@ This pass wrote its own fix, in which each task child imports the metric module 
 | OBS-E07-S06 | A forward rollout completed with the served revision proven from the version endpoint. | Rollback and restore were not exercised. |
 
 The rollout applies the application only. The cluster's TestLookup rules stayed at 10 groups and 69 rules, all healthy, while `main` carries 11 groups and 70 rules, so the monitoring rules on the cluster are one group behind. The outbox, dead-letter and Watchdog alerts kept firing as before. The stale-review alert was not firing at this check, which followed a restart and does not show that it resolved.
+
+### Homelab rollout of `main`, build `008702158`
+
+The owner approved a second rollout, of `main` itself, so that the deployment carries the fix from #1026 and no withdrawn code. The script exited 0 and the version endpoint reported revision `008702158`. All 15 deployments reached their replica counts and no pod was outside `Running`. The API, `worker-critical` and `worker-ingestion` now run one replica each where they ran two: `main` lowered the idle size (#1005) and each autoscaler has a minimum of one.
+
+| Story | Observed | Still open |
+|---|---|---|
+| OBS-E03-S05, OBS-E02-S02 | About four minutes after the pods started, Prometheus held `testlookup_finalize_step_failures_total{step="suite_sync"}` for all 6 scraped application pods (1 API, 5 worker), including `worker-critical` and `worker-children`. `TestLookupRequiredTelemetryMissing` had no pending or firing instance. | Loss and recovery of a role was not exercised. |
+| OBS-E07-S06 | A second forward rollout completed with the served revision proven from the version endpoint. | Rollback and restore were not exercised. |
+
+At this check only the Watchdog was firing and the stale-review alert was pending. The outbox and dead-letter alerts seen before had no instance yet, minutes after a restart, which does not show that their causes are gone.
 
 ### Not reachable in this pass
 
