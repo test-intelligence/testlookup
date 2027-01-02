@@ -74,10 +74,10 @@ def test_receipts_every_part_of_an_upload_counts(crew, team):
         )
         for name in ("error_message", "tags", "http_exchanges")
     }
-    # Left out: http_exchanges_dropped, whose change is not noticed (issue 1140).
     changes |= {
         "one result more": changed(batch, results=[rich, second, {"test_name": "third", "status": "PASSED"}]),
         "one result less": changed(batch, results=[rich]),
+        "a number of dropped exchanges": changed(batch, results=[{**rich, "http_exchanges_dropped": 7}, second]),
         "a commit less in the range": changed(batch, commit_range=COMMITS[:1]),
         "a commit's message": changed(batch, commit_range=[COMMITS[0], {**COMMITS[1], "message": "fix the cart"}]),
         "a runtime more in the context": changed(

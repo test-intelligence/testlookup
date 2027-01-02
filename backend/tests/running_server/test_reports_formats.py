@@ -39,8 +39,6 @@ from reports_support import (
     zipped,
 )
 
-ANY = object()
-
 
 def reported(name):
     """The name as the report has it: a browser may be added, a class may be put in front."""
@@ -211,10 +209,10 @@ def allure_with_fixtures():
 def test_each_format_brings_the_times_it_carries(lead, project):
     span = {"one": (0, 1000), "two": (0, 2000)}
     unknown = {"one": None, "two": None}
-    # The setup and teardown of TestNG tests are issue 1143.
+    # A standard TestNG report does not say of its set-up methods whether they ran before or after a test.
     # form: (raw, kind, start and finish, setup and teardown, source)
     reports = {
-        "testng": (ng_with_methods(), JUNIT, {"one": (40, 1040), "two": (1150, 3150)}, ANY, "report"),
+        "testng": (ng_with_methods(), JUNIT, {"one": (40, 1040), "two": (1150, 3150)}, unknown, "report"),
         "nunit": (nunit(pair("nunit")), JUNIT, span, unknown, "report"),
         "trx": (trx(pair("trx")), JUNIT, span, unknown, "report"),
         "xunit": (xunit(pair("xunit")), JUNIT, unknown, unknown, None),
@@ -257,7 +255,7 @@ def test_each_format_brings_the_times_it_carries(lead, project):
                     f"A {form} test invents a start or finish"
                 )
             shown = body["setup_ms"], body["teardown_ms"]
-            assert phases is ANY or shown == (phases[name] or (None, None)), (
+            assert shown == (phases[name] or (None, None)), (
                 f"A {form} test has another setup or teardown time than its report"
             )
             assert body["worker_id"] is None, f"A {form} test names a worker its report does not"

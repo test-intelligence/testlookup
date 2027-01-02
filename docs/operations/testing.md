@@ -44,7 +44,7 @@ python -m pytest -c tests/running_server/pytest.ini tests/running_server
 
 Name one file in place of the folder to run a part. Use a throwaway server: the tests sign in as administrator, switch settings of the whole instance for a moment and create people, projects and runs. Only an address on this machine is accepted, and without `TESTLOOKUP_TEST_SERVER` the run fails rather than skips.
 
-A few tests name a public issue in a comment where they leave something out. Add that part back when the issue is fixed.
+Where a test leaves something out because of an open bug, a comment says so. Add that part back when the bug is fixed.
 
 ## High-value regression scenarios
 
