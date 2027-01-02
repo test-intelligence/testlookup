@@ -1447,7 +1447,7 @@ async def get_suite_test_cases(
     )
     if scoped_project_id is None and allowed is not None:
         return empty_page
-    from sqlalchemy import ARRAY, UUID, DateTime, String, cast, column, func, literal, union_all
+    from sqlalchemy import ARRAY, UUID, DateTime, String, cast, column, func, literal, true, union_all
 
     from app.models.postgres import TestCase, TestRun
 
@@ -1470,6 +1470,7 @@ async def get_suite_test_cases(
             # frontend can deep-link each row to
             # ``/runs/<run_id>/tests/<test_case_id>``.
             TestCase.test_run_id.label("test_run_id"),
+            TestRun.project_id,
             TestRun.created_at.label("run_created_at"),
         )
         .join(TestRun, TestCase.test_run_id == TestRun.id)
@@ -1542,10 +1543,15 @@ async def get_suite_test_cases(
 
     fingerprints = [row.key for row in page_rows if row.source == "automation"]
     latest_q = (
-        base.where(TestCase.test_fingerprint.in_(fingerprints))
-        .distinct(TestCase.test_fingerprint)
+        select(base_sq)
+        .where(
+            # Named here too: projects with the same test share its fingerprint.
+            base_sq.c.project_id == project_id if project_id else true(),
+            base_sq.c.test_fingerprint.in_(fingerprints),
+        )
+        .distinct(base_sq.c.test_fingerprint)
         # Two runs can start at one instant: the id says which one is shown.
-        .order_by(TestCase.test_fingerprint, TestRun.created_at.desc(), TestCase.id.desc())
+        .order_by(base_sq.c.test_fingerprint, base_sq.c.run_created_at.desc(), base_sq.c.id.desc())
     )
     latest = {row.test_fingerprint: row for row in await db.execute(latest_q)} if fingerprints else {}
     manual_ids = [uuid.UUID(row.key) for row in page_rows if row.source == "manual"]

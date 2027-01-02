@@ -16985,7 +16985,7 @@ Get Suite Changes
 
 Return suite membership change events, optionally filtered by run.
 
-Source: [backend/app/routers/test_management_exports.py:1674](../../../backend/app/routers/test_management_exports.py#L1674).
+Source: [backend/app/routers/test_management_exports.py:1680](../../../backend/app/routers/test_management_exports.py#L1680).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -17119,7 +17119,7 @@ Get Suite Deleted
 
 Return deleted/needs_review members from the <suite>-deleted bucket.
 
-Source: [backend/app/routers/test_management_exports.py:1725](../../../backend/app/routers/test_management_exports.py#L1725).
+Source: [backend/app/routers/test_management_exports.py:1731](../../../backend/app/routers/test_management_exports.py#L1731).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -17224,7 +17224,7 @@ Get Suite Membership
 
 Return current suite membership records from the traceability model.
 
-Source: [backend/app/routers/test_management_exports.py:1620](../../../backend/app/routers/test_management_exports.py#L1620).
+Source: [backend/app/routers/test_management_exports.py:1626](../../../backend/app/routers/test_management_exports.py#L1626).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
