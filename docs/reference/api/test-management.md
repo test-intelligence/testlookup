@@ -16974,7 +16974,7 @@ Handler return expressions (source excerpts, not an inferred wire schema):
 
 ```python
 empty_page
-{'items': result[:size], 'total': total, 'page': page, 'pages': pages, 'size': size}
+{'items': result, 'total': total, 'page': page, 'pages': pages, 'size': size}
 ```
 
 Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.
@@ -16985,7 +16985,7 @@ Get Suite Changes
 
 Return suite membership change events, optionally filtered by run.
 
-Source: [backend/app/routers/test_management_exports.py:1665](../../../backend/app/routers/test_management_exports.py#L1665).
+Source: [backend/app/routers/test_management_exports.py:1680](../../../backend/app/routers/test_management_exports.py#L1680).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -17119,7 +17119,7 @@ Get Suite Deleted
 
 Return deleted/needs_review members from the <suite>-deleted bucket.
 
-Source: [backend/app/routers/test_management_exports.py:1716](../../../backend/app/routers/test_management_exports.py#L1716).
+Source: [backend/app/routers/test_management_exports.py:1731](../../../backend/app/routers/test_management_exports.py#L1731).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -17224,7 +17224,7 @@ Get Suite Membership
 
 Return current suite membership records from the traceability model.
 
-Source: [backend/app/routers/test_management_exports.py:1611](../../../backend/app/routers/test_management_exports.py#L1611).
+Source: [backend/app/routers/test_management_exports.py:1626](../../../backend/app/routers/test_management_exports.py#L1626).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 

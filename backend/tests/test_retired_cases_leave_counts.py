@@ -242,9 +242,11 @@ async def test_a_suites_manual_rows_carry_lifecycle_status_and_retired_rows_stay
     monkeypatch.setattr(exports, "last_runs", last_runs)
     db = SimpleNamespace(execute=AsyncMock(side_effect=[
         _Result(scalar=0),                       # automation total
-        _Result(rows=[]),                        # automation page
-        _Result(scalar=2),                       # manual total
-        _Result(scalars=[executed, retired]),    # manual page
+        _Result(rows=[executed, retired]),       # every manual case's id and creation
+        _Result(rows=[                           # the page, over both sources
+            SimpleNamespace(source="manual", key=str(case.id)) for case in (executed, retired)
+        ]),
+        _Result(scalars=[retired, executed]),    # the page's manual cases
     ]))
 
     page = await exports.get_suite_test_cases(
