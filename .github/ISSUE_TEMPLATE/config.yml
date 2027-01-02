@@ -3,6 +3,9 @@ contact_links:
   - name: Report a security vulnerability
     url: https://github.com/test-intelligence/testlookup/security/advisories/new
     about: Please report vulnerabilities privately, never in a public issue (see SECURITY.md).
+  - name: Browse installation and troubleshooting guides
+    url: https://github.com/test-intelligence/testlookup/wiki
+    about: Find setup instructions, CI examples and solutions to common reporting problems.
   - name: Ask a question
     url: https://github.com/test-intelligence/testlookup/blob/main/SUPPORT.md
     about: Where to ask questions and find help.

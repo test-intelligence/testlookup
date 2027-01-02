@@ -11,7 +11,7 @@
     <packaging>jar</packaging>
 
     <name>TestLookup Reporter</name>
-    <description>Java client SDK for streaming test results to TestLookup in real-time</description>
+    <description>Stream JUnit 5 and TestNG test results to TestLookup with the Java SDK</description>
     <url>https://github.com/test-intelligence/testlookup</url>
 
     <licenses>

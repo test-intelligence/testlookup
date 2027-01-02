@@ -74,6 +74,7 @@ POLICY_CHECKS = {
     **REQUIRED_JOBS,
     "visual-regression": "Frontend — Chart visual regression (all shards)",
     "e2e-regression": "Frontend — Exploratory defect regressions",
+    "backend-running-server": "Backend — API tests on a running server",
 }
 
 # The job-level condition ci.yml puts on every job that classification may
