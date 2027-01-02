@@ -91,6 +91,45 @@ def _ingest(discards: bool) -> AsyncMock:
     return archive
 
 
+@pytest.mark.parametrize("encoding", ["windows-1252", "iso-8859-1", "utf-16", "utf-8-sig"])
+def test_worker_decodes_report_names_and_archives_the_original_bytes(encoding):
+    from app.routers.ingest import _detect_format
+
+    if encoding == "utf-8-sig":
+        raw = '{"root":"/","exitcode":0,"tests":[{"nodeid":"t.py::größe","outcome":"passed"}]}'.encode(encoding)
+        filename = "r.json"
+    else:
+        raw = (
+            f'<?xml version="1.0" encoding="{encoding}"?>'
+            '<testsuite name="s"><testcase name="größe"/></testsuite>'
+        ).encode(encoding)
+        filename = "r.xml"
+    storage = AsyncMock()
+    storage.get_object_content.return_value = raw
+    run = SimpleNamespace(id=uuid.uuid4(), ingestion_attempted_tests=1, ingestion_rejected_tests=0)
+    ingest = AsyncMock(return_value=1)
+    status = AsyncMock()
+    with (
+        patch.object(tasks, "_run_async", side_effect=asyncio.run),
+        patch.object(tasks, "_project_discards_raw_uploads", new=AsyncMock(return_value=False)),
+        patch("app.db.storage.get_storage_provider", return_value=storage),
+        patch("app.db.postgres.AsyncSessionLocal", return_value=AsyncMock()),
+        patch.object(ingestion_pipeline, "create_run_from_payload", new=AsyncMock(return_value=run)),
+        patch.object(ingestion_pipeline, "ingest_test_results", new=ingest),
+        patch.object(ingestion_pipeline, "finalize_run", AsyncMock()),
+        patch("app.services.upload_status.set_status", status),
+        patch("app.services.cache_service.bump_analytics_epoch", AsyncMock()),
+        patch.object(tasks, "reindex_search", MagicMock()),
+    ):
+        tasks.ingest_uploaded_file.run(
+            run_id=str(run.id), project_id=str(uuid.uuid4()), build_number="batch",
+            file_storage_key="queued", file_name=filename, file_format=_detect_format(filename, raw),
+        )
+    assert status.await_args.kwargs["state"] == "succeeded"
+    assert ingest.await_args.args[2][0]["test_name"] == "größe"
+    assert storage.put_object.await_args.args[1] == raw
+
+
 def test_an_upload_to_a_project_that_opted_out_is_parsed_and_not_stored():
     _ingest(discards=True).assert_not_awaited()
 

@@ -34,7 +34,8 @@ from app.services.analytics_scope import (
     AnalyticsScope,
     ScopePolicy,
     analytics_scope,
-    effective_suite_sql,
+    catalogue_suite_expr,
+    catalogue_suite_sql,
     release_filter_sql,
     scoped_text,
     suite_keys,
@@ -1014,9 +1015,7 @@ async def list_test_suites(
     # suite of its own (legacy rows, from before ingestion filled the
     # default suite) still falls to the run label, as Path A filed it and
     # ``compute_suite_history`` counts it, so no test leaves the catalogue.
-    effective_suite = (
-        f"COALESCE({effective_suite_sql()}, NULLIF(TRIM(tr.primary_suite_name), ''))"
-    )
+    effective_suite = catalogue_suite_sql()
     auto_query = scoped_text(f"""
         WITH effective AS (
             SELECT
@@ -1431,10 +1430,9 @@ async def get_suite_test_cases(
     """Paginated test cases for a suite, merging automation runs +
     managed cases. Returns ``{items, total, page, pages, size}``.
 
-    Suite-match semantics: per-row ``tc.suite_name`` OR run-level
-    ``tr.primary_suite_name`` — both contribute, so a SDK that stamps
-    the Java class as the per-row name but ``testlookup.suite`` at the
-    run level still surfaces the case under the run-level suite.
+    Each automated test belongs to one suite, as in the suite catalogue.
+    An explicit live session label takes precedence. Otherwise the test's
+    own suite wins, with the run label as a fallback for missing suites.
     """
     if limit is not None:
         size = limit
@@ -1452,27 +1450,18 @@ async def get_suite_test_cases(
     from sqlalchemy import func
 
     from app.models.postgres import TestCase, TestRun
-    from app.services.analytics_scope import row_or_run_label_clause
 
     # Automation test cases — aggregate by fingerprint so each unique test
     # collapses to one row carrying its execution count and most-recent run
     # date. Latest-run row wins for status/duration/class via DISTINCT ON.
-    #
-    # Suite-match WHERE clause: per-row OR run-level. The SDK only stamps
-    # ``testlookup.suite`` once at session create — it lands on
-    # ``TestRun.primary_suite_name`` while every ``TestCase.suite_name``
-    # of a live-stream run stays NULL. A strict ``TestCase.suite_name =
-    # X`` filter then returns zero rows even though the run is correctly
-    # tagged. The list endpoint's resolver already unions both columns
-    # (see ``feedback_live_stream_suite_name_nulls``); this filter
-    # mirrors it so the cases UI agrees with the suite-card counts.
+    suite = catalogue_suite_expr()
     suite_key = (suite_name or "").strip().lower()
     base = (
         select(
             TestCase.id,
             TestCase.test_fingerprint,
             TestCase.test_name,
-            TestCase.suite_name,
+            suite.label("suite_name"),
             TestCase.status,
             TestCase.duration_ms,
             TestCase.class_name,
@@ -1484,8 +1473,7 @@ async def get_suite_test_cases(
             TestRun.created_at.label("run_created_at"),
         )
         .join(TestRun, TestCase.test_run_id == TestRun.id)
-        # Per-row OR run-level label, built in ``analytics_scope`` (VIZ-201).
-        .where(row_or_run_label_clause(suite_name))
+        .where(func.lower(func.coalesce(suite, "")) == suite_key)
     )
     if project_id:
         base = base.where(TestRun.project_id == project_id)

@@ -112,7 +112,7 @@ def _parse_allure_parameters(raw: object, *, counter: Optional[dict] = None) -> 
             normalized["mode"] = mode
         if masked:
             normalized["masked"] = True
-        if item.get("excludedFromHistory", False):
+        if item.get("excludedFromHistory") or item.get("excluded"):
             normalized["excluded_from_history"] = True
         result.append(normalized)
         if counter is not None:
@@ -324,7 +324,7 @@ def _parse_zip(
     for name, raw in files.items():
         base = posixpath.basename(name).lower()
         try:
-            doc = json.loads(raw.decode("utf-8", errors="replace"))
+            doc = json.loads(raw)
         except ValueError:
             doc = None  # one corrupt entry must not fail the whole upload
         if not isinstance(doc, dict):
@@ -335,7 +335,6 @@ def _parse_zip(
             s3_key = f"{s3_prefix}/{test_run_id}/{posixpath.basename(name)}"
             res = parse_allure_result(doc, test_run_id, s3_key)
             if res:
-                res["_history_id"] = doc.get("historyId")
                 res["_sort_key"] = doc.get("stop") or doc.get("start") or 0
                 parsed.append(res)
         elif base.endswith("-container.json"):
@@ -422,13 +421,27 @@ def _enrich_suites_from_containers(parsed: list[dict], containers: list[dict]) -
                 res["suite_name"] = child_to_name[uuid]
 
 
+def allure_history_key(case: dict) -> tuple:
+    """Identify attempts across files without using the per-attempt UUID or timestamps."""
+    if case.get("source_history_id"):
+        return ("history", case["source_history_id"])
+    # Some adapters omit historyId. Use the normalized parameters, excluding
+    # volatile fields and respecting the parser's masking and length limits.
+    parameters = sorted(
+        json.dumps([p["name"], p["value"]])
+        for p in case.get("source_parameters") or []
+        if not p.get("excluded_from_history") and not p.get("masked")
+    )
+    return ("test", case.get("class_name"), case.get("test_name"), case.get("suite_name"),
+            tuple(parameters))
+
+
 def _collapse_retries(parsed: list[dict]) -> list[dict]:
-    """Keep the latest attempt per historyId (fallback: class::name); tag
+    """Keep the latest attempt per historyId (fallback: suite, class, name and parameters); tag
     is_flaky when a group's attempts disagree on status."""
-    groups: dict[str, list[dict]] = {}
+    groups: dict[tuple, list[dict]] = {}
     for res in parsed:
-        key = res.get("_history_id") or f"{res.get('class_name') or ''}::{res.get('test_name')}"
-        groups.setdefault(key, []).append(res)
+        groups.setdefault(allure_history_key(res), []).append(res)
 
     out: list[dict] = []
     for group in groups.values():
@@ -437,7 +450,6 @@ def _collapse_retries(parsed: list[dict]) -> list[dict]:
         if len(group) >= 2:
             survivor["retry_count"] = len(group) - 1
             survivor["is_flaky"] = len({g.get("status") for g in group}) > 1
-        for k in ("_history_id", "_sort_key"):
-            survivor.pop(k, None)
+        survivor.pop("_sort_key", None)
         out.append(survivor)
     return out

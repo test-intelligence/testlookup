@@ -110,6 +110,7 @@ async def test_ingest_via_api_key_happy_create_still_registers_state():
     db.get = AsyncMock(return_value=SimpleNamespace(id=project_id))
     db.execute = AsyncMock(side_effect=[
         _result(scalar_one_or_none=None),  # no existing session
+        _result(scalar_one_or_none=None),  # no tombstone for the new run stub
     ])
     db.flush = AsyncMock()  # insert succeeds — no race
 
@@ -127,5 +128,6 @@ async def test_ingest_via_api_key_happy_create_still_registers_state():
     # The creator registered the session token + live run-state.
     fake_redis.setex.assert_awaited_once()
     start_mock.assert_awaited_once()
-    # No re-select happened (only the existing-session lookup ran).
-    assert db.execute.await_count == 1
+    # Existing session and tombstone lookups, without a race re-select.
+    assert db.execute.await_count == 2
+    assert db.add.call_count == 2  # LiveSession and its TestRun stub

@@ -21,7 +21,6 @@ calls are checked.
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import uuid
 from collections import namedtuple
@@ -30,6 +29,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 import app.services.runs_service as rs
+from app.services.ingestion import make_test_fingerprint
 
 RUN_ID = uuid.UUID("22222222-2222-2222-2222-222222222222")
 CLASS = "release.Spec"
@@ -38,7 +38,7 @@ _StoredRow = namedtuple("_StoredRow", "total stored case")
 
 
 def _fingerprint(name: str, class_name: str = CLASS) -> str:
-    return hashlib.md5(f"{name}:{class_name}".encode()).hexdigest()
+    return make_test_fingerprint(name, class_name)
 
 
 def _event(name: str, status: str = "PASSED") -> str:

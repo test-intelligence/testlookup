@@ -131,8 +131,11 @@ def _sanitize_text(
     if stripped.startswith("[REDACTED"):
         if stripped in _REDACTION_PLACEHOLDERS:
             return _take_text_budget(value, budget)
-        return REDACTED
-    if stripped.startswith(("{", "[")):
+        # A leading replacement in an error message is plain text, not a
+        # malformed JSON array. Never trust the tail: scrub it again below.
+        if require_json or not stripped.startswith(tuple(_REDACTION_PLACEHOLDERS)):
+            return REDACTED
+    elif stripped.startswith(("{", "[")):
         try:
             structured = json.loads(value)
         except (TypeError, ValueError):
@@ -154,6 +157,10 @@ def _sanitize_text(
     elif require_json:
         return REDACTED
     safe = _redact_free_text(value)
+    # A forged placeholder must not admit unparsed JSON containing quoted
+    # credentials. Apply the same rule to newly generated placeholders.
+    if safe.lstrip().startswith("[REDACTED") and any(ch in safe for ch in ('"', "{", "'")):
+        return REDACTED
     return _take_text_budget(safe, budget)
 
 

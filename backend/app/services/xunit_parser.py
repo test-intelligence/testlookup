@@ -34,8 +34,8 @@ Key nuances:
 * ``result`` vocabulary is Pass / Fail / Skip → PASSED / FAILED / SKIPPED
   (xUnit.net does not distinguish assertion failures from unexpected errors,
   so no BROKEN mapping exists for this format).
-* ``name`` is the full display name (``Ns.Class.Method``); ``method`` is the
-  short method name (used as ``test_name`` when present); ``type`` is the
+* ``name`` is the full display name (including theory arguments). Only the
+  class prefix is redundant. ``method`` is a fallback and ``type`` is the
   class → ``class_name`` / ``package_name``.
 * ``suite_name`` = the collection name, falling back to the assembly's file
   basename.
@@ -204,9 +204,11 @@ def _parse_assembly(
             # each collection's own ``time`` is its wall; it states no start.
             add_suite_timing(timings, {"name": suite_name, "wall_ms": seconds_to_ms(collection.get("time"))})
         for test_el in collection.findall("test"):
-            display_name = test_el.get("name") or "Unknown"
             class_name = _clean(test_el.get("type")) or None
-            method = _clean(test_el.get("method")) or None
+            method = _clean(test_el.get("method"))
+            display_name = _clean(test_el.get("name")) or method or "Unknown"
+            # Without method metadata the full display name was already the test identity.
+            short_name = display_name.removeprefix(f"{class_name}.") if class_name and method else display_name
             status = _map_result(test_el.get("result"))
             message, trace = _test_error(test_el, status)
 
@@ -216,7 +218,7 @@ def _parse_assembly(
 
             out.append({
                 "test_run_id": run_id,
-                "test_name": method or display_name,
+                "test_name": short_name or display_name,
                 "full_name": display_name,
                 "suite_name": suite_name,
                 "class_name": class_name,

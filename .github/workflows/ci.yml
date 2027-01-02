@@ -1509,6 +1509,7 @@ jobs:
           tests/integration/test_migration_0230_postgres.py
           tests/integration/test_workflow_default_service_postgres.py
           tests/integration/test_pipeline_compare_postgres.py
+          tests/integration/test_run_compare_report_concurrency_postgres.py
           tests/integration/test_pipelines_list_run_scope_postgres.py
           tests/integration/test_workflow_defaults_postgres.py
           tests/integration/test_bulk_run_filter_postgres.py
@@ -1531,6 +1532,7 @@ jobs:
           tests/integration/test_migration_singleton_lock_postgres.py
           tests/integration/test_password_change_login_serialization_postgres.py
           tests/integration/test_ws_events_persist_postgres_redis.py
+          tests/integration/test_live_session_endings_postgres_redis.py
           tests/integration/test_worker_pool_survives_tasks_postgres.py
           tests/integration/test_workflow_definition_races_postgres.py
           tests/integration/test_test_case_lifecycle_postgres.py

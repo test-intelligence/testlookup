@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import uuid
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta, timezone
@@ -972,8 +971,10 @@ async def list_run_test_cases(
         # unreachable also lands here: the stored rows, never a 500.
         return await paginate_query(db, ordered, page, size)
 
+    from app.services.ingestion import make_test_fingerprint
+
     by_fingerprint = {
-        hashlib.md5(f"{row['test_name']}:{row['class_name'] or ''}".encode()).hexdigest(): row
+        make_test_fingerprint(row["test_name"], row["class_name"]): row
         for row in buffered
     }
     stored_page, total, stored = await _stored_page_total_and_fingerprints(
@@ -1241,6 +1242,8 @@ async def _live_buffer_rows(
     # replaces an earlier one here BEFORE the filters below are applied.
     # Filtered per execution, ``status=FAILED`` listed a test whose newer
     # buffered execution had passed.
+    from app.services.ingestion import make_test_fingerprint
+
     newest: dict[str, dict] = {}
     for ev in events:
         if ev.get("event_type") and ev.get("event_type") != "test_result":
@@ -1249,7 +1252,7 @@ async def _live_buffer_rows(
             continue
         test_name = ev.get("test_name") or ""
         class_name = ev.get("class_name") or ""
-        fp = hashlib.md5(f"{test_name}:{class_name}".encode()).hexdigest()
+        fp = make_test_fingerprint(test_name, class_name)
         ts_ms = ev.get("timestamp_ms")
         try:
             created = (
@@ -1260,7 +1263,7 @@ async def _live_buffer_rows(
             created = datetime.now(timezone.utc)
         dur = ev.get("duration_ms")
         newest[fp] = {
-            "id": uuid.uuid5(uuid.NAMESPACE_URL, f"{run_id}:{fp}"),
+            "id": uuid.uuid5(run_id, fp),
             "test_run_id": run_id,
             "test_name": test_name,
             # What the drainer will store, not the client's own strings: a

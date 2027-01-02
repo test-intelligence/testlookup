@@ -206,6 +206,10 @@ class LiveEventStreamConsumer:
             payload = json.loads(raw.get("payload", "{}"))
             run_id = raw.get("run_id", payload.get("run_id", ""))
             event_type = raw.get("event_type", payload.get("type", "test_result"))
+            if event_type == "run_complete":
+                # Only the committed close writes this envelope field. Never
+                # accept a project or totals from a caller's event body.
+                payload = json.loads(raw.get("closed_state", "{}"))
 
             token = _SOURCE_EVENT.set((msg_id, 0))
             try:
@@ -331,6 +335,10 @@ class LiveEventStreamConsumer:
 
     async def _on_run_complete(self, run_id: str, payload: dict) -> None:
         state = await RedisLiveRunState.complete(run_id)
+        if payload.get("run_id") == run_id and payload.get("project_id"):
+            # A stale session can outlive its hash, as can a delayed delivery.
+            # The admission ledger still supplied the final distinct counts.
+            state = RedisLiveRunState._deserialise({**(state or {}), **payload})
         if state is None:
             logger.warning("run_complete for unknown run %s", run_id)
             return

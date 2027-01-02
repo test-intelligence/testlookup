@@ -39,6 +39,11 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 
 ### Fixed
 
+- Concurrent uploads keep all valid rows and allocate distinct build numbers. Workers retry transaction conflicts. (#1109, #1120)
+- Reports retain nested JUnit cases, .NET display names and distinct tests with matching names. Missing JUnit durations stay unknown. A failed Cucumber hook fails the scenario, and Playwright expected failures use the reporter's expected status. (#1110–#1114, #1131)
+- Report uploads read declared XML encodings and byte order marks and recognise formats after long comments and configuration blocks. Receipts flag execution dates replaced for age and commit ranges cut to 100 entries. The guide explains pending file counts and the 200-character limit for direct submissions of environment values. (#1125, #1126, #1129, #1130, #1133, #1134)
+- Live sessions preserve redacted failures, show the current test and appear in Runs from the first key-only batch. Closing a session and sending `run_complete` both finish the run, notify readers and stop new results. The totals count the last result per test. Live runs respect project archiving and share test identities and suite counts with uploads. See [UPGRADING.md](UPGRADING.md) before changing versions. (#1115–#1119, #1124, #1127, #1128, #1132)
+- Concurrent requests share a run comparison report. Concurrent key creation under one parent no longer deadlocks. A suite's case list uses the run's suite only when the test has none. (#1121–#1123)
 - Completed live runs now appear in test history and flaky detection. A repeated result keeps its last status. Migration `0326` fills gaps using the original dates. (#1091)
 - Reports without suite names now use the project's chosen default. If an earlier upload created an ordinary suite with the default name, the upgrade repairs it so live failures can be linked and assigned. (#1092)
 - AI analysis compares pass rates with the median for the same suite. It no longer presents an unconfirmed category or a failed explanation as the cause of a test failure. (#1097, #1010)

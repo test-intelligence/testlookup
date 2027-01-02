@@ -138,3 +138,43 @@ async def test_an_authored_case_leaves_the_run_statistics_unchanged(world):
     assert (payments["authored_count"], payments["test_count"]) == (1, 0)
     assert payments["pass_rate"] is None
     assert payments["last_run_at"] is None and payments["last_run_id"] is None
+
+
+async def test_suite_cases_follow_the_catalogue_and_only_fall_back_for_missing_labels(world):
+    """#1123: the dominant suite must not absorb its siblings, even on a mixed upload."""
+    from app.models.postgres import Project, TestCase, TestRun
+    from app.routers.test_management_exports import get_suite_test_cases
+
+    async with world.sessions() as db:
+        # Keep the extra cases in this transaction, including another project's
+        # upload with the same suite name.
+        other = Project(id=uuid.uuid4(), name=f"other-{world.tag}", slug=f"other-{world.tag}")
+        db.add(other)
+        await db.flush()
+        run = TestRun(id=uuid.uuid4(), project_id=other.id, build_number="other", status="PASSED",
+                      primary_suite_name="checkout")
+        db.add(run)
+        await db.flush()
+        for run_id, label, name in (
+            (run.id, "checkout", "other_project"),
+            (world.upload, None, "missing_suite"),
+            (world.upload, "  ", "blank_suite"),
+            # Legacy SDKs can supply a class in the event and a real suite on the session.
+            (world.live, "DriverClass", "live_session_label"),
+        ):
+            db.add(TestCase(test_run_id=run_id, test_name=name, test_fingerprint=uuid.uuid4().hex[:16],
+                            suite_name=label, status="PASSED"))
+        await db.flush()
+
+        expected = {suite: {f"test_{suite}_{i}" for i in range(count)} for suite, (count, _) in SUITES.items()}
+        expected["checkout"].update({"missing_suite", "blank_suite"})
+        expected["streamed"] = {"test_streamed", "live_session_label"}
+        expected["driverclass"] = set()
+        for suite, names in expected.items():
+            answer = await get_suite_test_cases(
+                suite_name=f" {suite.upper()} ", project_id=world.project, db=db, page=1, size=50, limit=None,
+                current_user=SimpleNamespace(id=uuid.uuid4(), role="ADMIN"),
+            )
+            assert {row["test_name"] for row in answer["items"]} == names
+            assert answer["total"] == len(names)
+            assert all(row["suite_name"] == suite for row in answer["items"])

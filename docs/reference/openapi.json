@@ -25707,6 +25707,7 @@
             "type": "string"
           },
           "total_results": {
+            "description": "Submitted row count for a JSON batch. For an unparsed file, 0 means the count is pending. Poll GET /api/v1/ingest/uploads/{task_id} for result.total after processing.",
             "title": "Total Results",
             "type": "integer"
           }
@@ -88866,7 +88867,7 @@
     },
     "/api/v1/ingest": {
       "post": {
-        "description": "Accept a JSON batch of test results and queue for async processing.\n\nThe batch is dispatched to a Celery worker which creates the TestRun,\nupserts test cases, runs post-ingestion tagging, and triggers the\nAI analysis pipeline.",
+        "description": "Accept a JSON batch of test results and queue for async processing.\n\nFor direct submissions, limit each ``run_context.env`` value to 200\ncharacters. Longer values are refused with HTTP 422. If ``executed_at``\nis more than 365 days old, the receipt includes ``result.executed_at_warning``.\n\nThe batch is dispatched to a Celery worker which creates the TestRun,\nupserts test cases, runs post-ingestion tagging, and triggers the\nAI analysis pipeline.",
         "operationId": "ingest_batch_api_v1_ingest_post",
         "parameters": [
           {
@@ -88977,7 +88978,7 @@
     },
     "/api/v1/ingest/file": {
       "post": {
-        "description": "Upload a test result file for async parsing and ingestion.\n\nSupported formats: ``junit`` | ``testng`` | ``allure`` | ``cypress`` |\n``playwright`` | ``pytest`` | ``robot`` | ``cucumber`` | ``nunit`` |\n``trx`` | ``xunit``. Use\n``format=auto`` (default) for content-based detection.\nThe Cypress and Playwright parsers are gated behind the ``cypress_ingest``\nand ``playwright_ingest`` feature flags respectively — 503 is returned if\na disabled format is requested.",
+        "description": "Upload a test result file for async parsing and ingestion.\n\nAt acceptance ``total_results`` is 0 because parsing is pending. Read\n``result.total`` on the completed upload receipt for the stored count.\nIf a supplied ``executed_at`` is more than 365 days old, the new run\nuses the upload time and the receipt includes ``result.executed_at_warning``.\n\nSupported formats: ``junit`` | ``testng`` | ``allure`` | ``cypress`` |\n``playwright`` | ``pytest`` | ``robot`` | ``cucumber`` | ``nunit`` |\n``trx`` | ``xunit``. Use\n``format=auto`` (default) for content-based detection.\nThe Cypress and Playwright parsers are gated behind the ``cypress_ingest``\nand ``playwright_ingest`` feature flags respectively — 503 is returned if\na disabled format is requested.",
         "operationId": "ingest_file_api_v1_ingest_file_post",
         "parameters": [
           {
@@ -139919,7 +139920,7 @@
     },
     "/api/v1/test-management/suites/{suite_name}/cases": {
       "get": {
-        "description": "Paginated test cases for a suite, merging automation runs +\nmanaged cases. Returns ``{items, total, page, pages, size}``.\n\nSuite-match semantics: per-row ``tc.suite_name`` OR run-level\n``tr.primary_suite_name`` — both contribute, so a SDK that stamps\nthe Java class as the per-row name but ``testlookup.suite`` at the\nrun level still surfaces the case under the run-level suite.",
+        "description": "Paginated test cases for a suite, merging automation runs +\nmanaged cases. Returns ``{items, total, page, pages, size}``.\n\nEach automated test belongs to one suite, as in the suite catalogue.\nAn explicit live session label takes precedence. Otherwise the test's\nown suite wins, with the run label as a fallback for missing suites.",
         "operationId": "get_suite_test_cases_api_v1_test_management_suites__suite_name__cases_get",
         "parameters": [
           {

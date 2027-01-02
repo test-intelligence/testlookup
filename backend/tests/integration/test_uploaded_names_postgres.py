@@ -8,6 +8,8 @@ import pytest
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from tests.report_parser_examples import NESTED_JUNIT, SAME_NAME_FORMATS, same_name_report, theory_report
+
 pytest.importorskip("asyncpg")
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
@@ -92,3 +94,47 @@ async def test_two_builds_labelled_with_their_commit_are_two_runs(store):
 
     assert runs[0] != runs[1]
     assert runs[2] == runs[0]
+
+
+@pytest.mark.parametrize("fmt", [*SAME_NAME_FORMATS, "trx", "xunit", "nested-junit"])
+async def test_uploaded_report_keeps_distinct_rows_and_one_history_entry_per_case(store, fmt):
+    """The upload worker's parser, persistence key and terminal counts agree on a re-ingest."""
+    from app.models.postgres import TestCase, TestCaseHistory
+    from app.services.ingestion import _update_run_aggregates
+    from app.services.ingestion_pipeline import create_run_from_payload, ingest_test_results
+    from app.worker.tasks import _parse_file_to_results_with_timings
+
+    factory, project_id = store
+    if fmt == "nested-junit":
+        report = NESTED_JUNIT
+        expected = report.count("<testcase ")
+    elif fmt in ("trx", "xunit"):
+        report, expected = theory_report(fmt), 4
+    else:
+        report, expected = same_name_report(fmt), 2
+
+    async with factory() as db:
+        run = await create_run_from_payload(db, project_id=str(project_id), build_number="report")
+        cases, _ = _parse_file_to_results_with_timings(
+            report, "junit" if fmt == "nested-junit" else fmt, "report", str(run.id),
+        )
+        for rows in (cases, list(reversed(cases))):
+            assert await ingest_test_results(db, run, rows) == expected
+            await _update_run_aggregates(db, run.id)
+            await db.commit()
+        await db.refresh(run)
+
+    async with factory() as db:
+        stored = list(await db.scalars(select(TestCase).where(TestCase.test_run_id == run.id)))
+        history = list(await db.scalars(
+            select(TestCaseHistory.test_fingerprint).where(TestCaseHistory.test_run_id == run.id)
+        ))
+    assert (run.total_tests, run.passed_tests, run.failed_tests) == (expected, expected - 1, 1)
+    assert len(stored) == len(history) == len(set(history)) == expected
+    assert {case.test_fingerprint for case in stored} == set(history)
+    if fmt == "nested-junit":
+        assert {c.test_name: c.duration_ms for c in stored} == {"beside": None, "direct": 0, "nested": 100}
+    elif fmt in ("trx", "xunit"):
+        assert len({c.test_name for c in stored}) == 4
+    else:
+        assert {c.test_name for c in stored} == {"same"}

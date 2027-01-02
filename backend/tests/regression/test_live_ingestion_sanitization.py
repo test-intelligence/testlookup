@@ -62,6 +62,20 @@ def _assert_failure_fields_are_safe(payload: dict) -> None:
     _assert_no_raw_canaries(payload)
 
 
+@pytest.mark.parametrize("prefix", [
+    "ghp_" + "a1" * 18, "AKIA" + "X" * 16, "4111 1111 1111 1111", "a@example.test",
+    "192.0.2.23", "eyJ" + "x" * 20 + ".eyJ" + "x" * 20 + "." + "x" * 20,
+    "212-555-1234", "123-45-6789", "2001:db8:0::3",
+], ids=["token", "aws", "card", "email", "ip", "jwt", "phone", "ssn", "ipv6"])
+def test_leading_redaction_is_stable_and_scrubs_the_rest(prefix):
+    from app.services.ingestion_sanitization import sanitize_test_result_payload
+
+    safe = sanitize_test_result_payload({"error_message": prefix + " is refused for name@example.test"})
+    assert prefix not in safe["error_message"]
+    assert safe["error_message"].endswith(" is refused for [REDACTED_EMAIL]")
+    assert sanitize_test_result_payload(safe) == safe
+
+
 def test_shared_normalizer_is_copying_idempotent_and_preserves_none():
     from app.services.ingestion_sanitization import sanitize_test_result_payload
 

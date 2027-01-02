@@ -39,6 +39,23 @@ def test_archive_tier1_allure_results_dir():
     assert by_name["T1"]["suite_name"] == "Smoke"
 
 
+@pytest.mark.parametrize("encoding", ["iso-8859-1", "windows-1252", "utf-16"])
+def test_declared_xml_encoding_preserves_distinct_test_names(encoding):
+    xml = (
+        f'<?xml version="1.0" encoding="{encoding}"?>'
+        '<testsuite name="S"><testcase name="größe"/><testcase name="gräße"/></testsuite>'
+    )
+    rows = _parse_archive_to_results(_b64_zip({"tests.xml": xml.encode(encoding)}), "x.zip", "run-1")
+    assert [r["test_name"] for r in rows] == ["größe", "gräße"]
+
+
+def test_bom_json_is_read_as_pytest_in_an_archive():
+    body = {"root": "/", "exitcode": 0, "tests": [{"nodeid": "t.py::größe", "outcome": "passed"}]}
+    raw = json.dumps(body, ensure_ascii=False).encode("utf-8-sig")
+    rows = _parse_archive_to_results(_b64_zip({"tests.json": raw}), "x.zip", "run-1")
+    assert [r["test_name"] for r in rows] == ["größe"]
+
+
 def test_archive_tier2_heterogeneous_junit():
     junit = b'<testsuite name="S"><testcase name="t1" classname="C"/>' \
             b'<testcase name="t2" classname="C"><failure>boom</failure></testcase></testsuite>'

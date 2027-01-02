@@ -6,7 +6,8 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.run_compare_agent import (
@@ -30,6 +31,41 @@ def _has_verified_detail(row: RunComparisonReport) -> bool:
     return inputs.get("data_gap") is False and all(states.get(side) in {"complete", "empty"} for side in ("left", "right"))
 
 
+def _pending_report() -> dict[str, Any]:
+    return {
+        "status": "queued",
+        "message": "AI comparison report is still being generated. It will be saved here when ready.",
+        "executive_summary": "",
+        "markdown_report": "",
+        "risk_level": "LOW",
+        "key_differences": [],
+        "new_risks": [],
+        "resolved_risks": [],
+        "duration_concerns": [],
+        "recommended_actions": [],
+        "confidence": 0,
+        "confidence_reason": "",
+        "fallback_used": False,
+    }
+
+
+def _report_key(project_id: uuid.UUID, left: uuid.UUID, right: uuid.UUID, suite: str | None) -> str:
+    return f"run-compare:{PROMPT_VERSION}:{project_id}:{left}:{right}:{normalize_suite_name(suite)}"
+
+
+# A one-bigint advisory lock is exposed as two 32-bit halves with objsubid 1.
+# Read without acquiring a lock: polling must never exclude a generation request.
+_GENERATING = text("""
+    SELECT EXISTS (
+        SELECT 1 FROM pg_locks
+        WHERE locktype = 'advisory' AND granted AND objsubid = 1
+          AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+          AND pid <> pg_backend_pid()
+          AND ((classid::bigint << 32) | objid::bigint) = hashtextextended(:key, 0)
+    )
+""")
+
+
 async def get_cached_report(
     db: AsyncSession,
     *,
@@ -38,6 +74,12 @@ async def get_cached_report(
     right_run_id: uuid.UUID,
     suite_name: Optional[str],
 ) -> Optional[dict[str, Any]]:
+    # The UI polls only while GET says queued. Check the live claim first:
+    # a simultaneous commit will then be visible to the row read below.
+    if db.get_bind().dialect.name == "postgresql":
+        key = _report_key(project_id, left_run_id, right_run_id, suite_name)
+        if await db.scalar(_GENERATING, {"key": key}):
+            return _pending_report()
     row = await _get_row(
         db,
         project_id=project_id,
@@ -45,26 +87,16 @@ async def get_cached_report(
         right_run_id=right_run_id,
         suite_name=suite_name,
     )
+    return _cached_payload(row)
+
+
+def _cached_payload(row: RunComparisonReport | None) -> dict[str, Any] | None:
     if not row or not _has_verified_detail(row):
         return None
     if row.status == "ready" and row.ai_report:
         return dict(row.ai_report)
     if row.status == "queued":
-        return {
-            "status": "queued",
-            "message": "AI comparison report is still being generated. It will be saved here when ready.",
-            "executive_summary": "",
-            "markdown_report": "",
-            "risk_level": "LOW",
-            "key_differences": [],
-            "new_risks": [],
-            "resolved_risks": [],
-            "duration_concerns": [],
-            "recommended_actions": [],
-            "confidence": 0,
-            "confidence_reason": "",
-            "fallback_used": False,
-        }
+        return _pending_report()
     if row.status == "failed":
         report = dict(row.ai_report or {})
         report.setdefault("status", "failed")
@@ -101,36 +133,67 @@ async def mark_queued(
     suite_name: Optional[str],
     compare_payload: dict[str, Any],
     created_by_user_id: Optional[uuid.UUID] = None,
-) -> None:
+    resume_queued: bool = False,
+) -> dict[str, Any] | None:
+    """Claim generation, returning an existing answer if another transaction won.
+
+    The unique index arbitrates concurrent first requests. On a conflict,
+    read the committed row under a lock so retries of stale reports and
+    workers resuming a queued report cannot both start a model call.
+    """
+    if db.get_bind().dialect.name == "postgresql":
+        key = _report_key(project_id, left_run_id, right_run_id, suite_name)
+        # Waiting HTTP requests would tie up the connections the owner
+        # needs for its audit and budget checks. Workers can wait for the
+        # timeout handoff to commit. A lost connection releases the claim.
+        if resume_queued:
+            await db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"), {"key": key})
+        elif not await db.scalar(text("SELECT pg_try_advisory_xact_lock(hashtextextended(:key, 0))"), {"key": key}):
+            return _pending_report()
+    payload = _jsonable(compare_payload)
+    claim = (
+        insert(RunComparisonReport)
+        .values(
+            project_id=project_id,
+            left_run_id=left_run_id,
+            right_run_id=right_run_id,
+            suite_name=suite_name,
+            suite_name_normalized=normalize_suite_name(suite_name),
+            compare_payload=payload,
+            status="queued",
+            prompt_version=PROMPT_VERSION,
+            created_by_user_id=created_by_user_id,
+        )
+        .on_conflict_do_nothing(index_elements=[
+            "project_id", "left_run_id", "right_run_id", "suite_name_normalized", "prompt_version",
+        ])
+        .returning(RunComparisonReport.id)
+    )
+    if (await db.execute(claim)).scalar_one_or_none() is not None:
+        return None
+
     row = await _get_row(
         db,
         project_id=project_id,
         left_run_id=left_run_id,
         right_run_id=right_run_id,
         suite_name=suite_name,
+        for_update=True,
     )
-    if row:
-        if row.status == "ready" and _has_verified_detail(row):
-            return
-        row.status = "queued"
-        row.ai_report = None
-        row.fallback_used = False
-        row.compare_payload = _jsonable(compare_payload)
-        row.error_message = None
-        row.updated_at = datetime.now(timezone.utc)
-    else:
-        db.add(RunComparisonReport(
-            project_id=project_id,
-            left_run_id=left_run_id,
-            right_run_id=right_run_id,
-            suite_name=suite_name,
-            suite_name_normalized=normalize_suite_name(suite_name),
-            compare_payload=_jsonable(compare_payload),
-            status="queued",
-            prompt_version=PROMPT_VERSION,
-            created_by_user_id=created_by_user_id,
-        ))
+    if row is None:
+        raise LookupError("Comparison report was removed during generation")
+    if row.status == "ready" or (row.status == "queued" and not resume_queued):
+        cached = _cached_payload(row)
+        if cached is not None:
+            return cached
+    row.status = "queued"
+    row.ai_report = None
+    row.fallback_used = False
+    row.compare_payload = payload
+    row.error_message = None
+    row.updated_at = datetime.now(timezone.utc)
     await db.flush()
+    return None
 
 
 async def generate_and_save_report(
@@ -144,24 +207,31 @@ async def generate_and_save_report(
     created_by_user_id: Optional[uuid.UUID] = None,
     deterministic_only: bool = False,
     cost_budget_prechecked: bool = False,
+    already_claimed: bool = False,
 ) -> dict[str, Any]:
     if compare_payload.get("data_gap"):
         raise ValueError("Comparison report requires complete test detail on both runs")
+    if not already_claimed:
+        # Background workers can resume a pending request. A competing
+        # worker that already finished it wins even if the cache read raced.
+        cached = await mark_queued(
+            db,
+            project_id=project_id,
+            left_run_id=left_run_id,
+            right_run_id=right_run_id,
+            suite_name=suite_name,
+            compare_payload=compare_payload,
+            created_by_user_id=created_by_user_id,
+            resume_queued=True,
+        )
+        if cached is not None:
+            return cached
     if not cost_budget_prechecked:
         from app.services.llm_cost_budget import check_and_apply_cap
 
         budget_decision = await check_and_apply_cap(project_id)
         deterministic_only = deterministic_only or budget_decision.is_capped()
 
-    await mark_queued(
-        db,
-        project_id=project_id,
-        left_run_id=left_run_id,
-        right_run_id=right_run_id,
-        suite_name=suite_name,
-        compare_payload=compare_payload,
-        created_by_user_id=created_by_user_id,
-    )
     if deterministic_only:
         report = build_validated_fallback_report(compare_payload)
     else:
@@ -228,14 +298,18 @@ async def mark_failed(
     compare_payload: dict[str, Any],
     error_message: str,
 ) -> None:
-    await mark_queued(
+    cached = await mark_queued(
         db,
         project_id=project_id,
         left_run_id=left_run_id,
         right_run_id=right_run_id,
         suite_name=suite_name,
         compare_payload=compare_payload,
+        resume_queued=True,
     )
+    if cached is not None:
+        # A late worker failure must not overwrite another worker's success.
+        return
     row = await _get_row(
         db,
         project_id=project_id,
@@ -257,14 +331,15 @@ async def _get_row(
     left_run_id: uuid.UUID,
     right_run_id: uuid.UUID,
     suite_name: Optional[str],
+    for_update: bool = False,
 ) -> Optional[RunComparisonReport]:
-    result = await db.execute(
-        select(RunComparisonReport).where(
-            RunComparisonReport.project_id == project_id,
-            RunComparisonReport.left_run_id == left_run_id,
-            RunComparisonReport.right_run_id == right_run_id,
-            RunComparisonReport.suite_name_normalized == normalize_suite_name(suite_name),
-            RunComparisonReport.prompt_version == PROMPT_VERSION,
-        )
+    stmt = select(RunComparisonReport).where(
+        RunComparisonReport.project_id == project_id,
+        RunComparisonReport.left_run_id == left_run_id,
+        RunComparisonReport.right_run_id == right_run_id,
+        RunComparisonReport.suite_name_normalized == normalize_suite_name(suite_name),
+        RunComparisonReport.prompt_version == PROMPT_VERSION,
     )
-    return result.scalar_one_or_none()
+    if for_update:
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
+    return (await db.execute(stmt)).scalar_one_or_none()

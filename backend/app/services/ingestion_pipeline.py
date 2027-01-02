@@ -137,15 +137,28 @@ async def _unique_build_number(db: AsyncSession, project_id: uuid.UUID, base: st
     short random token as a final backstop) when ``base`` is already taken.
 
     Used by the manual-upload path so a colliding label creates a distinct run
-    instead of merging. The DB UNIQUE(project_id, build_number, jenkins_job)
-    constraint remains the ultimate guard against a concurrent race.
+    instead of merging. The legacy unique index allows duplicate NULL jobs.
     """
     # Keep the canonical label and every collision suffix within the database
     # column's 100-character limit. Boundary validation rejects longer labels
     # at the API, while this defensive bound also protects internal callers.
     base = base[:BUILD_NUMBER_MAX_LENGTH]
-    candidate = base
-    for n in range(2, 51):
+    for n in range(1, 56):
+        # After 50 collisions try a few random suffixes, checking those too.
+        suffix = "" if n == 1 else f"-{n}" if n <= 50 else f"-{uuid.uuid4().hex[:8]}"
+        candidate = f"{base[:BUILD_NUMBER_MAX_LENGTH - len(suffix)]}{suffix}"
+        # A plain SELECT cannot lock a missing label. Reserve this candidate
+        # through commit, then take a fresh READ COMMITTED snapshot. A caller
+        # explicitly naming "build-2" also competes with a suffix of "build".
+        if getattr(db, "bind", None) is not None and db.bind.dialect.name == "postgresql":
+            # Treat an in-flight reservation as taken. Waiting here can
+            # deadlock when long labels truncate to overlapping suffixes.
+            reserved = await db.scalar(
+                text("SELECT pg_try_advisory_xact_lock(hashtextextended(:key, 0))"),
+                {"key": f"upload-build:{project_id}:{candidate}"},
+            )
+            if not reserved:
+                continue
         taken = (
             await db.execute(
                 select(TestRun.id).where(
@@ -156,11 +169,7 @@ async def _unique_build_number(db: AsyncSession, project_id: uuid.UUID, base: st
         ).first()
         if not taken:
             return candidate
-        suffix = f"-{n}"
-        candidate = f"{base[:BUILD_NUMBER_MAX_LENGTH - len(suffix)]}{suffix}"
-    # Pathological: 50 collisions — fall back to a guaranteed-unique token.
-    suffix = f"-{uuid.uuid4().hex[:8]}"
-    return f"{base[:BUILD_NUMBER_MAX_LENGTH - len(suffix)]}{suffix}"
+    raise RuntimeError("Could not reserve a unique upload build number")
 
 
 async def create_run_from_payload(
@@ -494,14 +503,15 @@ async def ingest_test_results(
     # last occurrence used to overwrite the rest: the same three cases reported
     # PASSED or FAILED purely by document order. Collapse first, worst outcome
     # winning, so a failure can't be hidden by a later pass.
-    from app.services.ingestion import collapse_duplicate_cases  # noqa: PLC0415
+    from app.services.ingestion import cases_by_fingerprint  # noqa: PLC0415
     from app.services.ingestion_sanitization import strip_nul_bytes  # noqa: PLC0415
 
     # Before fingerprinting: a NUL in a name or message used to reject the
     # whole row at INSERT (PostgreSQL text cannot hold U+0000), dropping it
     # from the run. Stripping first also keeps the fingerprint stable for a
     # test whose name carried one.
-    results = collapse_duplicate_cases([strip_nul_bytes(case) for case in results])
+    winners = cases_by_fingerprint([strip_nul_bytes(case) for case in results])
+    results = list(winners.values())
 
     default_suite_name: Optional[str] = None
     needs_default = any(
@@ -522,11 +532,7 @@ async def ingest_test_results(
     # run did 1000 SELECTs + 1000 INSERTs; after, it's 1 SELECT + 1000
     # INSERTs. The full bulk-INSERT optimisation is deferred (needs
     # partial-failure design — current per-row try/except is preserved).
-    from app.services.ingestion import make_test_fingerprint  # noqa: PLC0415
-    fingerprints = [
-        make_test_fingerprint(case.get("test_name", ""), case.get("class_name"))
-        for case in results
-    ]
+    fingerprints = list(winners)
     existing_by_fp = await _prefetch_test_cases(db, run.id, fingerprints)
 
     count = 0
@@ -534,7 +540,14 @@ async def ingest_test_results(
     names_changed = 0
     rejection_reasons: list[dict[str, Any]] = []
     accepted_status_counts = {status: 0 for status in _PERSISTED_STATUS_LABELS}
-    for row_index, (case_data, fingerprint) in enumerate(zip(results, fingerprints)):
+    # Snapshots for different runs update the same canonical rows. Take those
+    # locks in fingerprint order, like the bulk catalogue sync. Retain the
+    # source index for diagnostics and leave the caller's report untouched.
+    order: range | list[int] = range(len(results))
+    if any(case.get("steps") or case.get("attachments") for case in results):
+        order = sorted(order, key=fingerprints.__getitem__)
+    for row_index in order:
+        case_data, fingerprint = results[row_index], fingerprints[row_index]
         if default_suite_name and not (case_data.get("suite_name") or "").strip():
             # Rebind to a copy — mutating the caller's dict in place injects the
             # backend default into the caller's results list and masks the "SDK
@@ -565,8 +578,13 @@ async def ingest_test_results(
                 status_label = "UNKNOWN"
             accepted_status_counts[status_label] += 1
         except Exception as e:
-            failed += 1
             reason = _safe_rejection_reason(row_index, fingerprint, e)
+            if reason.get("code") in {"40P01", "40001"}:
+                # A deadlock or serialization failure is not a bad result.
+                # Both workers roll back and retry the complete transaction,
+                # with a fresh snapshot and no locks from earlier rows.
+                raise
+            failed += 1
             if len(rejection_reasons) < MAX_INGESTION_REJECTION_SAMPLES:
                 rejection_reasons.append(reason)
             logger.warning(

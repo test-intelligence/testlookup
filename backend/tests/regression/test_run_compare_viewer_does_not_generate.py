@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import json
 import uuid
+from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -114,6 +115,9 @@ class _Db:
     async def rollback(self):
         self.rollbacks += 1
 
+    def begin_nested(self):
+        return nullcontext()
+
     async def flush(self):
         self.flushes += 1
 
@@ -187,6 +191,8 @@ def spies(monkeypatch):
         @staticmethod
         def delay(**kwargs):
             calls["enqueue"].append(kwargs)
+            if state.get("dispatch_fails"):
+                raise RuntimeError("broker unavailable")
 
     monkeypatch.setattr(router, "resolve_project_scope", _scope)
     monkeypatch.setattr(run_compare_service, "resolve_latest_suite_pair", _pair)
@@ -296,7 +302,9 @@ def test_post_allows_legacy_and_write_scoped_keys_with_project_permission(http, 
     assert activity["entity_id"] == RIGHT
     assert activity["target_id"] == str(LEFT)
     assert activity["context"] == {"kind": "run_comparison"}
-    assert calls["queue"] == calls["enqueue"] == []
+    assert calls["queue"][0]["created_by_user_id"] == user.id
+    assert calls["generate"][0]["already_claimed"]
+    assert calls["enqueue"] == []
 
 
 @pytest.mark.parametrize("role", ["QA_ENGINEER", "RELEASE_MANAGER", "DEVELOPER", "ADMIN"])
@@ -357,6 +365,16 @@ def test_post_timeout_preserves_attribution_and_dispatches_the_existing_worker(h
         "right_run_id": str(RIGHT),
         "suite_name": None,
     }]
+
+
+def test_post_timeout_rolls_back_when_no_worker_can_accept_the_report(http):
+    client, calls, state = http
+    state.update(user=_user("QA_ENGINEER"), timeout=True, dispatch_fails=True)
+    response = client.post(POST)
+    assert response.status_code == 503
+    assert response.json()["detail"] == "The comparison report could not be queued. Try again."
+    assert state["db"].rollbacks == 1
+    assert len(calls["activity"]) == len(calls["enqueue"]) == 1
 
 
 @pytest.mark.asyncio
@@ -566,8 +584,9 @@ async def test_cached_reports_require_verified_source_detail(monkeypatch, payloa
     row = SimpleNamespace(status="ready", ai_report=CACHED, compare_payload=payload)
     monkeypatch.setattr(run_compare_ai_service, "_get_row", AsyncMock(return_value=row))
     ids = dict(project_id=PROJECT, left_run_id=LEFT, right_run_id=RIGHT, suite_name=None)
-    assert await run_compare_ai_service.get_cached_report(None, **ids) == (CACHED if expected else None)
-    assert await run_compare_ai_service.is_report_ready(None, **ids) is expected
+    db = SimpleNamespace(get_bind=lambda: SimpleNamespace(dialect=SimpleNamespace(name="sqlite")))
+    assert await run_compare_ai_service.get_cached_report(db, **ids) == (CACHED if expected else None)
+    assert await run_compare_ai_service.is_report_ready(db, **ids) is expected
 
 def test_worker_closes_pending_request_if_detail_changed_after_timeout(monkeypatch):
     from app.db import postgres
