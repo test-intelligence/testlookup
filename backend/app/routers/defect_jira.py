@@ -162,7 +162,9 @@ async def update_defect(
     current_user: User = Depends(require_role(UserRole.QA_ENGINEER)),
     _: User = Depends(require_project_access()),
 ):
-    """Triage a defect: status, assignee, owner team, Jira link (DEF-01). QA_ENGINEER+.
+    """Update defect status, severity, assignee, owner team or Jira link (DEF-01). QA_ENGINEER+.
+
+    Severity changes apply only in TestLookup. Send ``null`` to clear the severity.
 
     Only the fields SENT change. Each step's failure leaves nothing written:
     the Jira lookup (online only) runs with the request's connection handed

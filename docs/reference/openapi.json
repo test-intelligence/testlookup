@@ -15944,7 +15944,7 @@
       },
       "DefectPatchRequest": {
         "additionalProperties": false,
-        "description": "PATCH /api/v1/projects/{project_id}/defects/{defect_id}.\n\nOnly the fields SENT are applied (``model_fields_set``); ``null`` or ``\"\"``\nclears ``assignee_user_id``, ``owner_team`` and ``jira_key``. No field takes\na URL: a Jira link is built by the server from the configured domain, and\n``extra=\"forbid\"`` makes a client-sent ``jira_url`` a 422, never stored.",
+        "description": "PATCH /api/v1/projects/{project_id}/defects/{defect_id}.\n\nOnly the fields SENT are applied (``model_fields_set``); ``null`` or ``\"\"``\nclears ``assignee_user_id``, ``owner_team`` and ``jira_key``. Only ``null`` clears\n``severity``. The server builds Jira links from the configured domain and\n``extra=\"forbid\"`` makes a client-sent ``jira_url`` a 422, never stored.",
         "properties": {
           "assignee_user_id": {
             "anyOf": [
@@ -16005,6 +16005,24 @@
               }
             ],
             "title": "Resolution Status"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "CRITICAL",
+                  "HIGH",
+                  "MEDIUM",
+                  "LOW"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "TestLookup severity. Send null to clear it. This leaves Jira priority unchanged.",
+            "title": "Severity"
           }
         },
         "title": "DefectPatchRequest",
@@ -49843,6 +49861,45 @@
         "title": "SCIMEmail",
         "type": "object"
       },
+      "SCIMErrorResponse": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "schemas": {
+            "default": [
+              "urn:ietf:params:scim:api:messages:2.0:Error"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "Schemas",
+            "type": "array"
+          },
+          "scimType": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scimtype"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "detail"
+        ],
+        "title": "SCIMErrorResponse",
+        "type": "object"
+      },
       "SCIMGroup": {
         "properties": {
           "display": {
@@ -70895,6 +70952,10 @@
           }
         },
         "type": "oauth2"
+      },
+      "SCIMBearer": {
+        "scheme": "bearer",
+        "type": "http"
       }
     }
   },
@@ -100620,7 +100681,7 @@
     },
     "/api/v1/projects/{project_id}/defects/{defect_id}": {
       "patch": {
-        "description": "Triage a defect: status, assignee, owner team, Jira link (DEF-01). QA_ENGINEER+.\n\nOnly the fields SENT change. Each step's failure leaves nothing written:\nthe Jira lookup (online only) runs with the request's connection handed\nback and BEFORE any write; the writes and their ledger rows commit\ntogether; the Jira status write-back runs after the commit and never\nundoes it.",
+        "description": "Update defect status, severity, assignee, owner team or Jira link (DEF-01). QA_ENGINEER+.\n\nSeverity changes apply only in TestLookup. Send ``null`` to clear the severity.\n\nOnly the fields SENT change. Each step's failure leaves nothing written:\nthe Jira lookup (online only) runs with the request's connection handed\nback and BEFORE any write; the writes and their ledger rows commit\ntogether; the Jira status write-back runs after the commit and never\nundoes it.",
         "operationId": "update_defect_api_v1_projects__project_id__defects__defect_id__patch",
         "parameters": [
           {
@@ -111153,7 +111214,7 @@
     },
     "/api/v1/releases/{release_id}/gate/evaluate": {
       "post": {
-        "description": "Evaluate the gate and, by default, record the verdict.\n\nQA_LEAD, not plain membership. Recording appends to an append-only audit\ntrail that a release decision is later justified by, so it is a privileged\nwrite even though it computes rather than edits.\n\nThe router owns the commit, per the repo's transaction-boundary rule, so the\ndemote of the previous verdict and the insert of the new one land as one\nunit of work — a failure cannot leave a release with two current verdicts or\nnone.",
+        "description": "Evaluate the gate and, by default, record the verdict.\n\nBoth previews and recorded evaluations keep the full ``blocking_reasons``\nlist. When blockers exist, ``blocking_reasons_display`` gives the first\n200 reasons with test names where the project can resolve them.\n\nQA_LEAD, not plain membership. Recording appends to an append-only audit\ntrail that a release decision is later justified by, so it is a privileged\nwrite even though it computes rather than edits.\n\nThe router owns the commit, per the repo's transaction-boundary rule, so the\ndemote of the previous verdict and the insert of the new one land as one\nunit of work — a failure cannot leave a release with two current verdicts or\nnone.",
         "operationId": "evaluate_release_gate_api_v1_releases__release_id__gate_evaluate_post",
         "parameters": [
           {
@@ -112013,7 +112074,7 @@
     },
     "/api/v1/releases/{release_id}/phases/{phase_id}/gate/evaluate": {
       "post": {
-        "description": "Evaluate ONE phase and, by default, record the verdict.\n\n``record=false`` previews without appending. The history is the point of\nthat table, so writing to it is a deliberate act rather than a side effect\nof looking — which is also why the read endpoint above never records.",
+        "description": "Evaluate ONE phase and, by default, record the verdict.\n\nBoth previews and recorded evaluations keep the full ``blocking_reasons``\nlist. When blockers exist, ``blocking_reasons_display`` gives the first\n200 reasons with test names where the project can resolve them.\n\n``record=false`` previews without appending. The history is the point of\nthat table, so writing to it is a deliberate act rather than a side effect\nof looking — which is also why the read endpoint above never records.",
         "operationId": "evaluate_release_phase_gate_api_v1_releases__release_id__phases__phase_id__gate_evaluate_post",
         "parameters": [
           {
@@ -118711,15 +118772,6 @@
               "title": "Count",
               "type": "integer"
             }
-          },
-          {
-            "in": "header",
-            "name": "Authorization",
-            "required": true,
-            "schema": {
-              "title": "Authorization",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -118731,44 +118783,23 @@
             },
             "description": "Successful Response"
           },
-          "422": {
+          "401": {
             "content": {
-              "application/json": {
+              "application/scim+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SCIMErrorResponse"
                 }
               }
             },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Scim List Groups",
-        "tags": [
-          "SCIM 2.0"
-        ]
-      },
-      "post": {
-        "description": "SCIM 2.0: create a group; its members' project memberships follow the group's mappings.",
-        "operationId": "scim_create_group_api_v1_scim_v2_Groups_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "Authorization",
-            "required": true,
-            "schema": {
-              "title": "Authorization",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "content": {
-              "application/scim+json": {
-                "schema": {}
+            "description": "Missing or invalid SCIM bearer token",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "const": "Bearer",
+                  "type": "string"
+                }
               }
-            },
-            "description": "Successful Response"
+            }
           },
           "422": {
             "content": {
@@ -118781,6 +118812,52 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "SCIMBearer": []
+          }
+        ],
+        "summary": "Scim List Groups",
+        "tags": [
+          "SCIM 2.0"
+        ]
+      },
+      "post": {
+        "description": "SCIM 2.0: create a group; its members' project memberships follow the group's mappings.",
+        "operationId": "scim_create_group_api_v1_scim_v2_Groups_post",
+        "responses": {
+          "201": {
+            "content": {
+              "application/scim+json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/scim+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SCIMErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid SCIM bearer token",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "const": "Bearer",
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SCIMBearer": []
+          }
+        ],
         "summary": "Scim Create Group",
         "tags": [
           "SCIM 2.0"
@@ -118801,20 +118878,29 @@
               "title": "Group Id",
               "type": "string"
             }
-          },
-          {
-            "in": "header",
-            "name": "Authorization",
-            "required": true,
-            "schema": {
-              "title": "Authorization",
-              "type": "string"
-            }
           }
         ],
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SCIMErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid SCIM bearer token",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "const": "Bearer",
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
             "content": {
@@ -118827,6 +118913,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "SCIMBearer": []
+          }
+        ],
         "summary": "Scim Delete Group",
         "tags": [
           "SCIM 2.0"
@@ -118845,15 +118936,6 @@
               "title": "Group Id",
               "type": "string"
             }
-          },
-          {
-            "in": "header",
-            "name": "Authorization",
-            "required": true,
-            "schema": {
-              "title": "Authorization",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -118864,6 +118946,24 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/scim+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SCIMErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid SCIM bearer token",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "const": "Bearer",
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
             "content": {
@@ -118876,6 +118976,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "SCIMBearer": []
+          }
+        ],
         "summary": "Scim Get Group",
         "tags": [
           "SCIM 2.0"
@@ -118894,15 +118999,6 @@
               "title": "Group Id",
               "type": "string"
             }
-          },
-          {
-            "in": "header",
-            "name": "Authorization",
-            "required": true,
-            "schema": {
-              "title": "Authorization",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -118913,6 +119009,24 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/scim+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SCIMErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid SCIM bearer token",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "const": "Bearer",
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
             "content": {
@@ -118925,6 +119039,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "SCIMBearer": []
+          }
+        ],
         "summary": "Scim Patch Group",
         "tags": [
           "SCIM 2.0"
@@ -118943,15 +119062,6 @@
               "title": "Group Id",
               "type": "string"
             }
-          },
-          {
-            "in": "header",
-            "name": "Authorization",
-            "required": true,
-            "schema": {
-              "title": "Authorization",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -118962,6 +119072,24 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/scim+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SCIMErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid SCIM bearer token",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "const": "Bearer",
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
             "content": {
@@ -118974,6 +119102,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "SCIMBearer": []
+          }
+        ],
         "summary": "Scim Replace Group",
         "tags": [
           "SCIM 2.0"
@@ -118984,17 +119117,6 @@
       "get": {
         "description": "SCIM 2.0: List provisionable resource types.",
         "operationId": "scim_resource_types_api_v1_scim_v2_ResourceTypes_get",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "Authorization",
-            "required": true,
-            "schema": {
-              "title": "Authorization",
-              "type": "string"
-            }
-          }
-        ],
         "responses": {
           "200": {
             "content": {
@@ -119004,17 +119126,30 @@
             },
             "description": "Successful Response"
           },
-          "422": {
+          "401": {
             "content": {
-              "application/json": {
+              "application/scim+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SCIMErrorResponse"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Missing or invalid SCIM bearer token",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "const": "Bearer",
+                  "type": "string"
+                }
+              }
+            }
           }
         },
+        "security": [
+          {
+            "SCIMBearer": []
+          }
+        ],
         "summary": "Scim Resource Types",
         "tags": [
           "SCIM 2.0"
@@ -119034,15 +119169,6 @@
               "title": "Resource Type",
               "type": "string"
             }
-          },
-          {
-            "in": "header",
-            "name": "Authorization",
-            "required": true,
-            "schema": {
-              "title": "Authorization",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -119053,6 +119179,24 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/scim+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SCIMErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid SCIM bearer token",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "const": "Bearer",
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
             "content": {
@@ -119065,6 +119209,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "SCIMBearer": []
+          }
+        ],
         "summary": "Scim Resource Type",
         "tags": [
           "SCIM 2.0"
@@ -119075,17 +119224,6 @@
       "get": {
         "description": "SCIM 2.0: List supported resource schemas.",
         "operationId": "scim_schemas_api_v1_scim_v2_Schemas_get",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "Authorization",
-            "required": true,
-            "schema": {
-              "title": "Authorization",
-              "type": "string"
-            }
-          }
-        ],
         "responses": {
           "200": {
             "content": {
@@ -119095,17 +119233,30 @@
             },
             "description": "Successful Response"
           },
-          "422": {
+          "401": {
             "content": {
-              "application/json": {
+              "application/scim+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SCIMErrorResponse"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Missing or invalid SCIM bearer token",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "const": "Bearer",
+                  "type": "string"
+                }
+              }
+            }
           }
         },
+        "security": [
+          {
+            "SCIMBearer": []
+          }
+        ],
         "summary": "Scim Schemas",
         "tags": [
           "SCIM 2.0"
@@ -119125,15 +119276,6 @@
               "title": "Schema Uri",
               "type": "string"
             }
-          },
-          {
-            "in": "header",
-            "name": "Authorization",
-            "required": true,
-            "schema": {
-              "title": "Authorization",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -119144,6 +119286,24 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/scim+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SCIMErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid SCIM bearer token",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "const": "Bearer",
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
             "content": {
@@ -119156,6 +119316,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "SCIMBearer": []
+          }
+        ],
         "summary": "Scim Schema",
         "tags": [
           "SCIM 2.0"
@@ -119166,17 +119331,6 @@
       "get": {
         "description": "SCIM 2.0: Discover implemented protocol capabilities.",
         "operationId": "scim_service_provider_config_api_v1_scim_v2_ServiceProviderConfig_get",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "Authorization",
-            "required": true,
-            "schema": {
-              "title": "Authorization",
-              "type": "string"
-            }
-          }
-        ],
         "responses": {
           "200": {
             "content": {
@@ -119186,17 +119340,30 @@
             },
             "description": "Successful Response"
           },
-          "422": {
+          "401": {
             "content": {
-              "application/json": {
+              "application/scim+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SCIMErrorResponse"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Missing or invalid SCIM bearer token",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "const": "Bearer",
+                  "type": "string"
+                }
+              }
+            }
           }
         },
+        "security": [
+          {
+            "SCIMBearer": []
+          }
+        ],
         "summary": "Scim Service Provider Config",
         "tags": [
           "SCIM 2.0"
@@ -119279,15 +119446,6 @@
               ],
               "title": "Excludedattributes"
             }
-          },
-          {
-            "in": "header",
-            "name": "Authorization",
-            "required": true,
-            "schema": {
-              "title": "Authorization",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -119298,6 +119456,24 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/scim+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SCIMErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid SCIM bearer token",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "const": "Bearer",
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
             "content": {
@@ -119310,6 +119486,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "SCIMBearer": []
+          }
+        ],
         "summary": "Scim List",
         "tags": [
           "SCIM 2.0"
@@ -119350,15 +119531,6 @@
               ],
               "title": "Excludedattributes"
             }
-          },
-          {
-            "in": "header",
-            "name": "Authorization",
-            "required": true,
-            "schema": {
-              "title": "Authorization",
-              "type": "string"
-            }
           }
         ],
         "requestBody": {
@@ -119380,6 +119552,24 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/scim+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SCIMErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid SCIM bearer token",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "const": "Bearer",
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "content": {
               "application/json": {
@@ -119391,6 +119581,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "SCIMBearer": []
+          }
+        ],
         "summary": "Scim Create",
         "tags": [
           "SCIM 2.0"
@@ -119411,20 +119606,29 @@
               "title": "User Id",
               "type": "string"
             }
-          },
-          {
-            "in": "header",
-            "name": "Authorization",
-            "required": true,
-            "schema": {
-              "title": "Authorization",
-              "type": "string"
-            }
           }
         ],
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SCIMErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid SCIM bearer token",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "const": "Bearer",
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
             "content": {
@@ -119437,6 +119641,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "SCIMBearer": []
+          }
+        ],
         "summary": "Scim Delete",
         "tags": [
           "SCIM 2.0"
@@ -119487,15 +119696,6 @@
               ],
               "title": "Excludedattributes"
             }
-          },
-          {
-            "in": "header",
-            "name": "Authorization",
-            "required": true,
-            "schema": {
-              "title": "Authorization",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -119506,6 +119706,24 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/scim+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SCIMErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid SCIM bearer token",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "const": "Bearer",
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
             "content": {
@@ -119518,6 +119736,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "SCIMBearer": []
+          }
+        ],
         "summary": "Scim Get",
         "tags": [
           "SCIM 2.0"
@@ -119568,15 +119791,6 @@
               ],
               "title": "Excludedattributes"
             }
-          },
-          {
-            "in": "header",
-            "name": "Authorization",
-            "required": true,
-            "schema": {
-              "title": "Authorization",
-              "type": "string"
-            }
           }
         ],
         "requestBody": {
@@ -119598,6 +119812,24 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/scim+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SCIMErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid SCIM bearer token",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "const": "Bearer",
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "content": {
               "application/json": {
@@ -119609,6 +119841,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "SCIMBearer": []
+          }
+        ],
         "summary": "Scim Patch",
         "tags": [
           "SCIM 2.0"
@@ -119659,15 +119896,6 @@
               ],
               "title": "Excludedattributes"
             }
-          },
-          {
-            "in": "header",
-            "name": "Authorization",
-            "required": true,
-            "schema": {
-              "title": "Authorization",
-              "type": "string"
-            }
           }
         ],
         "requestBody": {
@@ -119689,6 +119917,24 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/scim+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SCIMErrorResponse"
+                }
+              }
+            },
+            "description": "Missing or invalid SCIM bearer token",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "const": "Bearer",
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "content": {
               "application/json": {
@@ -119700,6 +119946,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "SCIMBearer": []
+          }
+        ],
         "summary": "Scim Replace",
         "tags": [
           "SCIM 2.0"

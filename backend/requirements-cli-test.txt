@@ -497,9 +497,9 @@ shellingham==1.5.4 \
     # via
     #   -c requirements-lock.txt
     #   typer
-typer==0.30.3 \
-    --hash=sha256:f2d15aae126778b54fdd28ad795618b9c7d62df6b81ced20125ed9c77703e2cd \
-    --hash=sha256:fff2bdd2c6e32764c61227ce9c3a631a94af0d049e8a4f01fef528ab5314b9b4
+typer==0.31.0 \
+    --hash=sha256:5ed6a7257c9486c9e0cbb9336550c675588d2c8f10e87283b86ec81f9eb84804 \
+    --hash=sha256:682aa9814dfd4ded6cea33343fcdf0a590bcd8936b7d8b2f3f84a1ce07021a8c
     # via
     #   -c requirements-lock.txt
     #   testlookup-cli (../cli/pyproject.toml)

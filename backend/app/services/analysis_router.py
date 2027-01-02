@@ -27,6 +27,7 @@ import structlog
 from app.core.config import settings
 from app.core.metrics import model_escalations_total
 from app.services.agent_config_resolver import ResolvedAgentConfig
+from app.services.confidence_validation import failed_explanation
 from app.services.model_router import (
     ModelChoice,
     EscalationTrigger,
@@ -375,16 +376,7 @@ async def classify_root_cause_tiered(
         )
         fallback["_classifier_outcome"] = classification["_classifier_outcome"]
         return fallback
-    slm_output = dict(classification)
-    for field in (
-        "root_cause_summary",
-        "recommended_actions",
-        "evidence_references",
-        "tools_used",
-    ):
-        if field in explanation:
-            classification[field] = explanation[field]
-    classification["_routing"] = {
+    routing = {
         "mode_used": "llm",
         "mode_resolved": "llm",
         "execution_path": "tiered_root_cause",
@@ -398,6 +390,32 @@ async def classify_root_cause_tiered(
         "explanation_model": decision.choice.endpoint.model,
         **provenance(requested, decision.choice, decision.escalations, False),
     }
+    if failed_explanation(explanation):
+        # A parse failure is a diagnostic, not an explanation of the small
+        # model's verdict. Preserve the diagnostic for review and exclude it
+        # from same-failure reuse and model-quality comparisons.
+        return {
+            **explanation,
+            "schema_validated": False,
+            "failure_category": "UNKNOWN",
+            "confidence_score": 0,
+            "requires_human_review": True,
+            "_classifier_outcome": classification["_classifier_outcome"],
+            "_routing": {
+                **routing, "mode_used": None, "fallback_used": True,
+                "fallback_from": "llm", "fallback_reason": "invalid_explanation",
+            },
+        }
+    slm_output = dict(classification)
+    for field in (
+        "root_cause_summary",
+        "recommended_actions",
+        "evidence_references",
+        "tools_used",
+    ):
+        if field in explanation:
+            classification[field] = explanation[field]
+    classification["_routing"] = routing
     project_id = test_case.get("project_id")
     if project_id:
         enqueue_shadow_pair(

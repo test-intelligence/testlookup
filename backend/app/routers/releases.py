@@ -454,6 +454,20 @@ async def get_release_manual_runs(
     return {"enabled": True, **{key: evidence[key] for key in ("blocking", "truncated", "runs")}}
 
 
+async def _with_gate_display_reasons(
+    db: AsyncSession, release_id: str, gate: dict[str, Any]
+) -> dict[str, Any]:
+    """REL-01: show test names beside the raw reasons in gate reads and evaluations."""
+    reasons = gate.get("blocking_reasons")
+    if not reasons:
+        return gate
+    display = await release_gate_reasons.display_reasons_for_release(
+        db, uuid.UUID(str(release_id)), reasons[: release_gate_service.GATE_DETAIL_REASON_CAP]
+    )
+    # Keep the service result and the full audit record unchanged.
+    return {**gate, "blocking_reasons_display": display}
+
+
 @router.get("/{release_id}/gate")
 async def get_release_gate(
     release_id: str,
@@ -491,19 +505,9 @@ async def get_release_gate(
             # yet" (found live, 2026-11-25).
             raise HTTPException(status_code=404, detail="Release not found")
         raise HTTPException(status_code=404, detail="This release has not been evaluated yet")
-    reasons = gate.get("blocking_reasons") or []
-    if reasons:
-        # REL-01. The stored reasons name an ingested test by its opaque
-        # fingerprint ("checkout-e2e::3f9a... is FAILED"); the display strings
-        # sit BESIDE them (the raw list stays the record) and read "test_pay
-        # (checkout-e2e) is FAILED". Only when there is something to translate:
-        # a verdict with no blocking reason costs no further query.
-        gate["blocking_reasons_display"] = await release_gate_reasons.display_reasons_for_release(
-            db, uuid.UUID(str(release_id)), reasons[: release_gate_service.GATE_DETAIL_REASON_CAP]
-        )
     if project_id is not None:
         gate["project_id"] = str(project_id)
-    return gate
+    return await _with_gate_display_reasons(db, release_id, gate)
 
 
 @router.get(
@@ -909,6 +913,10 @@ async def evaluate_release_gate(
 ):
     """Evaluate the gate and, by default, record the verdict.
 
+    Both previews and recorded evaluations keep the full ``blocking_reasons``
+    list. When blockers exist, ``blocking_reasons_display`` gives the first
+    200 reasons with test names where the project can resolve them.
+
     QA_LEAD, not plain membership. Recording appends to an append-only audit
     trail that a release decision is later justified by, so it is a privileged
     write even though it computes rather than edits.
@@ -935,6 +943,7 @@ async def evaluate_release_gate(
     result = await release_gate_service.evaluate_release(
         db, release_id, record=record, created_by_id=current_user.id
     )
+    result = await _with_gate_display_reasons(db, release_id, result)
     if record:
         await db.commit()
     return result
@@ -1286,6 +1295,10 @@ async def evaluate_release_phase_gate(
 ):
     """Evaluate ONE phase and, by default, record the verdict.
 
+    Both previews and recorded evaluations keep the full ``blocking_reasons``
+    list. When blockers exist, ``blocking_reasons_display`` gives the first
+    200 reasons with test names where the project can resolve them.
+
     ``record=false`` previews without appending. The history is the point of
     that table, so writing to it is a deliberate act rather than a side effect
     of looking — which is also why the read endpoint above never records.
@@ -1294,6 +1307,7 @@ async def evaluate_release_phase_gate(
         db, release_id, phase_id, record=record, created_by_id=current_user.id,
         include_release_blockers=True,
     )
+    result = await _with_gate_display_reasons(db, release_id, result)
     # The service stages the decision row; the router owns the transaction.
     await db.commit()
     return result

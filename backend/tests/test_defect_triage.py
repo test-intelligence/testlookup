@@ -132,6 +132,41 @@ async def test_an_api_key_bound_to_another_project_is_refused(world):
     assert world.defect.resolution_status == "OPEN"
 
 
+async def test_severity_is_local_even_when_linked_to_jira_and_resending_is_a_no_op(world, monkeypatch):
+    monkeypatch.setattr(settings, "AI_OFFLINE_MODE", False)
+    world.defect.jira_ticket_id = "QA-123"
+    world.defect.jira_status = "Open"
+    world.defect.severity = None
+    for old, new in ((None, "HIGH"), ("HIGH", "MEDIUM"), ("MEDIUM", None)):
+        response = await world.patch({"severity": new, "note": "Reviewed impact"})
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["changed_fields"] == ["severity"]
+        assert body["jira"] is body["write_back"] is None
+        assert world.defect.severity == new
+        event = _ledger(world.db)[-1]
+        assert event.event_type == "defect.updated" and event.actor_id == world.engineer.id
+        assert event.diff["before"] == {"severity": old}
+        assert event.diff["after"] == {"severity": new}
+        assert event.diff["changed_fields"] == ["severity"]
+        assert event.context["changed"] == f"severity → {new or 'Not set'}"
+        assert event.context["note"] == "Reviewed impact"
+        repeat = await world.patch({"severity": new})
+        assert repeat.status_code == 200 and repeat.json()["changed_fields"] == []
+    assert len(_ledger(world.db)) == 3
+    assert world.bumps == [PID] * 3
+    assert world.defect.jira_ticket_id == "QA-123" and world.defect.jira_status == "Open"
+    assert world.http.requests == []
+
+
+@pytest.mark.parametrize("value", ["", "P0", "BLOCKER", "high", "OTHER", 3])
+async def test_invalid_severity_refuses_the_whole_edit(world, value):
+    response = await world.patch({"severity": value, "resolution_status": "RESOLVED"})
+    assert response.status_code == 422
+    assert world.defect.severity == "HIGH" and world.defect.resolution_status == "OPEN"
+    assert not world.bumps and not _ledger(world.db)
+
+
 async def test_nothing_to_change_is_a_422(world):
     for body in ({}, {"note": "just a note"}):
         response = await world.patch(body)
@@ -317,6 +352,7 @@ async def test_a_status_change_records_labels_not_words(world):
     response = await world.patch({"resolution_status": "IN_PROGRESS", "note": "on it"})
 
     assert response.status_code == 200
+    assert world.defect.severity == "HIGH"  # Omitted fields stay as they were.
     (row,) = _ledger(world.db)
     assert row.event_type == "defect.updated"
     assert row.entity_type == "defect" and row.entity_id == str(world.defect.id)
@@ -362,16 +398,16 @@ async def test_unlink_is_an_update(world):
 async def test_a_mixed_patch_reports_every_change_in_order(world):
     response = await world.patch({
         "jira_key": "QA-5", "owner_team": "Payments", "resolution_status": "IN_PROGRESS",
-        "assignee_user_id": str(world.priya.id),
+        "assignee_user_id": str(world.priya.id), "severity": "CRITICAL",
     })
 
     assert response.status_code == 200, response.text
-    assert response.json()["changed_fields"] == ["resolution_status", "assignee", "owner_team", "jira"]
+    assert response.json()["changed_fields"] == ["resolution_status", "severity", "assignee", "owner_team", "jira"]
     events = sorted(r.event_type for r in _ledger(world.db))
     assert events == ["defect.ticket_linked", "defect.updated"]
     (updated,) = [r for r in _ledger(world.db) if r.event_type == "defect.updated"]
     assert updated.context["changed"] == (
-        "status → In progress, assignee → Priya Nair, owner team → Payments"
+        "status → In progress, severity → CRITICAL, assignee → Priya Nair, owner team → Payments"
     )
     # Linked + offline: the write-back is recorded as not sent, with the reason.
     assert updated.context["jira_write_back"] == "not_sent:offline_mode"

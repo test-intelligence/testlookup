@@ -3,12 +3,13 @@
 Every property here is about the SQL Postgres receives (the approach of
 ``tests/regression/test_global_search_tags_use_the_index.py``): a filter is
 an AND term inside EACH half of the test-case UNION and inside the single
-statement of every other adapter -- never an OR across tables -- and with no
-filter every statement is byte-identical to the one built before W12.
+statement of every other adapter -- never an OR across tables. Parsing plain
+text alone must not change the SQL.
 
 ``BASELINE_SQL`` was captured from the adapters BEFORE the W12 edit (each
 statement from its first ``FROM`` on: the column lists grow with the ORM, the
 shape must not) for four calls of ``global_search(db, "checkout", ...)``.
+The three defect baselines include the additional search fields from #1106.
 The live-database proof is ``tests/integration/test_global_search_filters_postgres.py``.
 """
 from __future__ import annotations
@@ -46,7 +47,7 @@ BASELINE_SQL: dict[tuple[str, str], str] = {
     ('plain', 'defect'): (
         '\n'
         'FROM defects JOIN projects ON projects.id = defects.project_id \n'
-        "WHERE defects.jira_ticket_id ILIKE %(jira_ticket_id_1)s ESCAPE '\\\\' AND projects.is_active IS true ORDER BY defects.created_at DESC \n"
+        "WHERE (defects.jira_ticket_id ILIKE %(jira_ticket_id_1)s ESCAPE '\\\\' OR defects.title ILIKE %(title_1)s ESCAPE '\\\\' OR defects.description ILIKE %(description_1)s ESCAPE '\\\\' OR defects.component ILIKE %(component_1)s ESCAPE '\\\\') AND projects.is_active IS true ORDER BY defects.created_at DESC \n"
         ' LIMIT %(param_1)s'
     ),
     ('plain', 'flaky_test'): (
@@ -91,7 +92,7 @@ BASELINE_SQL: dict[tuple[str, str], str] = {
     ('pinned_days', 'defect'): (
         '\n'
         'FROM defects JOIN projects ON projects.id = defects.project_id \n'
-        "WHERE defects.jira_ticket_id ILIKE %(jira_ticket_id_1)s ESCAPE '\\\\' AND projects.is_active IS true AND defects.project_id = %(project_id_1)s::UUID AND defects.created_at >= %(created_at_1)s ORDER BY defects.created_at DESC \n"
+        "WHERE (defects.jira_ticket_id ILIKE %(jira_ticket_id_1)s ESCAPE '\\\\' OR defects.title ILIKE %(title_1)s ESCAPE '\\\\' OR defects.description ILIKE %(description_1)s ESCAPE '\\\\' OR defects.component ILIKE %(component_1)s ESCAPE '\\\\') AND projects.is_active IS true AND defects.project_id = %(project_id_1)s::UUID AND defects.created_at >= %(created_at_1)s ORDER BY defects.created_at DESC \n"
         ' LIMIT %(param_1)s'
     ),
     ('pinned_days', 'flaky_test'): (
@@ -136,7 +137,7 @@ BASELINE_SQL: dict[tuple[str, str], str] = {
     ('allowed', 'defect'): (
         '\n'
         'FROM defects JOIN projects ON projects.id = defects.project_id \n'
-        "WHERE defects.jira_ticket_id ILIKE %(jira_ticket_id_1)s ESCAPE '\\\\' AND projects.is_active IS true AND defects.project_id IN (__[POSTCOMPILE_project_id_1]) ORDER BY defects.created_at DESC \n"
+        "WHERE (defects.jira_ticket_id ILIKE %(jira_ticket_id_1)s ESCAPE '\\\\' OR defects.title ILIKE %(title_1)s ESCAPE '\\\\' OR defects.description ILIKE %(description_1)s ESCAPE '\\\\' OR defects.component ILIKE %(component_1)s ESCAPE '\\\\') AND projects.is_active IS true AND defects.project_id IN (__[POSTCOMPILE_project_id_1]) ORDER BY defects.created_at DESC \n"
         ' LIMIT %(param_1)s'
     ),
     ('allowed', 'flaky_test'): (
@@ -229,7 +230,7 @@ def _parse(q: str):
     return parse_query(q, now=NOW)
 
 
-# ── No filter: byte-identical to before W12 ──────────────────────────────────
+# ── No filter: byte-identical to the baseline ────────────────────────────────
 
 
 @pytest.mark.asyncio

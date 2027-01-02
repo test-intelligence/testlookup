@@ -10,10 +10,16 @@ and a ``<precondition>``, its ``<priority>``, ``<status>`` and ``<owner>``, its
 are HTML.
 
 Those elements are the ones in the example file of SmartBear's documentation.
-What a file holds beside them is read by the name Zephyr Scale gives it where
-this reader has one (the case's ``key``, its ``<folder>``, its
-``<customFields>``, a script written as one text), and any other element of a
-case becomes a column of its own, so that nothing a file holds is dropped
+SmartBear's converter of other tools' files (zephyr-scale-file-converter),
+which writes this format for Zephyr Scale to import, shows more of it: a
+``<modelVersion>`` and an ``<exportDate>`` before the cases, a case's
+``<component>``, its ``<customFields>`` (a ``<customField>`` with a ``name``, a
+``type`` and a ``<value>``) and a script of type ``plain``, written as one text
+in ``<details>``. That converter can write the list of cases once for each
+case, and the fields once for each field; every one of them is read. What
+neither shows (the project's key and folders, the case's ``key``, its
+``<folder>``) is read by the name Zephyr Scale gives it, and any other element
+of a case becomes a column of its own, so that nothing a file holds is dropped
 unseen.
 
 The reader gives the file back as a header row and one row of cells per case,
@@ -81,7 +87,7 @@ _ORDER = (KEY, NAME, FOLDER, "Status", "Priority", "Component", LABELS, COVERAGE
 EMPTY_FOLDERS = "Folders with no test case"
 MORE_FIELDS = f"Fields after the first {MAX_COLUMNS}"
 #: What a ``<project>`` says about itself, which is not a case's.
-_ABOUT_THE_FILE = frozenset({"projectId", "projectKey", "exportDate", CASES})
+_ABOUT_THE_FILE = frozenset({"modelVersion", "projectId", "projectKey", "exportDate", CASES})
 
 #: Deeper than any export: a step of a case is six levels.
 MAX_DEPTH = 256

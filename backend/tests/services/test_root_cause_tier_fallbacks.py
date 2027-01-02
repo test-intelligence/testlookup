@@ -140,6 +140,31 @@ async def test_an_attached_log_is_a_second_kind_of_evidence_and_the_verdict_stay
     assert models.large.await_count == 1
 
 
+@pytest.mark.parametrize("confidence", [20, 95])
+async def test_unreadable_explanation_never_inherits_the_classifiers_verdict(models, confidence):
+    from app.services.agent import _parse_agent_output
+    from app.services.confidence_validation import validate_confidence
+    from app.services.same_failure import is_shareable
+
+    models.small.return_value[0]["confidence_score"] = confidence
+    # Even a failed read carries tool observations. They must not earn a
+    # confidence bonus for a verdict the model could not supply.
+    models.large.return_value = {
+        **_parse_agent_output("no JSON here"),
+        "_routing": {"mode_used": "llm"},
+        "evidence_references": [{"source": "logs", "excerpt": "503"}] * 3,
+    }
+    answer = await ask({**FAILURE, "stack_trace": "orders.py"})
+    assert answer["schema_validated"] is False
+    assert not is_shareable(answer)
+    assert (answer["failure_category"], answer["confidence_score"]) == ("UNKNOWN", 0)
+    checked = validate_confidence(answer)
+    assert checked["confidence_score"] == 0
+    assert checked["requires_human_review"] is True
+    assert checked["_routing"]["threshold_check"]["passed"] is False
+    assert models.queued == []
+
+
 async def history_of_a_failure(monkeypatch, *earlier: str) -> dict:
     """What the analysis step reads about a test that has just failed. ``earlier``: its results before that, oldest first."""
     now = datetime.now(timezone.utc)

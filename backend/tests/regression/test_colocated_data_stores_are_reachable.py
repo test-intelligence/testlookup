@@ -15,16 +15,13 @@ server and beat to every store on every port; the component narrows that.
 """
 from __future__ import annotations
 
-import re
-
 import pytest
-import yaml
 
 from k8s_network_policy_contract import (
     OVERLAYS,
-    REPO,
     admits,
     app_pods,
+    migration_job_pod_labels,
     overlay_files,
     policies_for,
     template_labels,
@@ -37,7 +34,6 @@ STORE_PORTS = {
     "testlookup-redis": 6379,
     "testlookup-minio": 9000,
 }
-MIGRATIONS = REPO / "scripts" / "run-k8s-migrations.sh"
 
 
 def _colocated_stores(overlay: str) -> dict[str, dict[str, str]]:
@@ -63,16 +59,6 @@ def _callers(store: str, pods: dict[str, dict[str, str]]) -> set[str]:
             if labels.get("app.kubernetes.io/component") == "scheduler"
         }
     return expected
-
-
-def _migration_job_pod_labels() -> dict[str, str]:
-    """Pod labels of the Job scripts/run-k8s-migrations.sh creates (a heredoc)."""
-    text = MIGRATIONS.read_text(encoding="utf-8")
-    match = re.search(r'cat <<EOF \| "\$KCLI" create -f -\n(.*?)\nEOF\n', text, re.DOTALL)
-    assert match, "the migration Job heredoc moved; update this test"
-    job = yaml.safe_load(re.sub(r"\$\{[A-Za-z_]+\}", "x", match.group(1)))
-    assert job["kind"] == "Job"
-    return job["spec"]["template"]["metadata"]["labels"]
 
 
 def test_the_discovery_finds_both_overlays_and_all_four_stores():
@@ -110,8 +96,11 @@ def test_each_store_is_closed_on_other_ports(overlay: str):
 @pytest.mark.parametrize("overlay", OVERLAYS_WITH_STORES)
 def test_the_migration_job_reaches_postgres(overlay: str):
     """Both deploy scripts migrate through this Job before the rollout."""
-    postgres = _colocated_stores(overlay)["testlookup-postgres"]
-    assert admits(policies_for(overlay), postgres, _migration_job_pod_labels(), 5432)
+    policies = policies_for(overlay)
+    migration = migration_job_pod_labels()
+    for store, labels in _colocated_stores(overlay).items():
+        allowed = admits(policies, labels, migration, STORE_PORTS[store])
+        assert allowed == (store == "testlookup-postgres"), (overlay, store)
 
 
 def test_without_the_component_openshift_artifactory_reaches_nothing():

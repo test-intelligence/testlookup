@@ -1,10 +1,8 @@
 """Unit tests for ``services.test_suite_service`` (Phase 2 of the TestSuite
 + CanonicalTestCase feature).
 
-The DB-bound paths are exercised with ``AsyncMock`` sessions plus
-``FakeExecuteResult`` (see ``tests/conftest.py``) — same approach as
-``tests/services/test_run_compare_service.py`` and the rest of the
-non-integration service suite.
+The default suite upsert runs on SQLite to exercise the name constraint.
+Other DB-bound paths use ``AsyncMock`` sessions plus ``FakeExecuteResult``.
 """
 from __future__ import annotations
 
@@ -62,21 +60,27 @@ async def test_get_or_create_default_suite_returns_existing():
 
 
 @pytest.mark.asyncio
-async def test_get_or_create_default_suite_creates_when_missing():
-    project = SimpleNamespace(id=uuid.uuid4(), name="Acme")
+@pytest.mark.parametrize("name_taken", [False, True])
+async def test_default_suite_creates_or_promotes_the_existing_named_row(name_taken):
+    from sqlalchemy import select
 
-    db = AsyncMock()
-    db.execute = AsyncMock(return_value=FakeExecuteResult(scalar_value=None))
-    db.flush = AsyncMock()
-    _attach_savepoint(db)
+    from app.models.postgres import Project, TestSuite
+    from tests.integration_world_fakes import add_project, open_world
 
-    result = await svc.get_or_create_default_suite(db, project)
-
-    assert result.is_default is True
-    assert result.name == "Default Suite (Acme)"
-    assert result.project_id == project.id
-    db.add.assert_called_once()
-    db.flush.assert_awaited_once()
+    async with open_world() as sessions:
+        project_id = await add_project(sessions, "Acme")
+        async with sessions.begin() as db:
+            project = await db.get(Project, project_id)
+            if name_taken:
+                existing = TestSuite(project_id=project_id, name="Default Suite (Acme)", description="Keep me")
+                db.add(existing)
+                await db.flush()
+            suite = await svc.get_or_create_default_suite(db, project)
+            assert (suite.project_id, suite.name, suite.is_default) == (project_id, "Default Suite (Acme)", True)
+            if name_taken:
+                assert suite.id == existing.id and suite.description == "Keep me"
+            assert await svc.get_or_create_default_suite(db, project) is suite
+            assert (await db.scalars(select(TestSuite))).all() == [suite]
 
 
 # ── get_or_create_suite_by_name ─────────────────────────────────────────

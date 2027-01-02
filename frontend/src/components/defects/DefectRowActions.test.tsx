@@ -59,17 +59,17 @@ describe('DefectRowActions', () => {
     expect(menuButton()).toBeNull()
   })
 
-  it.each(['QA_ENGINEER', 'QA_LEAD', 'ADMIN'])('offers the three actions to a %s', (role) => {
+  it.each(['QA_ENGINEER', 'QA_LEAD', 'ADMIN'])('offers the four actions to a %s', (role) => {
     state.role = role
     renderActions()
     fireEvent.click(menuButton() as HTMLElement)
-    expect(menuItems()).toEqual(['Change status…', 'Assign…', 'Link Jira issue…'])
+    expect(menuItems()).toEqual(['Change status…', 'Change severity…', 'Assign…', 'Link Jira issue…'])
   })
 
   it('says "Change Jira issue…" once the defect is linked', () => {
     renderActions({ ...ROW, jira_ticket_id: 'ABC-1' })
     fireEvent.click(menuButton() as HTMLElement)
-    expect(menuItems()).toEqual(['Change status…', 'Assign…', 'Change Jira issue…'])
+    expect(menuItems()).toEqual(['Change status…', 'Change severity…', 'Assign…', 'Change Jira issue…'])
   })
 
   it('renders nothing for a row without its project (an older payload)', () => {
@@ -105,12 +105,12 @@ describe('DefectRowActions', () => {
         <DefectRowActions defect={ROW} onUpdated={vi.fn()} action={null} onAction={onAction} />
       </MemoryRouter>,
     )
-    for (const [item, action] of [['Change status…', 'status'], ['Assign…', 'assign'], ['Link Jira issue…', 'link']] as const) {
+    for (const [item, action] of [['Change status…', 'status'], ['Change severity…', 'severity'], ['Assign…', 'assign'], ['Link Jira issue…', 'link']] as const) {
       fireEvent.click(menuButton() as HTMLElement)
       fireEvent.click(screen.getByRole('menuitem', { name: item }))
       expect(onAction).toHaveBeenLastCalledWith(action)
     }
-    expect(onAction).toHaveBeenCalledTimes(3)
+    expect(onAction).toHaveBeenCalledTimes(4)
     expect(screen.queryByRole('region')).toBeNull()
   })
 
@@ -124,6 +124,29 @@ describe('DefectRowActions', () => {
     expect(screen.getByRole('region', { name: 'Link a Jira issue' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    [null, 'Not set', 'P0 — Blocker', 'CRITICAL'],
+    ['CRITICAL', 'P0 — Blocker', 'P1 — High', 'HIGH'],
+    ['HIGH', 'P1 — High', 'P2 — Medium', 'MEDIUM'],
+    ['MEDIUM', 'P2 — Medium', 'P3 — Low', 'LOW'],
+    ['LOW', 'P3 — Low', 'Not set', null],
+  ] as const)('changes %s severity through its row and returns the saved defect', async (severity, initial, label, value) => {
+    const saved = { ...ROW, severity: value }
+    updateDefect.mockResolvedValue({ defect: saved, changed_fields: ['severity'] })
+    const updated = renderActions({ ...ROW, severity, jira_ticket_id: 'APP-7' })
+    fireEvent.click(menuButton() as HTMLElement)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Change severity…' }))
+    expect(screen.getByRole('radio', { name: initial })).toBeChecked()
+    expect(screen.getByText(/Jira priority stays unchanged/)).toBeInTheDocument()
+    const save = screen.getByRole('button', { name: 'Save' })
+    expect(save).toBeDisabled()
+    fireEvent.click(screen.getByRole('radio', { name: label }))
+    await act(async () => { fireEvent.click(save) })
+    expect(updateDefect).toHaveBeenCalledWith('p-1', 'd-1', { severity: value }, { suppressToast: true })
+    expect(updated).toHaveBeenCalledWith(saved)
+    expect(screen.queryByRole('region', { name: 'Change severity' })).toBeNull()
   })
 
   it("hands the server's row to onUpdated once after a status change", async () => {

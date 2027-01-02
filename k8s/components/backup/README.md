@@ -106,15 +106,65 @@ the Service.
 
 ## Off-cluster copy
 
-The PVC is in the same cluster, and often on the same storage, as the data it
-protects. Copy the archives off the cluster on a schedule, for example:
+The backup volume often shares storage with the data it protects. Copy the
+archives to a secure machine outside the cluster. Run between backup and
+restore jobs so the ReadWriteOnce volume is free and retention cannot remove
+a file mid-copy.
+
+`kubectl cp` runs `tar` in a running container. The example starts a temporary
+reader using the backup job's own image, mounts the claim read-only, waits for
+readiness and removes the reader even if the copy fails. It needs permission
+to create and delete pods and use `pods/exec`. No network policy change is
+needed. The UID and group match the backup writer. If your cluster assigns
+them, omit `runAsUser` and `runAsGroup` as on your writer.
 
 ```sh
-POD=$(kubectl -n testlookup get pod -l app.kubernetes.io/component=backup \
-      --field-selector=status.phase=Succeeded -o name | tail -1)
-# or run any pod that mounts the PVC, then:
-kubectl -n testlookup cp <pod>:/backups ./testlookup-backups
+(
+  set -eu
+  umask 077
+  dest=$(mktemp -d ./testlookup-backups.XXXXXX)
+  image=$(kubectl -n testlookup get cronjob testlookup-backup \
+    -o jsonpath='{.spec.jobTemplate.spec.template.spec.containers[0].image}')
+  pod=$(kubectl -n testlookup create -f - -o jsonpath='{.metadata.name}' <<EOF
+apiVersion: v1
+kind: Pod
+metadata:
+  generateName: testlookup-copy-
+spec:
+  restartPolicy: Never
+  activeDeadlineSeconds: 3600
+  terminationGracePeriodSeconds: 1
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: reader
+      image: "$image"
+      command: ["sleep", "3600"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: ["ALL"]}
+      volumeMounts:
+        - {name: archives, mountPath: /backups, readOnly: true}
+  volumes:
+    - name: archives
+      persistentVolumeClaim: {claimName: testlookup-backups, readOnly: true}
+EOF
+  )
+  trap 'kubectl -n testlookup delete pod "$pod" --ignore-not-found' 0
+  kubectl -n testlookup wait --for=condition=Ready "pod/$pod" --timeout=2m
+  kubectl -n testlookup cp "$pod:/backups" "$dest"
+  ls -lh "$dest"/testlookup-backup-*.tar.gz
+)
 ```
+
+Allow more than one hour in both the deadline and sleep command for larger
+copies. Protect the destination as carefully as the database and verify the
+archives before relying on them.
 
 ## Restore (runbook)
 

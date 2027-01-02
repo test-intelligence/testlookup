@@ -17122,7 +17122,7 @@ These are the full generated JSON Schema definitions, including required fields,
 ```json
 {
   "additionalProperties": false,
-  "description": "PATCH /api/v1/projects/{project_id}/defects/{defect_id}.\n\nOnly the fields SENT are applied (``model_fields_set``); ``null`` or ``\"\"``\nclears ``assignee_user_id``, ``owner_team`` and ``jira_key``. No field takes\na URL: a Jira link is built by the server from the configured domain, and\n``extra=\"forbid\"`` makes a client-sent ``jira_url`` a 422, never stored.",
+  "description": "PATCH /api/v1/projects/{project_id}/defects/{defect_id}.\n\nOnly the fields SENT are applied (``model_fields_set``); ``null`` or ``\"\"``\nclears ``assignee_user_id``, ``owner_team`` and ``jira_key``. Only ``null`` clears\n``severity``. The server builds Jira links from the configured domain and\n``extra=\"forbid\"`` makes a client-sent ``jira_url`` a 422, never stored.",
   "properties": {
     "assignee_user_id": {
       "anyOf": [
@@ -17183,6 +17183,24 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Resolution Status"
+    },
+    "severity": {
+      "anyOf": [
+        {
+          "enum": [
+            "CRITICAL",
+            "HIGH",
+            "MEDIUM",
+            "LOW"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "TestLookup severity. Send null to clear it. This leaves Jira priority unchanged.",
+      "title": "Severity"
     }
   },
   "title": "DefectPatchRequest",
@@ -53539,6 +53557,50 @@ These are the full generated JSON Schema definitions, including required fields,
     "value"
   ],
   "title": "SCIMEmail",
+  "type": "object"
+}
+```
+
+## SCIMErrorResponse
+
+```json
+{
+  "properties": {
+    "detail": {
+      "title": "Detail",
+      "type": "string"
+    },
+    "schemas": {
+      "default": [
+        "urn:ietf:params:scim:api:messages:2.0:Error"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "title": "Schemas",
+      "type": "array"
+    },
+    "scimType": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Scimtype"
+    },
+    "status": {
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "status",
+    "detail"
+  ],
+  "title": "SCIMErrorResponse",
   "type": "object"
 }
 ```

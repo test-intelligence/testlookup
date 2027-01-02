@@ -4,7 +4,8 @@ import logging
 import re
 import uuid
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -25,6 +26,7 @@ from app.models.schemas import (
     SCIM_USER_SCHEMA,
     SCIM_USERNAME_MAX_LENGTH,
     SCIMEmail,
+    SCIMErrorResponse,
     SCIMListResponse,
     SCIMPatchRequestPayload,
     SCIMTokenCreate,
@@ -85,6 +87,13 @@ router = APIRouter(
     prefix="/api/v1/scim/v2",
     tags=["SCIM 2.0"],
     default_response_class=SCIMJSONResponse,
+    responses={
+        401: {
+            "model": SCIMErrorResponse,
+            "description": "Missing or invalid SCIM bearer token",
+            "headers": {"WWW-Authenticate": {"schema": {"type": "string", "const": "Bearer"}}},
+        },
+    },
 )
 
 # SCIM token management router (protected — admin only)
@@ -278,30 +287,33 @@ def _canonical_scim_patch_object(value: dict) -> dict:
 # ── SCIM Bearer Token Authentication ────────────────────────────────────────
 
 
+_scim_bearer = HTTPBearer(scheme_name="SCIMBearer", auto_error=False)
+
+
 async def verify_scim_bearer(
-    request: Request,
-    authorization: str = Header(..., alias="Authorization"),
+    credentials: HTTPAuthorizationCredentials | None = Depends(_scim_bearer),
     db: AsyncSession = Depends(get_db),
 ) -> SCIMToken:
     """Validate the SCIM bearer token from the Authorization header."""
+    if credentials is None or not credentials.credentials.strip():
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing or invalid authorization — expected Bearer token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     if not settings.SCIM_ENABLED:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="SCIM provisioning is not enabled",
         )
 
-    if not authorization.startswith("Bearer "):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authorization scheme — expected Bearer token",
-        )
-
-    bearer_token = authorization[7:]
-    token = await validate_scim_token(db, bearer_token)
+    token = await validate_scim_token(db, credentials.credentials)
     if token is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired SCIM token",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     return token

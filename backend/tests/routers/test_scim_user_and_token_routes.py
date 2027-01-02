@@ -196,6 +196,37 @@ async def test_an_identity_somebody_took_a_moment_earlier_is_a_conflict(
     assert await _people(sessions) == before
 
 
+@pytest.mark.parametrize("enabled", [False, True])
+@pytest.mark.parametrize("headers", [{}, {"X-API-Key": "example-key"}])
+async def test_every_scim_operation_challenges_missing_bearer_credentials(client, monkeypatch, enabled, headers):
+    monkeypatch.setattr(settings, "SCIM_ENABLED", enabled)
+    resource_id = str(uuid.uuid4())
+    operations = [
+        ("GET", path) for path in (
+            "ServiceProviderConfig", "ResourceTypes", "ResourceTypes/User", "Schemas", f"Schemas/{USER_SCHEMA}",
+        )
+    ]
+    for resource in ("Users", "Groups"):
+        operations.extend((method, resource) for method in ("GET", "POST"))
+        operations.extend((method, f"{resource}/{resource_id}") for method in ("GET", "PUT", "PATCH", "DELETE"))
+
+    for method, path in operations:
+        response = await client.request(method, f"/api/v1/scim/v2/{path}", headers=headers)
+        assert response.status_code == 401, (method, path, response.text)
+        assert response.headers["www-authenticate"] == "Bearer"
+        assert response.headers["content-type"] == "application/scim+json"
+        assert response.json()["schemas"] == ["urn:ietf:params:scim:api:messages:2.0:Error"]
+        assert response.json()["status"] == "401"
+
+
+@pytest.mark.parametrize("authorization", ["Basic example", "Bearer", "Bearer ", "Bearer example-invalid"])
+async def test_invalid_scim_credentials_include_the_challenge(client, authorization):
+    response = await client.get(USERS, headers={"Authorization": authorization})
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == "Bearer"
+    assert response.json()["status"] == "401"
+
+
 async def test_with_scim_off_every_token_is_told_so(client, directory, monkeypatch):
     schema = await client.get("/api/v1/scim/v2/Schemas/urn:ietf:params:scim:schemas:core:2.0:Group", headers=UNBOUND)
     assert (schema.status_code, schema.json()["name"]) == (200, "Group")

@@ -23,6 +23,7 @@ spec:
   selector:
     matchLabels:
       app: testlookup-backend
+      app.kubernetes.io/component: api  # exclude retained Jobs from earlier releases
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget

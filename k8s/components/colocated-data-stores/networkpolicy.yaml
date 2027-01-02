@@ -3,9 +3,9 @@
 # Measured on the single-node K3s install from the pods' live sockets
 # (2026-10-13): the backend and the Celery workers use all four stores; beat
 # (component: scheduler) uses only Redis, its broker; the MCP server uses none
-# (allow-mcp lets it reach the backend only). The migration Job that
-# scripts/run-k8s-migrations.sh creates carries app: testlookup-backend, so the
-# backend rule admits it. Backups reach Postgres, MongoDB and the object store
+# (allow-mcp lets it reach the backend only). The migration Job has its own
+# PostgreSQL grant in k8s/base/migration-networkpolicy.yaml, applied before
+# upgrading. Backups reach Postgres, MongoDB and the object store
 # through the backup component's allow-backup-to-data-stores.
 #
 # ChromaDB is deliberately NOT selected here: the base allow-chromadb admits

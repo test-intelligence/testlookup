@@ -8,6 +8,8 @@ import type { DefectItem } from './analytics'
 /** Only the fields SENT are applied; `null` (or `''`) clears assignee, team and Jira key. */
 export interface DefectPatchBody {
   resolution_status?: string
+  /** Independent of Jira priority. Null removes the stored severity. */
+  severity?: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | null
   assignee_user_id?: string | null
   owner_team?: string | null
   jira_key?: string | null

@@ -38,6 +38,18 @@ backup taken in step 2 together with the previous version's images.
 
 ## Unreleased
 
+### Kubernetes migration pods have a separate label
+
+The migration Job now uses `app=testlookup-migrate`. On the first upgrade,
+the deploy script installs the [migration policies](k8s/base/migration-networkpolicy.yaml)
+before the Job runs and relabels retained, finished migration pods so the
+API autoscaler stops counting them. It keeps their logs. A deployer without
+pod patch permissions can wait for those old Jobs to expire (up to seven days).
+
+If you manage policies separately, install both policies before migrating.
+For PostgreSQL on a port other than 5432, allow that port in the migration
+egress policy and your overlay. See [Kubernetes migrations](docs/operations/deploy-kubernetes.md#migrations-scriptsrun-k8s-migrationssh).
+
 ### Project archives have format 5
 
 A project archive written by this version says `schema_version: 5`. Beside what format 4 held, it carries the saved versions of test plans and strategies, baselines and test environments, and, when the export asks for them, the runs of test plans and the files attached to test cases and results. Archives of the formats 1 to 4, which 0.2.0 and earlier versions write, import as before: a project from one of them starts with no saved versions, no baselines, no test environments and no runs of its plans.
@@ -110,11 +122,12 @@ Nothing here needs a migration. Each item is a default or a name that a script, 
 ### Smaller changes to check
 
 - **Migration `0325`** adds the empty column `dismissed_at` to the table of follow-up work. No row is rewritten, and the downgrade drops the column.
+- **Migration `0326`** fills gaps in the test history of completed live runs using the original result dates. Flaky counts may change. Where a suite named `Default Suite (project name)` prevented the creation of a default, the migration makes it the default and links previously unlinked live results without a suite to the library. The regular assignment job can then assign outstanding failures. Existing defaults and assignments stay in place. Downgrading keeps these repairs.
 - **Alerts for old failures end when you dismiss the failure.** A dead letter or failed follow-up work from before the upgrade keeps its alert until an administrator retries it or dismisses it with a reason: `POST /api/v1/admin/dlq/{entry_id}/dismiss`, `POST /api/v1/admin/maintenance/outbox/dismiss`. The web UI has no button for it.
 - **`POST /ws/events/{run_id}` refuses what it does not know.** A client that sends another event type or status, or a `test_result` without a status, now gets 422 where it got 202 and lost the result.
 - **Audit records are kept 2,557 days by default** (2,555 before), as compliance packs are. A number you saved yourself does not change.
 - **`GOVERNANCE_REQUIRES_INTERACTIVE_SESSION` and `QUARANTINE_APPROVER_MUST_DIFFER` now cover defects.** If either is on, an API key can no longer approve or reject a defect, or the person who raised a defect can no longer approve it. Defects raised before the upgrade have no recorded person.
-- **Defects without a severity have no P-level.** `priority` in `GET /api/v1/analytics/defects` is now null for them, and the P0 and P1 counts of the defect trend fall by the number of such defects. Until now the level was guessed from the AI's category and confidence. The release gate did not use the guess and does not change.
+- **Defects without a severity have no P-level.** `priority` in `GET /api/v1/analytics/defects` is now null for them, and the P0 and P1 counts of the defect trend fall by the number of such defects. Until now the level was guessed from the AI's category and confidence. The release gate did not use the guess and does not change. Set a level under **Defect actions → Change severity**.
 - **Finished backup and restore Jobs are removed after three days** on Kubernetes. Read their logs before then.
 
 ### Kubernetes: the API asks for more memory

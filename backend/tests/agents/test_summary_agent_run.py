@@ -402,6 +402,59 @@ async def test_nothing_is_looked_up_for_a_run_without_a_usable_root_cause(stage)
     assert stage.searches == []
 
 
+async def test_legacy_failed_explanations_are_not_test_failures_or_causes(stage):
+    failed = "AI analysis could not complete. Reason: Could not parse structured output from agent (invalid_json)."
+    stage.slm = Model(executive="Tests failed due to an AI explanation step failure.",
+                      incident={**GOOD["incident"], "likely_cause": "AI explanation step failure"})
+    answer = await stage.run(analyses={key: {**row, "root_cause_summary": failed} for key, row in ANALYSES.items()})
+    for _, prompt in stage.slm.prompts:
+        assert "AI explanation step" not in prompt and "invalid_json" not in prompt
+    assert "AI explanation step" not in answer["summary_markdown"]
+    assert "No failure category was determined" in answer["executive_summary"]
+    assert answer["structured_summary"]["layer2_incident_view"]["failure_breakdown"]["unknown"] == 2
+    assert stage.stored[0]["executive_summary"] == answer["executive_summary"]
+
+
+@pytest.mark.parametrize("layer", ["executive", "incident", "evidence", "action"])
+async def test_the_model_cannot_promote_an_unconfirmed_category_anywhere(stage, layer):
+    claim = "The most critical failure was infrastructure-related."
+    conflict = {
+        "executive": claim, "incident": {**GOOD["incident"], "what_failed": claim},
+        "evidence": {**GOOD["evidence"], "log_anomalies": [claim]},
+        "action": {**GOOD["action"], "immediate_mitigation": claim},
+    }
+    stage.slm = Model(**{layer: conflict[layer]})
+    withheld = {**ANALYSES["t-2"], "_routing": {"mode_used": "llm"}}
+    answer = await stage.run(analyses={"t-1": withheld, "t-2": withheld})
+    assert "the analysis suggests infrastructure for 2 of 2" in answer["executive_summary"]
+    assert claim not in answer["summary_markdown"]
+    assert stage.stored[0]["fallback_used"] is True
+    assert stage.progress[-1] == module.FALLBACK_PROGRESS["unverified"]
+    assert len(stage.slm.prompts) == 4 and stage.llm.prompts == []
+
+
+def test_human_correction_survives_but_a_stale_diagnostic_is_not_a_cause():
+    corrected = {"human_corrected": True, "failure_category": "TEST_DATA", "schema_validated": False,
+                 "root_cause_summary": "AI analysis could not complete. Reason: invalid_json."}
+    assert module._confirmed_category(corrected) == "TEST_DATA"
+    assert module._usable_root_cause(corrected) == ""
+
+
+async def test_the_model_cannot_call_a_median_the_previous_run(stage):
+    stage.slm = Model(executive="Pass rate dropped from the previous 100%.")
+    evidence = {"type": "pass_rate_regression", "baseline_pass_rate": 100.0, "sample_size": 3, "value": 20.0}
+    answer = await stage.run(anomalies=[evidence])
+    assert "previous" not in answer["executive_summary"]
+    assert "100.0% median of 3 prior runs of this suite" in answer["executive_summary"]
+
+
+async def test_no_comparison_without_a_regression_measurement(stage):
+    stage.slm = Model(executive="Pass rate dropped from the previous 100%.")
+    answer = await stage.run(anomalies=[])
+    assert "100%" not in answer["executive_summary"] and "previous" not in answer["executive_summary"]
+    assert "80.0%" in answer["executive_summary"]
+
+
 # ── the report built from the stored results ─────────────────────────────────
 
 

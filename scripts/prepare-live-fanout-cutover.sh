@@ -14,10 +14,8 @@ if ! "$KCLI" -n "$namespace" get deployment "$deployment" >/dev/null 2>&1; then
   exit 0
 fi
 
-# Scoped to SERVING pods only. The migration Job's pod template also carries
-# `app: testlookup-backend` (scripts/run-k8s-migrations.sh), and a Job retains
-# its pod after completion. Every deploy runs that Job immediately before this
-# script, so the pod is always present on the normal path. It has no
+# Scoped to SERVING pods only. Earlier migration Jobs carried the API's label
+# and retained their pod for seven days after completion. Such a pod has no
 # live-fanout-protocol label, so a bare `app=testlookup-backend` probe saw a
 # "legacy" pod on every deploy and repeated this one-time cutover each time:
 # the HPA deleted and the API scaled to zero. A bare selector in the wait below

@@ -110,7 +110,9 @@ Use the [Reports domain](../reference/api/reports.md) for PDF/evidence/share req
 | 429 | Rate/lockout limit; honor `Retry-After` |
 | 503 | Admission/storage/provider availability or feature-disabled operation |
 
-FastAPI errors commonly use `{"detail": ...}`; `detail` may be a string, object or validation list. SCIM uses its own error format and binary/SSE responses have different bodies. The domain pages include direct handler `HTTPException` branches, but service/dependency/middleware errors can add outcomes. Endpoints that return unstructured dicts have response fields OpenAPI cannot fully document.
+FastAPI errors commonly use `{"detail": ...}` where `detail` may be a string, object or validation list. SCIM uses its own error format and binary/SSE responses have different bodies. The domain pages include direct handler `HTTPException` branches, but service/dependency/middleware errors can add outcomes. Endpoints that return unstructured dicts have response fields OpenAPI cannot fully document.
+
+On `/api/v1/scim/v2/*`, missing bearer credentials return HTTP 401 with `WWW-Authenticate: Bearer` and an `application/scim+json` error. A request with a bearer token returns 404 when provisioning is disabled. When enabled, invalid or expired tokens receive the same 401 challenge.
 
 Pagination/filter names and maximum limits are endpoint-specific; read their parameter schemas. Repeated query arrays use `?field=a&field=b`, not Axios-style brackets. Time ranges, release filters and environment semantics affect denominators. Retrying an arbitrary POST is unsafe unless the endpoint supplies an idempotency contract. The two ingest routes do: send an `Idempotency-Key` header and repeat the identical request to get the same `task_id` and `run_id` back ([upload publication and recovery](../operations/upload-dispatch-recovery.md)). That key covers those two routes only; it is not a global API idempotency key.
 

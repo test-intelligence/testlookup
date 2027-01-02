@@ -275,8 +275,11 @@ describe('in the browser history', () => {
     act(() => useTimeWindowStore.getState().setDays(7))
     expect(address()).toBe('/runs?window=7')
     act(() => window.history.back())
-    await waitFor(() => expect(address()).toBe('/overview'))
-    expect(days()).toBe(30)
+    // The router renders the address before useScopeAddress restores the store in its effect.
+    await waitFor(() => {
+      expect(address()).toBe('/overview')
+      expect(days()).toBe(30)
+    })
   })
 
   it('an entry the router did not create is not mistaken for the first one: the scope is kept and written', async () => {

@@ -10,7 +10,7 @@ List Scim Tokens
 
 List all SCIM tokens (ADMIN only).
 
-Source: [backend/app/routers/scim.py:1142](../../../backend/app/routers/scim.py#L1142).
+Source: [backend/app/routers/scim.py:1154](../../../backend/app/routers/scim.py#L1154).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `identity_plane_by_a_person`, `require_role.<locals>._check`.
 
@@ -85,7 +85,7 @@ Create Token
 
 Create a new SCIM bearer token (ADMIN only). The raw token is shown once.
 
-Source: [backend/app/routers/scim.py:1154](../../../backend/app/routers/scim.py#L1154).
+Source: [backend/app/routers/scim.py:1166](../../../backend/app/routers/scim.py#L1166).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `identity_plane_by_a_person`, `require_role.<locals>._check`.
 
@@ -172,7 +172,7 @@ Revoke Scim Token
 
 Revoke a SCIM token (ADMIN only).
 
-Source: [backend/app/routers/scim.py:1201](../../../backend/app/routers/scim.py#L1201).
+Source: [backend/app/routers/scim.py:1213](../../../backend/app/routers/scim.py#L1213).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `identity_plane_by_a_person`, `require_role.<locals>._check`.
 

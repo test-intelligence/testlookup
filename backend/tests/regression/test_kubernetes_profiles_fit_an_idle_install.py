@@ -1,4 +1,4 @@
-"""What the rendered Kubernetes profiles do on an install that is idle (issues 1004, 1005, 1007, 1019)."""
+"""What the rendered Kubernetes profiles do on an install that is idle (issues 1004, 1005, 1007, 1019, 1095)."""
 from __future__ import annotations
 
 import functools
@@ -10,11 +10,12 @@ import subprocess
 import pytest
 import yaml
 
+from k8s_network_policy_contract import admits, migration_job_pod_labels, selects
+
 pytestmark = pytest.mark.regression
 ROOT = Path(__file__).resolve().parents[3]
 K8S = ROOT / "k8s"
-PROFILES = ("base", *(f"overlays/{name}" for name in (
-    "aws-eks", "azure-aks", "dev", "gcp-gke", "k3s", "openshift", "openshift-artifactory", "prod", "staging")))
+PROFILES = ("base", *(p.parent.relative_to(K8S).as_posix() for p in sorted(K8S.glob("overlays/*/kustomization.yaml"))))
 # Read on the reference install: one gunicorn worker right after start (issue 1005).
 IDLE_API_WORKER_MIB = 390
 
@@ -60,6 +61,42 @@ def test_a_node_can_be_drained_at_the_lowest_replica_count(profile):
         else:
             evictions = replicas - _allowed(budget["spec"]["minAvailable"], replicas, up=True)
         assert evictions >= 1, f"{profile}: {name} allows no eviction at {replicas} replica(s)"
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_no_deployment_or_budget_counts_migration_or_cronjob_pods(profile):
+    """HPAs use their target Deployment's selector. A Job has no scale subresource for a PDB."""
+    jobs = {"migration": migration_job_pod_labels()}
+    for name, cron in _named(profile, "CronJob").items():
+        jobs[name] = cron["spec"]["jobTemplate"]["spec"]["template"]["metadata"]["labels"]
+    # A manual rollout or a deployer without patch access can leave old
+    # migration pods around for up to seven days. Keep the PDB usable.
+    legacy = {**jobs["migration"], "app": "testlookup-backend"}
+    budget = _named(profile, "PodDisruptionBudget")["testlookup-backend-pdb"]
+    assert not selects(budget["spec"]["selector"], legacy), profile
+    deployments = _named(profile, "Deployment")
+    for scaler in _named(profile, "HorizontalPodAutoscaler").values():
+        target = scaler["spec"]["scaleTargetRef"]
+        assert target["kind"] == "Deployment" and target["name"] in deployments
+    for kind in ("Deployment", "PodDisruptionBudget"):
+        for name, workload in _named(profile, kind).items():
+            for job, labels in jobs.items():
+                assert not selects(workload["spec"]["selector"], labels), (profile, name, job)
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_migrations_can_reach_postgres(profile):
+    migration = migration_job_pod_labels()
+    policies = list(_named(profile, "NetworkPolicy").values())
+    peers = [peer for policy in policies if selects(policy["spec"]["podSelector"], migration)
+             for rule in policy["spec"].get("egress", [])
+             if {"protocol": "TCP", "port": 5432} in rule.get("ports", [])
+             for peer in rule["to"]]
+    assert {"namespaceSelector": {}} in peers, profile
+    assert any(peer.get("ipBlock", {}).get("cidr") == "0.0.0.0/0" for peer in peers), profile
+    postgres = _named(profile, "Deployment").get("testlookup-postgres")
+    if postgres:
+        assert admits(policies, postgres["spec"]["template"]["metadata"]["labels"], migration, 5432), profile
 
 
 def _mib(quantity: str) -> float:

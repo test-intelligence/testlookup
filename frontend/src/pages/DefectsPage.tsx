@@ -988,7 +988,7 @@ function OwnerCell({ row }: { row: DefectRow }) {
 /** Why a defect has no P-level (the "Not set" chip's hover). */
 const NO_SEVERITY_TITLE = 'Nobody has set a severity for this defect, so it is not counted as P0 to P3.'
 
-const DEFECT_ACTIONS: readonly DefectAction[] = ['status', 'assign', 'link']
+const DEFECT_ACTIONS: readonly DefectAction[] = ['status', 'severity', 'assign', 'link']
 
 function DefectRowEl({
   row, highlighted = false, onUpdated, rowRef, formSlot, closeForm,
