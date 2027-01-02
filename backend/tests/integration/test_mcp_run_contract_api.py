@@ -42,13 +42,15 @@ async def test_run_detail_preserves_a_null_pass_rate(client, auth_as, fake_db, r
         status="PASSED" if rate is None else "FAILED",
         pass_rate=rate,
     )
-    fake_db.set_execute_results([fake_execute_result(scalar=run)])
+    fake_db.set_execute_results([fake_execute_result(first=(run, 0, 0))])
 
     response = await client.get(RUN_PATH)
 
     assert response.status_code == 200, response.text
     assert response.json()["id"] == str(RUN_ID)
     assert response.json()["pass_rate"] == rate
+    assert response.json()["passed_after_failure_tests"] == 0
+    assert response.json()["failed_after_pass_tests"] == 0
     assert fake_db.committed == 0
 
 

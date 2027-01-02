@@ -867,8 +867,26 @@ async def _live_run_counts(db: AsyncSession, items: list[dict]) -> None:
 
 async def get_run_with_release(db: AsyncSession, run_id: uuid.UUID):
     live = None
-    run = (await db.execute(select(TestRun).where(TestRun.id == run_id))).scalar_one_or_none()
-    if not run:
+    # A run-scoped aggregate without GROUP BY always returns one row, even
+    # with no retries. Read both counters alongside the run, independently
+    # of test pagination and without another database round trip.
+    earlier = TestCase.source_extensions[PREVIOUS_STATUS].as_string()
+    reruns = (
+        select(
+            func.count().filter(TestCase.status == "PASSED", earlier.in_(FAILURES)).label("passed"),
+            func.count().filter(TestCase.status.in_(FAILURES), earlier == "PASSED").label("failed"),
+        )
+        .where(TestCase.test_run_id == run_id, TestCase.is_flaky_run.is_(True))
+        .subquery()
+    )
+    row = (await db.execute(
+        select(TestRun, reruns.c.passed, reruns.c.failed)
+        .join(reruns, true())
+        .where(TestRun.id == run_id)
+    )).first()
+    if row is not None:
+        run, passed_after_failure, failed_after_pass = row
+    else:
         # Live-session fallback: a brand-new live session that hasn't
         # drained any events yet has a LiveSession row but no TestRun
         # row — the drainer only creates the TestRun on first non-empty
@@ -889,6 +907,7 @@ async def get_run_with_release(db: AsyncSession, run_id: uuid.UUID):
         if live is None:
             return None
         run = _synthesize_run_from_live_session(live)
+        passed_after_failure = failed_after_pass = 0
     release_map = await fetch_release_map(db, [run_id])
     project_ids = [run.project_id] if run.project_id else []
     project_map = await fetch_project_name_map(db, project_ids)
@@ -905,20 +924,9 @@ async def get_run_with_release(db: AsyncSession, run_id: uuid.UUID):
     # A verdict consumer needs a count that can only come from committed rows.
     if (run.ingestion_source in ("live", "unknown") or run.trigger_source == "live_stream") and run.status != LaunchStatus.IN_PROGRESS:
         detail["result_projection"] = await _result_projection(db, run)
-    detail.update(await _run_rerun_counts(db, run_id))
+    detail["passed_after_failure_tests"] = passed_after_failure
+    detail["failed_after_pass_tests"] = failed_after_pass
     return detail
-
-
-async def _run_rerun_counts(db: AsyncSession, run_id: uuid.UUID) -> dict:
-    """Count observed reversals over the entire run, independent of test pagination."""
-    earlier = TestCase.source_extensions[PREVIOUS_STATUS].as_string()
-    passed, failed = (await db.execute(
-        select(
-            func.count().filter(TestCase.status == "PASSED", earlier.in_(FAILURES)),
-            func.count().filter(TestCase.status.in_(FAILURES), earlier == "PASSED"),
-        ).where(TestCase.test_run_id == run_id, TestCase.is_flaky_run.is_(True))
-    )).one()
-    return {"passed_after_failure_tests": passed, "failed_after_pass_tests": failed}
 
 
 async def _result_projection(db: AsyncSession, run: TestRun) -> dict:

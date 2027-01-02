@@ -444,7 +444,10 @@ async def test_live_progress_matches_both_run_routes_after_each_batch(infra, api
     await _progress(api, infra, opened, (2, 0, 1, 1, 1), plan=plan)
     # Reads do not publish speculative counts to the SQL row.
     async with infra.sessions() as db:
-        stub = await db.get(pg.TestRun, uuid.UUID(opened["session_id"]))
+        run_id = uuid.UUID(opened["session_id"])
+        session = await db.get(pg.LiveSession, run_id)
+        assert session.total_tests == (plan or 0)
+        stub = await db.get(pg.TestRun, run_id)
         assert (stub.total_tests, stub.passed_tests) == (0, 0)
     await _finish(api, opened, "close")
     await _persist(infra, pipeline, opened)

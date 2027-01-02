@@ -85,11 +85,15 @@ def test_the_same_key_with_other_content_is_refused(db):
     assert len(db.all(UploadDispatchReceipt)) == 1
 
 
-def test_a_key_belongs_to_one_project_one_person_and_one_kind(db):
+def test_a_key_is_scoped_to_project_and_person_across_upload_kinds(db):
     first, second = db.project("a"), db.project("b")
-    rows = [_reserve(db, first), _reserve(db, second, content="c2"), _reserve(db, first, actor="u2", content="c3"),
-            _reserve(db, first, kind="batch", content="c4")]
-    assert len({row.task_id for row in rows}) == 4
+    rows = [_reserve(db, first), _reserve(db, second, content="c2"), _reserve(db, first, actor="u2", content="c3")]
+    assert len({row.task_id for row in rows}) == 3
+    for content in ("c1", "c4"):
+        with pytest.raises(receipts.UploadIdentityConflict):
+            _reserve(db, first, kind="batch", content=content)
+    assert len(db.all(UploadDispatchReceipt)) == 3
+    assert _reserve(db, first, kind="batch", key="another").task_id != rows[0].task_id
 
 
 def test_uploads_without_a_key_are_never_merged(db):
