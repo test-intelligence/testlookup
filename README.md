@@ -6,13 +6,19 @@
 </p>
 
 <p align="center">
-  <b>Know why your software tests fail. Know when your release is ready.</b><br>
-  Open-source, self-hosted software test intelligence: collect test results from every CI, find the cause behind failing and flaky tests, and decide each release with evidence.
+  <b>Know why your software tests fail. Know when your release is ready.</b>
 </p>
+
+# TestLookup — self-hosted test reporting and test management
+
+TestLookup is an open-source test intelligence platform for QA and development teams. It collects test results from GitHub Actions, GitLab CI, Jenkins and other CI/CD pipelines, groups related failures, detects flaky tests and shows which tests or defects block a release.
+
+Keep your existing test runners. Upload JUnit XML, pytest, Playwright, Cypress, TestNG, Allure, Robot Framework or Cucumber reports, or stream results with the Python, Java, JavaScript and Go SDKs. TestLookup runs on your infrastructure under the Apache 2.0 license. Local AI is optional.
 
 <p align="center">
   <a href="https://testlookup.app"><b>Website</b></a> ·
   <a href="https://testlookup.app/docs/">Docs</a> ·
+  <a href="https://github.com/test-intelligence/testlookup/wiki">Wiki</a> ·
   <a href="#quick-start"><b>Quick start</b></a> ·
   <a href="https://testlookup.app/demo/"><b>Demo</b></a> ·
   <a href="https://testlookup.app/features/">Features</a> ·
@@ -32,18 +38,16 @@
   <img src="docs/product/screenshots/readme-hero.png" alt="TestLookup shows a project's pass rate for each of the last 14 days against the GO line, with the trend called out, and lists the failing tests classified as product or infrastructure failures with repeat and flaky signals" width="820">
 </p>
 
-A CI system tells you that a build went red. It does not tell you whether the 37 failures are one broken service, a flaky test that has failed twice a week since spring, an expired test certificate, or a real regression in the code you are about to release. Answering that usually means opening logs across several pipelines and keeping notes in a spreadsheet.
+## What can I do with TestLookup?
 
-TestLookup is a test intelligence application that you run on your own servers. It collects the results your test suites already produce, keeps their history for every project, and helps you answer three questions faster: **what broke, whether it matters, and whether it has broken before.** It does not run your tests. Your CI system, test framework and test code stay as they are, and TestLookup reads the reports they emit.
-
-- **Every result in one place.** Reports from Jenkins, GitHub Actions, GitLab or any other CI are kept per project with their history. It reads JUnit XML, pytest, Playwright, Cypress, TestNG, Allure and [more formats](#collect-results-from-every-pipeline).
-- **Failures with a reason.** Each failing test gets a category (product bug, test data, automation defect, flaky, infrastructure or unknown), a confidence and the evidence behind it, and is grouped with the failures that look alike.
-- **Flaky tests you can name.** Each test gets a flakiness score from its run history, shown with the signals behind it, and "not enough data" instead of a guess when the history is short.
-- **A release verdict you can audit.** Each run gets a GO, CONDITIONAL_GO or NO_GO recommendation, computed under a versioned policy, with the blockers, the policy version and every override on record. Each release gets a Go or No-Go gate verdict from fixed checks on its linked runs' results and open defects.
-- **Private by default.** It runs on your own servers. AI analysis is optional and uses a local model by default; hosted model providers stay blocked until you allow them. There is no telemetry, analytics or update check.
-- **Open to your tools.** A REST API, a CLI, live reporters for Python, Java, JavaScript and Go, and an MCP server that lets AI assistants query results with the caller's own permissions.
-
-Further down: the [project goals](#project-goals), each [feature area](#features) in detail, and the [benefits for each role](#why-testlookup).
+| Question | Where to start |
+| --- | --- |
+| Did one outage cause many failures? | [Compare runs](https://github.com/test-intelligence/testlookup/wiki/Runs) and inspect [failure clusters](https://github.com/test-intelligence/testlookup/wiki/Failure-Triage) using error signatures and test history. |
+| Is a test flaky or a new regression? | [Review retries, pass/fail history and quarantine decisions](https://github.com/test-intelligence/testlookup/wiki/Flaky-Tests). |
+| Is this release ready? | [Check the release gate](https://github.com/test-intelligence/testlookup/wiki/Release-Gates) for blocking tests, open defects and missing evidence. |
+| How do I manage manual and automated tests together? | [Link test cases to requirements](https://github.com/test-intelligence/testlookup/wiki/Test-Management) and [track test plan runs](https://github.com/test-intelligence/testlookup/wiki/Test-Plans). |
+| How do I publish CI results? | [Use GitHub Actions, GitLab CI or Jenkins](https://github.com/test-intelligence/testlookup/wiki/CI-CD), the [CLI](cli/README.md) or the [REST API](docs/api/README.md). |
+| Can my AI assistant investigate a build? | [Connect ChatGPT, Claude or Codex](user-guide/assistant-connectors.md) through the [Model Context Protocol (MCP) server](mcp/README.md) with project-scoped permissions. |
 
 ## Start here
 

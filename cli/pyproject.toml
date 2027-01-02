@@ -5,7 +5,8 @@ build-backend = "hatchling.build"
 [project]
 name = "testlookup-cli"
 version = "0.4.0"
-description = "TestLookup CLI — QA intelligence from your terminal"
+description = "Upload test reports, query test runs and check flaky test quarantines in CI/CD with the TestLookup CLI"
+keywords = ["testlookup", "test-reporting", "ci-cd", "flaky-tests", "junit", "cli"]
 readme = "README.md"
 license = { text = "Apache-2.0" }
 requires-python = ">=3.11"
@@ -25,6 +26,12 @@ dependencies = [
     "pyyaml>=6.0",
     "cryptography>=49",
 ]
+
+[project.urls]
+Homepage = "https://testlookup.app/"
+Documentation = "https://github.com/test-intelligence/testlookup/blob/main/cli/README.md"
+Repository = "https://github.com/test-intelligence/testlookup"
+Issues = "https://github.com/test-intelligence/testlookup/issues"
 
 [project.scripts]
 testlookup = "testlookup_cli.app:app"
