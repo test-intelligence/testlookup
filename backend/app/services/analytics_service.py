@@ -1204,7 +1204,7 @@ def _defect_status_sql(params: dict, resolution_status: str | None) -> str:
     return "AND d.resolution_status = :resolution_status"
 
 
-#: The page's priority (P0-P3), derived once in SQL (``defect_status.priority_sql``).
+#: The page's priority: the stored severity as P0-P3, NULL when nobody set one (``defect_status.priority_sql``).
 _PRIORITY_SQL = priority_sql("d")
 #: The assignee's name when that user may own work (the W05 release-owner rule:
 #: active, not a service account, not synthetic); NULL otherwise.

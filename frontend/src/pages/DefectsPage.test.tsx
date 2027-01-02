@@ -618,6 +618,7 @@ describe('DefectsPage — KPI glyphs draw only real numbers', () => {
     id,
     test_name: `checkout ${id}`,
     suite_name: 'Payments',
+    severity: 'CRITICAL',
     failure_category: 'PRODUCT_BUG',
     ai_confidence_score: 92,
     resolution_status: 'OPEN',
@@ -653,7 +654,7 @@ describe('DefectsPage — KPI glyphs draw only real numbers', () => {
   })
 
   it('draws no oldest-P0 bar when no P0 is open — not a bar at 0', async () => {
-    const kpis = await renderWith([{ ...p0('d1', 4), failure_category: 'FLAKY' }])
+    const kpis = await renderWith([{ ...p0('d1', 4), severity: 'LOW' }])
     const cell = kpiCell(kpis, 'Oldest open P0')
     expect(within(cell).queryByRole('meter')).toBeNull()
     expect(within(cell).queryByRole('img')).toBeNull()
@@ -900,6 +901,7 @@ describe('DefectsPage — renders only what it really does (P2)', () => {
     id,
     test_name: `checkout ${id}`,
     suite_name: 'Payments',
+    severity: 'CRITICAL',
     failure_category: 'PRODUCT_BUG',
     ai_confidence_score: 92,
     resolution_status: 'OPEN',
@@ -1012,7 +1014,7 @@ describe('DefectsPage — renders only what it really does (P2)', () => {
   })
 
   it('with no P0 open (and no trend yet), the banner states this week\'s net change from the rows', async () => {
-    await renderWith([p0('f1', { failure_category: 'FLAKY' }), p0('f2', { failure_category: 'FLAKY', created_at: ago(20) })])
+    await renderWith([p0('f1', { severity: 'LOW', failure_category: 'FLAKY' }), p0('f2', { severity: 'LOW', failure_category: 'FLAKY', created_at: ago(20) })])
     const verdict = screen.getByRole('region', { name: 'Defect queue verdict' })
     const facts = Array.from(verdict.querySelectorAll('[data-banner-fact]')).map((f) => f.textContent)
     // One created this week (2 days ago), none resolved this week: +1.
@@ -1114,7 +1116,7 @@ describe('DefectsPage — the Owner column and the Ownership dimension (DEF-02)'
     // (linked, owned) + P3 closed (unlinked, no resolved_at).
     const created = ago(10)
     const resolved = new Date(new Date(created).getTime() + 2 * DAY).toISOString()
-    const p0 = { failure_category: 'PRODUCT_BUG', ai_confidence_score: 92 }
+    const p0 = { severity: 'CRITICAL', failure_category: 'PRODUCT_BUG', ai_confidence_score: 92 }
     await mockRows([
       defect('a', p0),
       defect('b', { ...p0, jira_ticket_id: 'ACME-1', resolution_status: 'RESOLVED', created_at: created, resolved_at: resolved }),
@@ -1328,6 +1330,7 @@ describe('DefectsPage — the page template (P3)', () => {
     id,
     test_name: `checkout ${id}`,
     suite_name: 'Payments',
+    severity: 'CRITICAL',
     failure_category: 'PRODUCT_BUG',
     ai_confidence_score: 92,
     resolution_status: 'OPEN',
@@ -1483,13 +1486,45 @@ describe('DefectsPage — each defect as entered, and every defect counted', () 
     expect(within(table).getByText('Refund posts twice')).toBeInTheDocument()
   })
 
-  it('keeps the derived title and severity for a defect stored without them', async () => {
+  it('keeps the derived title for a defect stored without one, and says its severity is not set', async () => {
     const table = await renderWith({
       items: [{ ...ENTERED, id: 'def-seeded', title: null, severity: null, component: null, test_name: 'test_pay', ai_confidence_score: 90 }],
       total: 1, pages: 1,
     })
     const row = within(table).getByText('test_pay').closest('tr') as HTMLElement
-    expect(row).toHaveTextContent('P0') // a product bug at 90% confidence, as before
+    expect(row.querySelector('[data-severity]')).toHaveTextContent('Not set')
+    expect(row).not.toHaveTextContent(/P[0-3]/)
+  })
+
+  // Issue 1098: a live test that failed with "boom" was a product bug at 95 % confidence with no severity. The page
+  // called it a P0 and the release blocked; the release gate counts no such defect.
+  it('never counts an unrated defect as a P0 or as blocking the release, however confident the AI is', async () => {
+    const table = await renderWith({
+      items: [
+        { ...ENTERED, id: 'un-1', title: 'Unrated bug', severity: null, priority: null, ai_confidence_score: 95 },
+        { ...ENTERED, id: 'ra-1', title: 'Rated low', severity: 'LOW', priority: 'P3' },
+      ],
+      total: 2, pages: 1,
+    })
+    const verdict = screen.getByRole('region', { name: 'Defect queue verdict' })
+    expect(verdict).not.toHaveTextContent(/Release blocked|blocking release/)
+    expect(verdict.querySelector('[data-verdict]')).not.toHaveAttribute('data-verdict', 'BLOCKED')
+    expect(verdict).toHaveTextContent('1 with no severity')
+    const kpis = screen.getByRole('region', { name: 'Defect KPIs' })
+    expect(kpis).toHaveTextContent('P0 / P1 open0 / 0')
+    expect(kpis).toHaveTextContent('Oldest open P0—')
+    // Sorted by severity, the unrated row comes after the rated one.
+    fireEvent.click(within(table).getByRole('button', { name: /Severity/ }))
+    const chips = [...table.querySelectorAll('[data-severity]')].map(c => c.textContent?.trim())
+    expect(chips).toEqual(['P3', 'Not set'])
+    // The component bars keep the row, under its own name.
+    expect(document.querySelector('[data-severity-segment="none"]')).not.toBeNull()
+  })
+
+  it('says nothing about unrated defects when every live one has a severity', async () => {
+    await renderWith({ items: [ENTERED], total: 1, pages: 1 })
+    expect(screen.getByRole('region', { name: 'Defect queue verdict' })).not.toHaveTextContent(/no severity/)
+    expect(document.querySelector('[data-severity-segment="none"]')).toBeNull()
   })
 
   it('reads the server\'s priority when the row has one (one derivation for the tiles, the trend and the table)', async () => {
@@ -1505,24 +1540,24 @@ describe('DefectsPage — each defect as entered, and every defect counted', () 
     expect(sev('Unknown word falls back')).toBe('P1')
   })
 
-  // The fallback rule (`classifySeverity`), on the SAME 12-case table the
+  // The fallback for a row without `priority`, on the SAME 12-case table the
   // backend asserts for `defect_status.priority_of` / `priority_sql`.
   const SEVERITY_CASES: [string, Record<string, unknown>, string][] = [
     ['stored CRITICAL', { severity: 'CRITICAL', failure_category: 'FLAKY' }, 'P0'],
     ['stored high (any case)', { severity: 'high', failure_category: null }, 'P1'],
-    ['unrated product bug at 80', { failure_category: 'PRODUCT_BUG', ai_confidence_score: 80 }, 'P0'],
-    ['unrated product bug at 79', { failure_category: 'PRODUCT_BUG', ai_confidence_score: 79 }, 'P1'],
-    ['INFRASTRUCTURE', { failure_category: 'INFRASTRUCTURE' }, 'P2'],
-    ['RUNNER_ERROR', { failure_category: 'RUNNER_ERROR' }, 'P2'],
-    ['CI_FAILURE', { failure_category: 'CI_FAILURE' }, 'P2'],
-    ['FLAKY', { failure_category: 'FLAKY' }, 'P3'],
-    ['TEST_DATA', { failure_category: 'TEST_DATA' }, 'P2'],
-    ['no category', { failure_category: null }, 'P2'],
-    ['"product bug" with a space', { failure_category: 'product bug', ai_confidence_score: 90 }, 'P0'],
-    ['product bug, no confidence', { failure_category: 'PRODUCT_BUG', ai_confidence_score: null }, 'P1'],
+    ['confident product bug rated medium', { severity: 'MEDIUM', failure_category: 'PRODUCT_BUG', ai_confidence_score: 99 }, 'P2'],
+    ['infrastructure rated low', { severity: 'LOW', failure_category: 'INFRASTRUCTURE', ai_confidence_score: 95 }, 'P3'],
+    ['unrated product bug at 95', { failure_category: 'PRODUCT_BUG', ai_confidence_score: 95 }, 'Not set'],
+    ['unrated product bug at 80', { failure_category: 'PRODUCT_BUG', ai_confidence_score: 80 }, 'Not set'],
+    ['unrated product bug at 79', { failure_category: 'PRODUCT_BUG', ai_confidence_score: 79 }, 'Not set'],
+    ['unrated infrastructure', { failure_category: 'INFRASTRUCTURE' }, 'Not set'],
+    ['unrated flaky', { failure_category: 'FLAKY' }, 'Not set'],
+    ['nothing at all', { failure_category: null }, 'Not set'],
+    ['empty severity', { severity: '', failure_category: 'PRODUCT_BUG', ai_confidence_score: 95 }, 'Not set'],
+    ['a word the column does not use', { severity: 'BLOCKER', failure_category: 'PRODUCT_BUG', ai_confidence_score: 95 }, 'Not set'],
   ]
 
-  it('derives the P-level of a row without one by the server\'s rule, case for case', async () => {
+  it('reads the P-level of a row without `priority` from its severity only, case for case', async () => {
     expect(SEVERITY_CASES).toHaveLength(12)
     const items: Record<string, unknown>[] = SEVERITY_CASES.map(([name, fields], i) => ({
       id: `sev-${i}`, title: name, severity: null, test_name: 't', resolution_status: 'OPEN', created_at: '2026-10-08T10:00:00Z',

@@ -45,7 +45,7 @@
  * 1,000); the KPI values and lines from useDefectTrend (server totals, so the
  * cap never shows in a tile), the escape rate from useDefectEscapeRate.
  *   - severity     ← the server's `priority` (P0-P3), else the stored
- *                    severity, else failure_category + ai_confidence_score
+ *                    severity, else none ("Not set", in no P-count)
  *   - key          ← jira_ticket_id, else the defect id's first 8 characters
  *   - owner        ← assignee_name, else owner_team (and where it came from)
  *   - jira link    ← jira_ticket_id / jira_ticket_url (safe URLs only)
@@ -207,8 +207,9 @@ interface DimensionScore {
   tone: 'good' | 'warn' | 'bad'
 }
 
-interface DefectRow extends DefectItem {
-  severity: Severity
+interface DefectRow extends Omit<DefectItem, 'severity'> {
+  /** Null: nobody set a severity (the chip reads "Not set"). */
+  severity: Severity | null
   ageMs: number
   ageLabel: string
   ageTone: 'good' | 'warn' | 'bad' | 'neutral'
@@ -229,6 +230,13 @@ interface DefectRow extends DefectItem {
   source: DefectItem
 }
 
+/** A component's live defects by severity; `unrated` has none set. */
+interface ComponentCount {
+  total: number
+  unrated: number
+  bySev: Record<Severity, number>
+}
+
 interface QueueModel {
   composite: number
   dimensions: DimensionScore[]
@@ -241,12 +249,14 @@ interface QueueModel {
   p1Count: number
   p2Count: number
   p3Count: number
+  /** Live defects nobody gave a severity. */
+  unratedCount: number
   unlinkedTotal: number
   unlinkedP0: number
   oldestP0: DefectRow | null
   mttrDays: number | null         // mean time to resolve over the resolved set
   countsByStatus: Record<StatusTab, number>
-  countsByComponent: Map<string, { total: number; bySev: Record<Severity, number> }>
+  countsByComponent: Map<string, ComponentCount>
   rows: DefectRow[]
   weeklyAdded: number
   weeklyClosed: number
@@ -259,29 +269,19 @@ const SEVERITY_FROM_STORED: Record<string, Severity> = { CRITICAL: 'P0', HIGH: '
 const PRIORITIES: readonly Severity[] = ['P0', 'P1', 'P2', 'P3']
 
 /**
- * The row's P-level. W06: the server derives it (`defect_status.priority_sql`,
- * the same rule the KPI totals and the trend read), so `priority` wins; the
- * rule below is the fallback for a row without it (an old fixture, a cached
- * payload) and stays byte-for-byte the server's (one case table is asserted
- * on both sides).
+ * The row's P-level: its severity, or null when nobody set one (issue 1098).
+ * The server derives it (`defect_status.priority_sql`, the same rule the KPI
+ * totals and the trend read), so `priority` wins; the stored severity is the
+ * fallback for a row without it (an old fixture, a cached payload).
+ *
+ * Never guessed from the category or the AI's confidence: the confidence says
+ * how sure the category is, not how bad the bug is, and the release gate does
+ * not count an unrated defect as a P0.
  */
-function severityOf(d: DefectItem): Severity {
+function severityOf(d: DefectItem): Severity | null {
   const server = (d.priority ?? '').toUpperCase() as Severity
-  return PRIORITIES.includes(server) ? server : classifySeverity(d)
-}
-
-function classifySeverity(d: DefectItem): Severity {
-  // The defect's own severity when it has one: the P0-P3 a person chose in
-  // New defect, or the one its creator set. It was always synthesised from
-  // the category, so a P3 product bug read P1 (browser E2E pass, 2026-10-08).
-  const stored = SEVERITY_FROM_STORED[(d.severity ?? '').toUpperCase()]
-  if (stored) return stored
-  const cat = (d.failure_category ?? '').toUpperCase()
-  const conf = d.ai_confidence_score ?? 0
-  if (/PRODUCT.?BUG/.test(cat)) return conf >= 80 ? 'P0' : 'P1'
-  if (/INFRA|RUNNER|CI/.test(cat)) return 'P2'
-  if (/FLAKY/.test(cat)) return 'P3'
-  return 'P2'
+  if (PRIORITIES.includes(server)) return server
+  return SEVERITY_FROM_STORED[(d.severity ?? '').toUpperCase()] ?? null
 }
 
 function ageOf(iso: string): { ms: number; label: string; tone: DefectRow['ageTone'] } {
@@ -425,12 +425,13 @@ function buildQueueModel(rawDefects: DefectItem[], serverMttr?: { days: number |
   const closed = rows.filter(r => r.statusKey === 'CLOSED').length
   const total = rows.length
 
-  const sevCounts = (sev: Severity) =>
+  const sevCounts = (sev: Severity | null) =>
     rows.filter(r => r.severity === sev && (r.statusKey === 'OPEN' || r.statusKey === 'IN_PROGRESS')).length
   const p0Count = sevCounts('P0')
   const p1Count = sevCounts('P1')
   const p2Count = sevCounts('P2')
   const p3Count = sevCounts('P3')
+  const unratedCount = sevCounts(null)
 
   const unlinkedTotal = rows.filter(r => r.isUnlinked).length
   const unlinkedP0 = rows.filter(r => r.severity === 'P0' && r.isUnlinked).length
@@ -461,17 +462,18 @@ function buildQueueModel(rawDefects: DefectItem[], serverMttr?: { days: number |
     WAITING:     rows.filter((r) => r.waitsForApproval).length,
   }
 
-  const countsByComponent = new Map<string, { total: number; bySev: Record<Severity, number> }>()
+  const countsByComponent = new Map<string, ComponentCount>()
   for (const r of rows) {
     if (r.statusKey === 'CLOSED' || r.statusKey === 'RESOLVED') continue
     const k = r.componentName
     let b = countsByComponent.get(k)
     if (!b) {
-      b = { total: 0, bySev: { P0: 0, P1: 0, P2: 0, P3: 0 } }
+      b = { total: 0, unrated: 0, bySev: { P0: 0, P1: 0, P2: 0, P3: 0 } }
       countsByComponent.set(k, b)
     }
     b.total++
-    b.bySev[r.severity]++
+    if (r.severity) b.bySev[r.severity]++
+    else b.unrated++
   }
 
   // Dimension scores (each 0-100, higher = better).
@@ -509,7 +511,7 @@ function buildQueueModel(rawDefects: DefectItem[], serverMttr?: { days: number |
   return {
     composite, dimensions,
     total, open, inProgress, resolved, closed,
-    p0Count, p1Count, p2Count, p3Count,
+    p0Count, p1Count, p2Count, p3Count, unratedCount,
     unlinkedTotal, unlinkedP0,
     oldestP0, mttrDays,
     countsByStatus, countsByComponent,
@@ -868,11 +870,13 @@ function DefectsTable({
 
   const sorted = useMemo(() => {
     const sevOrder: Record<Severity, number> = { P0: 0, P1: 1, P2: 2, P3: 3 }
+    // A defect nobody rated sorts after the rated ones.
+    const sevRank = (r: DefectRow) => (r.severity ? sevOrder[r.severity] : PRIORITIES.length)
     const arr = [...filtered]
     if (sortKey === 'age') {
       arr.sort((a, b) => b.ageMs - a.ageMs)
     } else if (sortKey === 'severity') {
-      arr.sort((a, b) => sevOrder[a.severity] - sevOrder[b.severity])
+      arr.sort((a, b) => sevRank(a) - sevRank(b))
     } else {
       const statusOrder: Record<StatusKey, number> = { OPEN: 0, IN_PROGRESS: 1, RESOLVED: 2, CLOSED: 3, ALL: 4 }
       arr.sort((a, b) => statusOrder[a.statusKey] - statusOrder[b.statusKey])
@@ -981,6 +985,9 @@ function OwnerCell({ row }: { row: DefectRow }) {
   )
 }
 
+/** Why a defect has no P-level (the "Not set" chip's hover). */
+const NO_SEVERITY_TITLE = 'Nobody has set a severity for this defect, so it is not counted as P0 to P3.'
+
 const DEFECT_ACTIONS: readonly DefectAction[] = ['status', 'severity', 'assign', 'link']
 
 function DefectRowEl({
@@ -1004,7 +1011,7 @@ function DefectRowEl({
   const filing = row.isUnlinked ? filingLabel(row) : null
   // The ONE severity palette (W29a UIX-07): the tint and border are this
   // page's own (15 % / 30 %), the text its legible ink, the dot the hue.
-  const sev = SEVERITY_STYLE[row.severity]
+  const sev = row.severity ? SEVERITY_STYLE[row.severity] : null
   // A defect's workflow state and its age are UI meanings (danger / warning /
   // success), not test results: the --ui-* aliases (same pixels).
   // Issue 986: the state's word and the age are text (the tone's ink); the state's dot is the solid hue.
@@ -1068,14 +1075,18 @@ function DefectRowEl({
         </div>
       </Td>
       <Td>
-        <span
-          className="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-full text-2xs font-semibold"
-          style={{ background: sev.bg, border: `1px solid ${sev.bd}`, color: sev.fg }}
-          data-severity={row.severity}
-        >
-          <i aria-hidden style={{ width: 5, height: 5, borderRadius: 999, background: sev.dot }} />
-          {row.severity}
-        </span>
+        {sev ? (
+          <span
+            className="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-full text-2xs font-semibold"
+            style={{ background: sev.bg, border: `1px solid ${sev.bd}`, color: sev.fg }}
+            data-severity={row.severity}
+          >
+            <i aria-hidden style={{ width: 5, height: 5, borderRadius: 999, background: sev.dot }} />
+            {row.severity}
+          </span>
+        ) : (
+          <span data-severity="none" title={NO_SEVERITY_TITLE} className="whitespace-nowrap text-2xs text-[var(--color-text-muted)]">Not set</span>
+        )}
       </Td>
       <Td>
         <span data-defect-state={row.statusKey} className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs" style={{ color: statusTone.ink }}>
@@ -1292,6 +1303,9 @@ function ComponentBreakdown({ model }: { model: QueueModel }) {
                 {SEVERITY_ORDER.map((level) => v.bySev[level] > 0 && (
                   <span key={level} data-severity-segment={level} style={{ flex: v.bySev[level], background: SEVERITY_STYLE[level].dot }} />
                 ))}
+                {v.unrated > 0 && (
+                  <span data-severity-segment="none" style={{ flex: v.unrated, background: 'var(--color-border)' }} />
+                )}
               </div>
               <span className="text-xs tabular-nums text-right text-[var(--color-text-secondary)]">{v.total}</span>
             </div>
@@ -1300,6 +1314,7 @@ function ComponentBreakdown({ model }: { model: QueueModel }) {
         <div className="flex items-center gap-3.5 mt-2.5 text-2xs text-[var(--color-text-muted)] flex-wrap">
           {/* The ONE severity palette's dots (W29a UIX-07), the same as the bars above. */}
           {SEVERITY_ORDER.map((level) => <Legend key={level} color={SEVERITY_STYLE[level].dot} label={level} />)}
+          {entries.some(([, v]) => v.unrated > 0) && <Legend color="var(--color-border)" label="Not set" />}
         </div>
       </div>
     </Panel>
@@ -1524,12 +1539,14 @@ export default function DefectsPage() {
   // The banner's headline after the verdict word (short: the banner is one line).
   const summaryNode: React.ReactNode = (() => {
     if (verdict === 'PENDING') return <>queue empty</>
-    if (verdict === 'HEALTHY') return <>{model.total} total · 0 P0 blocking</>
+    // The defects nobody rated are named: they are in no P-count, and "0 P0" alone would read as all rated.
+    const unrated = model.unratedCount > 0 ? ` · ${model.unratedCount} with no severity` : ''
+    if (verdict === 'HEALTHY') return <>{model.total} total · 0 P0 blocking{unrated}</>
     if (verdict === 'BLOCKED') {
       const stale = model.rows.filter(r => r.severity === 'P0' && r.ageTone === 'bad').length
       return <>{model.p0Count} P0 blocking release · {stale} stale</>
     }
-    return <>{model.open + model.inProgress} open · {model.p1Count + model.p2Count + model.p3Count} non-P0</>
+    return <>{model.open + model.inProgress} open · {model.p1Count + model.p2Count + model.p3Count} non-P0{unrated}</>
   })()
 
   // The facts: the verdict card's issue rows and its lede, as numbers. The

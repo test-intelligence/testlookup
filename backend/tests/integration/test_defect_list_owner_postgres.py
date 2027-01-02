@@ -121,9 +121,22 @@ async def test_the_new_keys_are_on_every_row(world):
     rows = await _rows(world, world.P)
     for row in rows.values():
         assert row["project_id"] == world.P
-        assert row["priority"] in ("P0", "P1", "P2", "P3")
+        assert "priority" in row
         assert row["approval_status"] == "approved"
         assert row["jira_filing_status"] is None and row["jira_filing_reason"] is None
+
+
+async def test_the_priority_is_the_stored_severity_and_null_without_one(world):
+    """Issue 1098: category and confidence never stand in for a severity."""
+    async with world.sessions.begin() as db:
+        await db.execute(text("UPDATE defects SET severity = 'HIGH' WHERE id = :id"), {"id": world.rows["own_team"]})
+        await db.execute(
+            text("UPDATE defects SET failure_category = 'PRODUCT_BUG', ai_confidence_score = 95 WHERE id = :id"),
+            {"id": world.rows["rule"]},
+        )
+    rows = await _rows(world, world.P)
+    assert rows["own_team"]["priority"] == "P1"
+    assert {name for name, row in rows.items() if row["priority"] is not None} == {"own_team"}
 
 
 async def test_the_jira_filing_outcome_is_read_from_the_policy_evaluation(world):

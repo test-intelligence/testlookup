@@ -10,9 +10,11 @@ pins that no other module assigns ``resolution_status``. Creation writes the
 literal ``"OPEN"`` and needs no helper.
 
 The priority rule (P0-P3) also lives here, once, as SQL and as Python, so the
-Defects page's table, its KPI totals and its trend read the same derivation.
-It is the page's former client-side rule (``DefectsPage.tsx`` ``classifySeverity``),
-byte for byte.
+Defects page's table, its KPI totals and its trend read the same answer. It is
+the stored severity and nothing else: a defect nobody rated has no priority. It
+used to be guessed from the failure category and the AI's confidence, which says
+how sure the category is and not how bad the bug is, so a confident product bug
+read as a P0 "blocking release" that the release gate never counted (issue 1098).
 
 Enum-like values stay plain ``str`` on the wire: a request field that takes one
 of these vocabularies is validated here with one fixed refusal text, never by a
@@ -57,12 +59,6 @@ ESCAPE_RATE_MIN_SAMPLE: Final = 5
 
 # The stored severity column's values in the P0-P3 vocabulary.
 _PRIORITY_FROM_SEVERITY: Final = {"CRITICAL": "P0", "HIGH": "P1", "MEDIUM": "P2", "LOW": "P3"}
-# The page's category regexes, byte for byte (JS ``RegExp.test`` and Postgres ``~``
-# are both unanchored searches; both run on the upper-cased category).
-_PRODUCT_BUG_RE: Final = "PRODUCT.?BUG"
-_INFRA_RE: Final = "INFRA|RUNNER|CI"
-_FLAKY_RE: Final = "FLAKY"
-_CONFIDENT_PRODUCT_BUG: Final = 80
 
 
 def _canonical(value: str | None) -> str:
@@ -124,27 +120,16 @@ def apply_status(defect: "Defect", target: str, *, now: datetime) -> bool:
     return True
 
 
-def priority_of(severity: str | None, failure_category: str | None, ai_confidence_score: int | None) -> str:
-    """``P0``..``P3`` for a defect: its stored severity, else a rule on its failure category.
+def priority_of(severity: str | None) -> str | None:
+    """``P0``..``P3`` for a defect's stored severity; ``None`` when nobody set one.
 
     The Python twin of :func:`priority_sql` (a shared case table pins both).
     """
-    stored = _PRIORITY_FROM_SEVERITY.get((severity or "").upper())
-    if stored:
-        return stored
-    category = str(failure_category or "").upper()
-    confidence = ai_confidence_score or 0
-    if re.search(_PRODUCT_BUG_RE, category):
-        return "P0" if confidence >= _CONFIDENT_PRODUCT_BUG else "P1"
-    if re.search(_INFRA_RE, category):
-        return "P2"
-    if re.search(_FLAKY_RE, category):
-        return "P3"
-    return "P2"
+    return _PRIORITY_FROM_SEVERITY.get((severity or "").upper())
 
 
 def priority_sql(alias: str = "d") -> str:
-    """A SQL ``CASE`` producing ``'P0'``..``'P3'`` for the defects row ``alias`` (the :func:`priority_of` rule).
+    """A SQL ``CASE`` producing ``'P0'``..``'P3'`` or NULL for the defects row ``alias`` (the :func:`priority_of` rule).
 
     Plain text with no bind parameters and no ``SELECT``, so it can sit in a
     select list as ``{priority_sql} AS priority``.
@@ -152,16 +137,8 @@ def priority_sql(alias: str = "d") -> str:
     if not alias.isidentifier():
         raise ValueError(f"not a SQL alias: {alias!r}")
     severity = f"upper({alias}.severity)"
-    category = f"upper(CAST({alias}.failure_category AS text))"
     whens = " ".join(f"WHEN {severity} = '{word}' THEN '{p}'" for word, p in _PRIORITY_FROM_SEVERITY.items())
-    return (
-        f"(CASE {whens} "
-        f"WHEN {category} ~ '{_PRODUCT_BUG_RE}' THEN "
-        f"(CASE WHEN COALESCE({alias}.ai_confidence_score, 0) >= {_CONFIDENT_PRODUCT_BUG} THEN 'P0' ELSE 'P1' END) "
-        f"WHEN {category} ~ '{_INFRA_RE}' THEN 'P2' "
-        f"WHEN {category} ~ '{_FLAKY_RE}' THEN 'P3' "
-        "ELSE 'P2' END)"
-    )
+    return f"(CASE {whens} END)"
 
 
 def parse_jira_key(value: str) -> str | None:
