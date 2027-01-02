@@ -1447,7 +1447,7 @@ async def get_suite_test_cases(
     )
     if scoped_project_id is None and allowed is not None:
         return empty_page
-    from sqlalchemy import func
+    from sqlalchemy import ARRAY, UUID, DateTime, String, cast, column, func, literal, union_all
 
     from app.models.postgres import TestCase, TestRun
 
@@ -1479,12 +1479,6 @@ async def get_suite_test_cases(
         base = base.where(TestRun.project_id == project_id)
     base_sq = base.subquery()
 
-    latest_sq = (
-        select(base_sq)
-        .distinct(base_sq.c.test_fingerprint)
-        .order_by(base_sq.c.test_fingerprint, base_sq.c.run_created_at.desc())
-        .subquery()
-    )
     counts_sq = (
         select(
             base_sq.c.test_fingerprint.label("fp"),
@@ -1500,97 +1494,112 @@ async def get_suite_test_cases(
     )
     auto_total = int((await db.execute(auto_total_q)).scalar() or 0)
 
-    aggregated = (
-        select(
-            latest_sq.c.id,
-            latest_sq.c.test_name,
-            latest_sq.c.suite_name,
-            latest_sq.c.status,
-            latest_sq.c.duration_ms,
-            latest_sq.c.class_name,
-            latest_sq.c.package_name,
-            latest_sq.c.test_run_id,
-            counts_sq.c.execution_count,
-            counts_sq.c.last_execution_at,
-        )
-        .join(counts_sq, latest_sq.c.test_fingerprint == counts_sq.c.fp)
-        .order_by(counts_sq.c.last_execution_at.desc().nulls_last())
-        .offset((page - 1) * size)
-        .limit(size)
-    )
-    auto_rows = (await db.execute(aggregated)).all()
-
     # Manual managed test cases — same case-insensitive trim match as
     # the suites list endpoint so a suite typed as "Smoke" matches a
     # managed-case row stored as " smoke" (trailing space, user typo)
     # without forcing the operator to fix the data.
-    manual_base = (
-        select(ManagedTestCase)
+    manual_keys_q = (
+        select(ManagedTestCase.id, ManagedTestCase.created_at)
         .where(func.lower(func.trim(ManagedTestCase.suite_name)) == suite_key)
     )
     if project_id:
-        manual_base = manual_base.where(ManagedTestCase.project_id == project_id)
-    manual_total = int(
-        (await db.execute(
-            select(func.count()).select_from(manual_base.subquery())
-        )).scalar() or 0
+        manual_keys_q = manual_keys_q.where(ManagedTestCase.project_id == project_id)
+    manual_keys = (await db.execute(manual_keys_q)).all()
+    # Of every manual case, not only the page's: the last run decides the page.
+    ran = await last_runs(db, [manual.id for manual in manual_keys])
+
+    # One order over both sources, cut to the page once: newest execution
+    # first, a manual case that never ran at its creation. Paging each source
+    # on its own and trimming the merged rows dropped the trimmed ones. The
+    # tests of one run share their time, and PostgreSQL orders equal rows anew
+    # for each OFFSET, so (source, key), which no two rows share, decides then.
+    manual_sq = (
+        func.unnest(
+            literal([manual.id for manual in manual_keys], ARRAY(UUID(as_uuid=True))),
+            literal(
+                [ran[manual.id].executed_at if manual.id in ran else manual.created_at for manual in manual_keys],
+                ARRAY(DateTime(timezone=True)),
+            ),
+        )
+        .table_valued(column("id", UUID(as_uuid=True)), column("sort_at", DateTime(timezone=True)))
+        .render_derived(name="manual")
     )
-    manual_stmt = (
-        manual_base
-        .order_by(ManagedTestCase.created_at.desc())
+    rows_sq = union_all(
+        select(
+            literal("automation").label("source"),
+            counts_sq.c.fp.label("key"),
+            counts_sq.c.last_execution_at.label("sort_at"),
+            counts_sq.c.execution_count,
+        ),
+        select(literal("manual"), cast(manual_sq.c.id, String), manual_sq.c.sort_at, literal(0)),
+    ).subquery()
+    page_rows = (await db.execute(
+        select(rows_sq)
+        .order_by(rows_sq.c.sort_at.desc().nulls_last(), rows_sq.c.source, rows_sq.c.key)
         .offset((page - 1) * size)
         .limit(size)
-    )
+    )).all()
 
-    manual_cases = (await db.execute(manual_stmt)).scalars().all()
-    ran = await last_runs(db, [manual_tc.id for manual_tc in manual_cases])
+    fingerprints = [row.key for row in page_rows if row.source == "automation"]
+    latest_q = (
+        base.where(TestCase.test_fingerprint.in_(fingerprints))
+        .distinct(TestCase.test_fingerprint)
+        # Two runs can start at one instant: the id says which one is shown.
+        .order_by(TestCase.test_fingerprint, TestRun.created_at.desc(), TestCase.id.desc())
+    )
+    latest = {row.test_fingerprint: row for row in await db.execute(latest_q)} if fingerprints else {}
+    manual_ids = [uuid.UUID(row.key) for row in page_rows if row.source == "manual"]
+    manual_q = select(ManagedTestCase).where(ManagedTestCase.id.in_(manual_ids))
+    manual_cases = {str(case.id): case for case in (await db.execute(manual_q)).scalars().all()} if manual_ids else {}
 
     result: list[dict[str, Any]] = []
-    for row in auto_rows:
-        last_exec = row.last_execution_at
-        result.append({
-            "id": str(row.id),
-            "test_name": row.test_name,
-            "suite_name": row.suite_name,
-            "status": row.status,
-            "duration_ms": row.duration_ms,
-            "class_name": row.class_name,
-            "package_name": row.package_name,
-            "test_run_id": str(row.test_run_id) if row.test_run_id else None,
-            "created_at": last_exec.isoformat() if last_exec else None,
-            "execution_count": int(row.execution_count or 0),
-            "last_execution_at": last_exec.isoformat() if last_exec else None,
-            "source": "automation",
-        })
-    for manual_tc in manual_cases:
-        last = ran.get(manual_tc.id)
-        result.append({
-            "id": str(manual_tc.id),
-            "test_name": manual_tc.title,
-            "suite_name": manual_tc.suite_name,
-            "status": last.status if last else manual_tc.status,
-            "duration_ms": None,
-            "class_name": manual_tc.feature_area,
-            "package_name": None,
-            "created_at": manual_tc.created_at.isoformat() if manual_tc.created_at else None,
-            "execution_count": last.executions if last else 0,
-            "last_execution_at": last.executed_at.isoformat() if last else None,
-            "source": "manual",
-            # W28 TCM-02: ``status`` above prefers the last execution's result,
-            # so Link Suite reads the lifecycle state here (approved / active
-            # are linked by default; deprecated / archived never).
-            "lifecycle_status": manual_tc.status,
-        })
+    for entry in page_rows:
+        if entry.source == "automation":
+            row = latest.get(entry.key)
+            if row is None:  # its run was deleted since the page was read
+                continue
+            last_exec = entry.sort_at
+            result.append({
+                "id": str(row.id),
+                "test_name": row.test_name,
+                "suite_name": row.suite_name,
+                "status": row.status,
+                "duration_ms": row.duration_ms,
+                "class_name": row.class_name,
+                "package_name": row.package_name,
+                "test_run_id": str(row.test_run_id) if row.test_run_id else None,
+                "created_at": last_exec.isoformat() if last_exec else None,
+                "execution_count": int(entry.execution_count or 0),
+                "last_execution_at": last_exec.isoformat() if last_exec else None,
+                "source": "automation",
+            })
+        else:
+            manual_tc = manual_cases.get(entry.key)
+            if manual_tc is None:
+                continue
+            last = ran.get(manual_tc.id)
+            result.append({
+                "id": str(manual_tc.id),
+                "test_name": manual_tc.title,
+                "suite_name": manual_tc.suite_name,
+                "status": last.status if last else manual_tc.status,
+                "duration_ms": None,
+                "class_name": manual_tc.feature_area,
+                "package_name": None,
+                "created_at": manual_tc.created_at.isoformat() if manual_tc.created_at else None,
+                "execution_count": last.executions if last else 0,
+                "last_execution_at": last.executed_at.isoformat() if last else None,
+                "source": "manual",
+                # W28 TCM-02: ``status`` above prefers the last execution's result,
+                # so Link Suite reads the lifecycle state here (approved / active
+                # are linked by default; deprecated / archived never).
+                "lifecycle_status": manual_tc.status,
+            })
 
-    # Sort combined by last_execution_at desc (falls back to created_at).
-    # Auto + manual page-slices were taken independently so the combined
-    # list can have up to ``2 * size`` rows; trim post-sort to honour
-    # the requested page size. ``total`` is the sum across both sources.
-    result.sort(key=lambda x: x["last_execution_at"] or x["created_at"] or "", reverse=True)
-    total = auto_total + manual_total
+    total = auto_total + len(manual_keys)
     pages = -(-total // size) if size > 0 else 0
     return {
-        "items": result[:size],
+        "items": result,
         "total": total,
         "page": page,
         "pages": pages,
