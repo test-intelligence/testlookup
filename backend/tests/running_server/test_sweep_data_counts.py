@@ -918,9 +918,7 @@ def test_searches_page_through_every_match_once(known):
 
 
 def test_a_streaming_run_is_listed_and_counted_completely(known):
-    """The live run after three batches: live views, its test list in small pages and with every filter, as a viewer.
-
-    Left out: the totals on runs, runs/{run_id} and reports/summary, which stay 0 while a run streams (issue 1136)."""
+    """The live run after three batches: live views, run list and page, its tests by page and filter, as a viewer."""
     views, run, sent = Views(known, known.viewer), known.runs[6], known.sent[6]
     look_at_tests(views, known, (6,))
 
@@ -952,16 +950,23 @@ def test_a_streaming_run_is_listed_and_counted_completely(known):
         ],
     )
     views.wrong |= opener.wrong
+
+    def stored(shown):
+        yield from totals_of(shown, sent)
+        for what, good in (
+            ("the status", shown["status"] == "IN_PROGRESS"),
+            ("the branch", shown["branch"] == "main"),
+            ("the pass rate", near(shown["pass_rate"], rates(sent))),
+        ):
+            if not good:
+                yield what
+
+    views.view(f"runs/{run}", stored)
     views.view(
-        f"runs/{run}",
-        lambda body: [
-            what
-            for what, good in (
-                ("the status", body["status"] == "IN_PROGRESS"),
-                ("the branch", body["branch"] == "main"),
-            )
-            if not good
-        ],
+        "runs",
+        lambda body: next((stored(row) for row in body["items"] if row["id"] == run), ["the run is missing"]),
+        project_id=known.project,
+        size=100,
     )
     views.verdict()
 

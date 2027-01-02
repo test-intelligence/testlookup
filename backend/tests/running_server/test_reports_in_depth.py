@@ -163,7 +163,7 @@ def agreed(look):
 
 
 def test_reports_later_batches_reach_every_view(lead, project):
-    """Outcomes only get worse here: how a better one is taken is issue 1135."""
+    """The latest outcome counts. An earlier one that said the opposite stays with the test."""
     m = mark()
     first, second, third, fourth, fifth = (
         f"{word} {m}" for word in ("turns", "steady", "skips", "comes later", "comes last")
@@ -191,6 +191,11 @@ def test_reports_later_batches_reach_every_view(lead, project):
             ],
             {first: ("FAILED", 99, "One"), fourth: ("BROKEN", 0, "One")},
         ),
+        (
+            "a rerun that passes and one that fails",
+            [result(first, duration_ms=12), result(second, "FAILED", duration_ms=21, error_message="broken since")],
+            {first: ("PASSED", 12, "One"), second: ("FAILED", 21, "One")},
+        ),
     ]
     wanted, problems, runs = {}, [], set()
     for what, results, changes in steps:
@@ -201,6 +206,13 @@ def test_reports_later_batches_reach_every_view(lead, project):
         if problems:
             break
     assert len(runs) == 1, "Batches of one build went to several runs"
+    if not problems:
+        page, (rows, _) = run_of(lead, run), listed_tests(lead, run)
+        earlier = {row["test_name"]: (row["previous_status"], row["is_flaky_run"] or False) for row in rows}
+        if earlier != dict.fromkeys(wanted, (None, False)) | {first: ("FAILED", True), second: ("PASSED", True)}:
+            problems.append("earlier outcomes in the test list")
+        if (page["passed_after_failure_tests"], page["failed_after_pass_tests"]) != (1, 1):
+            problems.append("reruns with another outcome on the run page")
     report(problems, "Views that do not follow a later batch")
 
 

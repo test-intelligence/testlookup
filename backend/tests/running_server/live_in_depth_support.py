@@ -90,21 +90,24 @@ def compare_list(rows, total, events, what):
     return problems
 
 
-def look_at(reader, project, run, events, what, size=200, announced=False):
-    """A run that streams: its status, its live totals and, unless ``size`` is None, its test list.
-
-    Where more tests were announced than sent, the live view gives the announced number as the total.
-    No text says which of the two it is, so the total is not judged then.
-    """
+def look_at(reader, project, run, events, what, size=200, planned=None):
+    """A run that streams: its status, its totals so far, the number of tests that were announced and, unless
+    ``size`` is None, its test list."""
     problems, wanted = [], counts_of(events)
-    status = run_page(reader, run)["status"]
-    if status != "IN_PROGRESS":
-        problems.append(f"{what} reads {status} while it streams")
+    page = run_page(reader, run)
+    if page["status"] != "IN_PROGRESS":
+        problems.append(f"{what} reads {page['status']} while it streams")
+    elif (totals := tuple(page[name + "_tests"] for name in COUNTS)) != wanted:
+        problems.append(f"{what} has the totals {totals} on its page, while it streams, instead of {wanted}")
+    elif page["planned_tests"] != planned:
+        problems.append(f"{what} plans {page['planned_tests']} tests on its page instead of {planned}")
     row = active(reader, project).get(run)
     if row is None:
         problems.append(f"{what} is missing from the active sessions")
-    elif tuple(row[name] for name in COUNTS)[announced:] != wanted[announced:]:
+    elif tuple(row[name] for name in COUNTS) != wanted:
         problems.append(f"{what} has the live totals {tuple(row[name] for name in COUNTS)} instead of {wanted}")
+    elif row["planned_tests"] != planned:
+        problems.append(f"{what} plans {row['planned_tests']} tests in the live list instead of {planned}")
     if size is None:
         return problems
     rows, total, _ = paged(reader, run, size)

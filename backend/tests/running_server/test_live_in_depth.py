@@ -30,8 +30,6 @@ from live_support import COUNTS, active, now_ms, result, run_page
 from roles_support import mark, soon
 
 QUIET_SECONDS = 32
-#: Left out, each with its issue: totals of the run list and the run page while a run streams (1136), and the live total
-#: of a run that announced more tests (1137).
 
 
 def close_all(*sessions):
@@ -238,7 +236,7 @@ def test_live_sizes_and_pages(team):
                 sent[one[0]],
                 f"A run of {one[0]} tests",
                 None,
-                (sizes[one[0]] or 0) > one[0],
+                sizes[one[0]],
             ),
         ),
         [],
