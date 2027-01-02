@@ -363,6 +363,15 @@ def test_both_ways_of_ending_give_the_same_run(team):
 
     each(runs, check)
 
+    def check_closed(ended):
+        """Its tests can be opened, and it takes no more results, however it was ended."""
+        session, _, what = ended
+        for name, key in stored_ids(team.viewer, session.run).items():
+            allowed(team.viewer.get(f"runs/{session.run}/tests/{key}"), f"{what}: opening {name}")
+        refused(session.post([result("late")], mark()), f"{what}: a late result", (401, 404, 409))
+
+    each(runs, check_closed)
+
     # Ending them once more changes nothing.
     count = len(expect(team.viewer.get("runs", project_id=team.project, size=500), 200).json()["items"])
     for session, _, what in runs:
@@ -523,6 +532,10 @@ def test_a_key_streams_only_into_its_own_project(team):
     assert len(own) == 1, "The keyed run is not in the live list under the build number it gave"
     assert len(foreign) == 1, "A keyed run without a build number is not listed under its run ID"
     assert own != foreign, "The runs of two projects are one"
+    rows = expect(team.viewer.get("runs", project_id=team.project, size=100), 200).json()["items"]
+    assert [row["status"] for row in rows if row["id"] == own[0]] == ["IN_PROGRESS"], (
+        "The run list does not show a keyed run while it streams"
+    )
     for http in (mine, theirs):
         allowed(send(http, [{"event_type": "run_complete"}]), "Completing a keyed run")
     check_finished(
@@ -704,10 +717,15 @@ def test_two_readers_of_the_live_stream_agree(team):
             assert last and last[0][1:] == wanted, "A reader of the live stream did not get the final counts"
         both = soon(lambda: [reader.of(session.run) for reader in readers[:2]], lambda got: got[0] == got[1], 20)
         assert both[0] == both[1], "Two readers received different events"
+        session.close()
+        for reader in readers:
+            last = soon(lambda: reader.of(session.run)[-1], lambda got: got[0] == "live_run_complete", 20)
+            assert last == ("live_run_complete", *wanted), (
+                f"A reader of the live stream was not told of the end: {last}"
+            )
     finally:
         for reader in (*readers, guest):
             reader.stop.set()
-    session.close()
     for person in (team.viewer, team.lead):
         check_finished(person, session.run, session.sent, "FAILED", "A run whose reader came back")
 

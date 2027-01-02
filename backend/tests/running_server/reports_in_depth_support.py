@@ -1409,8 +1409,10 @@ def trx_layouts():
     ]
 
 
-def xunit_test(name, result="Pass", inner="", cls="Acme.CartTests"):
-    return f'<test name="{cls}.{name}" type="{cls}" method="{name}" time="0.0125" result="{result}">{inner}</test>'
+def xunit_test(name, result="Pass", inner="", cls="Acme.CartTests", shown=None):
+    """``shown`` is the display name, if it is not that of the method."""
+    shown = shown or f"{cls}.{name}"
+    return f'<test name="{shown}" type="{cls}" method="{name}" time="0.0125" result="{result}">{inner}</test>'
 
 
 def xunit_assembly(name, *collections):
@@ -1467,7 +1469,6 @@ def xunit_layouts():
             ).encode(),
             [want("XuAlone", PASSED), want("XuTalks", PASSED, message=None)],
         ),
-        # A display name is stored as its method's name (issue 1111), so none is sent here.
         Layout(
             "no message",
             (
@@ -1481,6 +1482,21 @@ def xunit_layouts():
                 + "</assemblies>"
             ).encode(),
             [want("XuSilent", FAILED), want("XuNotRun", NOT_GREEN)],
+        ),
+        Layout(
+            "display names and the rows of a theory",
+            (
+                XML
+                + "<assemblies>"
+                + xunit_assembly(
+                    "E",
+                    xunit_test("XuNamed", shown="Adds two items")
+                    + xunit_test("XuRows", shown="Acme.CartTests.XuRows(count: 1)")
+                    + xunit_test("XuRows", "Fail", problem, shown="Acme.CartTests.XuRows(count: 2)"),
+                )
+                + "</assemblies>"
+            ).encode(),
+            [want("Adds two items", PASSED), want("XuRows(count: 1)", PASSED), want("XuRows(count: 2)", FAILED)],
         ),
     ]
 

@@ -30,9 +30,8 @@ from live_support import COUNTS, active, now_ms, result, run_page
 from roles_support import mark, soon
 
 QUIET_SECONDS = 32
-#: Left out, each with its issue: totals of the run list and the run page while a run streams (1136), a keyed run in the
-#: run list while it streams (1124), a run_complete without a close and results after it (1116), the live total of a run
-#: that announced more tests (1137), the word of a close on the live stream (1127).
+#: Left out, each with its issue: totals of the run list and the run page while a run streams (1136), and the live total
+#: of a run that announced more tests (1137).
 
 
 def close_all(*sessions):

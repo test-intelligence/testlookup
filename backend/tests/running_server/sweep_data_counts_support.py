@@ -177,7 +177,7 @@ def suite_of(label):
     """A test without a suite is filed under none or under the project's default suite."""
     return (
         None
-        if not label or str(label).lower().startswith(("default suite", "no suite", "(none", "unassigned"))
+        if not label or str(label).lower().startswith(("default suite", "no suite", "(none", "unassigned", "unknown"))
         else str(label).lower()
     )
 

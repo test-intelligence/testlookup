@@ -394,6 +394,8 @@ def test_keys_sign_out_and_archive_end_what_they_say(crew, places, staff):
     made = many([lambda key=key: crew.key(None, by=key) for key in loose])
     archived.append(crew.agent_key(crew.agent(engineer, [away, there.id]), away))
     everywhere = crew.key(engineer)
+    running = crew.session(engineer, away)
+    kept = builds(lead, away)
     asked = Questions()
 
     first, second = (many([lambda who=who: crew.session_of(who) for who in people]) for _ in range(2))
@@ -475,12 +477,15 @@ def test_keys_sign_out_and_archive_end_what_they_say(crew, places, staff):
             },
             ENDED,
         )
-    # Left out: a member who opens or feeds a live session of the archived project. They still may (issue 1128).
     asked.add(
         "project archived",
         {
             "a batch by a personal key": lambda: post(everywhere, batch_of(away, results_of())),
             "a file by a personal key": lambda: post(everywhere, file_of(away, raw_report())),
+            "a live session by a member": lambda: engineer.http.post(
+                "stream/sessions", json={"project_id": away, "client_name": "forms", "build_number": "late"}
+            ),
+            "more results for a live session of before": lambda: crew.feed(running, "late"),
         },
         (403, 404, 409),
     )
@@ -495,7 +500,9 @@ def test_keys_sign_out_and_archive_end_what_they_say(crew, places, staff):
         (200,),
     )
     asked.ask()
-    asked.expect(builds(lead, away) == [], "project restored: something sent while it was archived is there")
+    asked.expect(builds(lead, away) == kept, "project restored: a run sent while it was archived is there")
+    held = expect(lead.get(f"runs/{running['run_id']}/tests"), 200).json()["items"]
+    asked.expect([row["test_name"] for row in held] == ["first"], "project restored: a late live result is there")
     conclude(asked.problems + there.left(), "After a sign-out or an archive")
 
 
@@ -686,14 +693,14 @@ def test_keys_nothing_wider_is_ever_passed_on(crew, places, staff):
     }
     asked, made = Questions(), []
     wanted = [(maker, what) for maker in makers for what in asks]
-    # One after another for each maker: a key that makes several at the same moment is answered 500 (issue 1122).
+    # All at once: each maker asks for several keys at the same moment.
     answers = many(
         [
-            lambda maker=maker: [maker.http.post("keys", json={"name": "asked for", **ask}) for ask in asks.values()]
-            for maker in makers.values()
+            lambda maker=maker, what=what: makers[maker].http.post("keys", json={"name": "asked for", **asks[what]})
+            for maker, what in wanted
         ]
     )
-    for (maker, what), answer in zip(wanted, [one for each in answers for one in each], strict=True):
+    for (maker, what), answer in zip(wanted, answers, strict=True):
         title, by = f"a key that is {maker} asks for {what}", makers[maker].issued
         if answer.status_code not in (201, 403, 404, 422):
             asked.expect(False, f"{title}: {answer.status_code}")

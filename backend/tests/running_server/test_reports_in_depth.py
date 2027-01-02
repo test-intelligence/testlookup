@@ -376,7 +376,7 @@ RANGES = {
         3,
     ),
     ("GitHub Actions", "batch"): ("exactly 100 commits", commits(100), "stored", "supplied", None, 100),
-    # By batch, 101 commits are told as stored and not as cut (issue 1134).
+    ("CircleCI", "batch"): ("101 commits in a batch", commits(101), "truncated", "supplied", None, 100),
     ("Azure DevOps", "file"): ("101 commits", commits(101), "truncated", "supplied", None, 100),
     ("CircleCI", "file"): ("no usable commit", [{"message": "x"}], "ignored_malformed", "unavailable", None, 0),
 }
@@ -404,7 +404,7 @@ def test_reports_every_ci_system_by_every_sender(lead, new_project):
     release = "R é " + mark()
     made = expect(lead.http.post("releases", json={"name": release, "project_id": homes[1]}), 201).json()["id"]
     fields = sorted({field for facts in SYSTEMS.values() for field in facts})
-    # Times more than a year back are not kept (issue 1129), so these move with the calendar.
+    # A time more than a year back is replaced by that of the upload, so these move with the calendar.
     before, day, after = days_ago(21, 20, 19)
     times = {
         "GitHub Actions": (f"{day}T10:00:00.250Z", f"{day}T10:00:00.250"),
