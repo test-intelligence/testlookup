@@ -546,13 +546,12 @@ def test_every_suite_view_counts_the_tests_of_that_suite_only(known):
             suite_name=suite,
             **window,
         )
-    # In one page only: the tests of one run have no fixed order here, so small pages repeat some and miss others.
     for word in ("Pay", "Ship", "Cart"):
         views.pages(
             f"test-management/suites/{known.suite(word)}/cases",
             sorted(named(sent[known.suite(word).lower()])),
             lambda row: row["test_name"],
-            sizes=(50,),
+            sizes=(2, 50),
             project_id=project,
         )
     ids = {}
